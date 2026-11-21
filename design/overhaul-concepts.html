@@ -48,6 +48,9 @@
       gap: 16px;
       margin: 0 0 14px;
     }
+    #resonance-directions .rd-layer-stack { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
+    #resonance-directions .rd-layer { border: 1px solid var(--line); border-radius: 999px; padding: 5px 9px; color: var(--muted); font-size: 10px; }
+    #resonance-directions .rd-layer b { color: var(--pulse); font-weight: 700; }
     #resonance-directions .rd-kicker,
     #resonance-directions .rd-label,
     #resonance-directions .rd-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
@@ -120,7 +123,8 @@
 
   <div class="viz-carousel" aria-label="Project Resonance visual design directions">
     <section class="rd-direction" data-variant="Eclipse Console" data-theme="eclipse" aria-label="Eclipse Console direction">
-      <div class="rd-head"><div><div class="rd-kicker">Project: Resonance · Art direction</div><h2>Eclipse Console</h2></div><p class="rd-summary">Void observatory · quiet glass surfaces · luminous cyan and violet · compact command layouts</p></div>
+      <div class="rd-head"><div><div class="rd-kicker">Project: Resonance · Selected identity</div><h2>Eclipse Console</h2></div><p class="rd-summary">Void observatory · quiet glass surfaces · luminous cyan and violet · compact command layouts</p></div>
+      <div class="rd-layer-stack" aria-label="Three connected design layers"><span class="rd-layer"><b>Identity</b> · Eclipse Console</span><span class="rd-layer"><b>Effects</b> · Resonance Bloom</span><span class="rd-layer"><b>Map lore</b> · Signal Archive</span></div>
       <div class="rd-palette"><span class="rd-swatch"><i class="rd-dot" style="--swatch:#07111d"></i>Void #07111D</span><span class="rd-swatch"><i class="rd-dot" style="--swatch:#56efd9"></i>Signal #56EFD9</span><span class="rd-swatch"><i class="rd-dot" style="--swatch:#bc9aff"></i>Echo #BC9AFF</span><span class="rd-swatch"><i class="rd-dot" style="--swatch:#ff796f"></i>Hazard #FF796F</span><span class="rd-swatch">Type · modern sans + mono</span></div>
       <div class="rd-board">
         <article class="rd-window"><div class="rd-window-head"><span>Main menu</span><span>01 / 06</span></div><div class="rd-window-body"><div class="rd-mark">R</div><div class="rd-title" style="margin-top:10px">Enter the<br>resonance.</div><div class="rd-copy">A signal survives at the edge of the void.</div><div class="rd-button">Begin mission <span>→</span></div><div class="rd-menu-line">Continue <span style="margin-left:auto">Stage 04</span></div><div class="rd-menu-line">Load archive <span style="margin-left:auto">03 / 05</span></div></div></article>
@@ -133,7 +137,7 @@
     </section>
 
     <section class="rd-direction" data-variant="Signal Archive" data-theme="archive" aria-label="Signal Archive direction" hidden>
-      <div class="rd-head"><div><div class="rd-kicker">Project: Resonance · Art direction</div><h2>Signal Archive</h2></div><p class="rd-summary">Field-journal sci-fi · warm graphite · chartreuse signal · editorial type and mapped routes</p></div>
+      <div class="rd-head"><div><div class="rd-kicker">Project: Resonance · Lore layer exploration</div><h2>Signal Archive</h2></div><p class="rd-summary">Field-journal sci-fi · warm graphite · chartreuse signal · editorial type and mapped routes</p></div>
       <div class="rd-palette"><span class="rd-swatch"><i class="rd-dot" style="--swatch:#111310"></i>Carbon #111310</span><span class="rd-swatch"><i class="rd-dot" style="--swatch:#d4ef69"></i>Signal #D4EF69</span><span class="rd-swatch"><i class="rd-dot" style="--swatch:#e1a65b"></i>Echo #E1A65B</span><span class="rd-swatch"><i class="rd-dot" style="--swatch:#ff7167"></i>Hazard #FF7167</span><span class="rd-swatch">Type · editorial serif + technical mono</span></div>
       <div class="rd-board">
         <article class="rd-window"><div class="rd-window-head"><span>01 — Start transmission</span><span>R / 01</span></div><div class="rd-window-body"><div class="rd-title" style="font-size:22px">PROJECT:<br>RESONANCE</div><div class="rd-copy">A field report from the last pilot awake.</div><div class="rd-button">New mission <span>↗</span></div><div class="rd-menu-line">Resume <span style="margin-left:auto">04 / 10</span></div><div class="rd-menu-line">Archive · 3 pilot slots</div></div></article>
@@ -146,7 +150,7 @@
     </section>
 
     <section class="rd-direction" data-variant="Resonance Bloom" data-theme="bloom" aria-label="Resonance Bloom direction" hidden>
-      <div class="rd-head"><div><div class="rd-kicker">Project: Resonance · Art direction</div><h2>Resonance Bloom</h2></div><p class="rd-summary">Living void energy · plum-black · lilac and seafoam · soft geometry and expanding wave motifs</p></div>
+      <div class="rd-head"><div><div class="rd-kicker">Project: Resonance · Effect language exploration</div><h2>Resonance Bloom</h2></div><p class="rd-summary">Living void energy · plum-black · lilac and seafoam · soft geometry and expanding wave motifs</p></div>
       <div class="rd-palette"><span class="rd-swatch"><i class="rd-dot" style="--swatch:#160d25"></i>Deep plum #160D25</span><span class="rd-swatch"><i class="rd-dot" style="--swatch:#8ce6d4"></i>Signal #8CE6D4</span><span class="rd-swatch"><i class="rd-dot" style="--swatch:#d294ff"></i>Echo #D294FF</span><span class="rd-swatch"><i class="rd-dot" style="--swatch:#ff9675"></i>Hazard #FF9675</span><span class="rd-swatch">Type · geometric sans + rounded mono</span></div>
       <div class="rd-board">
         <article class="rd-window"><div class="rd-window-head"><span>Home signal</span><span>01</span></div><div class="rd-window-body" style="background:radial-gradient(circle at 80% 16%,color-mix(in srgb,var(--flare) 22%,transparent),transparent 44%)"><div class="rd-mark" style="border-radius:50%">◉</div><div class="rd-title" style="margin-top:10px">Find your<br>frequency.</div><div class="rd-copy">The void is listening.</div><div class="rd-button">Play campaign <span>↗</span></div><div class="rd-menu-line">Continue <span style="margin-left:auto">Stage 04</span></div></div></article>

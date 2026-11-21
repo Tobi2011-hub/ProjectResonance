@@ -116,7 +116,7 @@ export default function NewWorldMap() {
 
         <main className="grid min-h-0 flex-1 grid-rows-[auto_minmax(160px,1fr)_auto] gap-2 py-2 sm:grid-rows-[auto_minmax(200px,1fr)_auto]">
           <div className="flex min-w-0 items-end justify-between">
-            <div><PixelFontText text="PROJECT: RESONANCE" className="text-[9px] tracking-[0.3em] text-[#4be3ff]/60" spacing={0.04} /><PixelFontText text="WORLD MAP" className="mt-1 text-[18px] text-white sm:text-[22px]" spacing={0.04} /></div>
+            <div><PixelFontText text="SIGNAL ARCHIVE / ROUTE INDEX" className="text-[9px] tracking-[0.3em] text-[#4be3ff]/60" spacing={0.04} /><PixelFontText text="WORLD MAP" className="mt-1 text-[18px] text-white sm:text-[22px]" spacing={0.04} /></div>
             <p className="pa-pixel hidden shrink-0 whitespace-nowrap text-[7px] text-[#c6d2f2]/40 sm:block">ARROWS SELECT NODE · ENTER FOR DETAILS</p>
           </div>
 

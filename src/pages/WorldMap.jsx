@@ -193,7 +193,7 @@ export default function WorldMap() {
         <main className="grid min-h-0 flex-1 grid-rows-[auto_minmax(130px,1fr)_auto_auto] gap-1.5 py-1.5 sm:grid-rows-[auto_minmax(150px,1fr)_auto_auto] sm:gap-2 sm:py-2">
           <div className="flex min-w-0 items-end justify-between">
             <div>
-              <PixelFontText text="PROJECT: RESONANCE" className="text-[9px] tracking-[0.3em] text-[#4be3ff]/60" spacing={0.04} />
+              <PixelFontText text="SIGNAL ARCHIVE / ROUTE INDEX" className="text-[9px] tracking-[0.3em] text-[#4be3ff]/60" spacing={0.04} />
               <PixelFontText text="WORLD MAP" className="mt-2 text-[18px] text-white sm:text-[22px]" spacing={0.04} />
             </div>
             <p className="pa-pixel hidden shrink-0 whitespace-nowrap text-[7px] text-[#c6d2f2]/40 sm:block">
@@ -346,7 +346,7 @@ export default function WorldMap() {
               <div className="mt-6 grid gap-3 sm:grid-cols-2">
                 <div className="border border-[#2a2f52] bg-[#070a18]/80 p-4">
                   <p className="pa-pixel text-[8px] text-[#c6d2f2]/55">
-                    {selected === 10 ? "GRAND GEM" : level.starCurrency ? "STARS" : "RESONANCE SHARDS"}
+                    {selected === 10 ? "GRAND GEM" : level.starCurrency ? "ARCHIVE STARS" : "ARCHIVE FRAGMENTS / SHARDS"}
                   </p>
                   <p className="pa-pixel mt-3 flex items-center gap-2 text-[10px]" style={{ color: accent }}>
                     <CollectibleIcon className="h-4 w-4 fill-current" />

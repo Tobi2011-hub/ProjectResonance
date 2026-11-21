@@ -131,6 +131,25 @@
   filter: drop-shadow(0 0 10px rgba(86, 239, 217, .25));
 }
 
+/* Resonance Bloom: expanding, low-contrast rings mark shard feedback without
+   covering the collectible icon or competing with gameplay. */
+.pa-root .pa-shard-pop {
+  overflow: visible;
+  filter: drop-shadow(0 0 10px rgba(86, 239, 217, .24));
+}
+.pa-root .pa-shard-pop::after {
+  position: absolute;
+  inset: -5px;
+  border: 1px solid rgba(86, 239, 217, .58);
+  border-radius: 50%;
+  content: "";
+  pointer-events: none;
+  animation: resonance-bloom-ring 1.25s cubic-bezier(.18,.72,.25,1) both;
+}
+.pa-root .pa-flawless-shard {
+  filter: drop-shadow(0 0 14px rgba(188, 154, 255, .3));
+}
+
 .pa-root .pa-range-slider {
   border-radius: 999px;
   background: linear-gradient(90deg, var(--pa-cyan), #456e7b 50%, #192e3a 50%);
@@ -222,6 +241,10 @@
   from { background-position: 100% 0; }
   to { background-position: -120% 0; }
 }
+@keyframes resonance-bloom-ring {
+  0% { opacity: .85; transform: scale(.72); }
+  100% { opacity: 0; transform: scale(1.8); }
+}
 
 /* Raise the former micro-label sizes now that the interface uses a clean
    sans display face instead of the dense pixel type treatment. */
@@ -247,7 +270,8 @@
   .pa-root .pa-bg-tile::after,
   .pa-root .pa-backdrop-orbit,
   .pa-root .pa-panel,
-  .pa-root .pa-console-signal-line { animation: none !important; }
+  .pa-root .pa-console-signal-line,
+  .pa-root .pa-shard-pop::after { animation: none !important; }
   .pa-root .pa-panel:hover:not(.pa-game-stage),
   .pa-root [role="menu"] > button:hover:not(:disabled) { transform: none; }
   .pa-root button,

@@ -1,8 +1,10 @@
 # Eclipse Console — visual system
 
+**Identity:** Eclipse Console · **signature effect language:** Resonance Bloom · **world map and shard lore:** Signal Archive.
+
 ## Art direction and mood board
 
-An orbital observatory sits at the edge of the void: dark mineral glass, fine instrument lines, quiet concentric orbits, distant cyan signal light, and a restrained violet eclipse. The atmosphere is spacious and precise, with luminous color reserved for active state, pickups, and danger. Existing character frames and pixel animation remain recognizable; weapon glints, invulnerability rim light, and console framing bring them into the new world without changing their gameplay silhouettes.
+An orbital observatory sits at the edge of the void: dark mineral glass, fine instrument lines, quiet concentric orbits, distant cyan signal light, and a restrained violet eclipse. The atmosphere is spacious and precise, with luminous color reserved for active state, pickups, and danger. Resonance Bloom supplies the visual motion language: soft halos, expanding rings, and echoing light around shard reveals and important feedback. Signal Archive is the map and lore layer, presenting stages as logged routes and shards as archived fragments. Existing character frames and pixel animation remain recognizable; weapon glints, invulnerability rim light, and console framing bring them into the new world without changing their gameplay silhouettes.
 
 The original vector backdrop at `public/game/bg/eclipse-console.svg` is the mood-board anchor. It combines a black-blue void, a thin eclipse corona, orbital paths, a star field, and a receding observatory grid. No external artwork or sprite packs are used.
 
@@ -62,3 +64,4 @@ The shared shell system covers Title and save/settings panels, Campaign and Chal
 - Restyled shared panels, buttons, focus and pressed states, title treatment, HUD surfaces, touch controls, and mobile spacing.
 - Added a low-opacity orbital instrument treatment to each canvas scene without changing world geometry.
 - Added slow observatory drift, a passing signal sweep, orbit breathing, panel arrival, and responsive hover movement; all are disabled or reduced for `prefers-reduced-motion`.
+- Established Resonance Bloom as the signature collectible and feedback effect, with Signal Archive naming for route maps and shard records.
