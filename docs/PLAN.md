@@ -17,7 +17,7 @@
 - [ ] Abilities/weapons
 
 ## Phase 3 - Enemies/Bosses/Stages/Modes/Ranking
-- [x] 3E New modes (verified existing)
+- [x] 3F Ranking system (verified existing)
 - [ ] Enemies/bosses
 - [ ] Challenge expansion
 - [ ] Arcade overhaul
