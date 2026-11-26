@@ -175,6 +175,37 @@ export const FEEL_TUNING = {
 };
 
 // ============================================================================
+// 5b. ANIMATION FRAME DATA (player actions + weapon attack phases)
+// ============================================================================
+
+/** Per-action animation timing. fps = playback frames per second; loop = repeat.
+ *  The player renderer advances animTime and derives the current frame from fps,
+ *  so animation speed is data-driven (Ground Rule 4). unit: fps (1-30), boolean. */
+export const PLAYER_FRAME_DATA = {
+  idle: { fps: 6, loop: true },   // gentle breathing loop
+  run: { fps: 12, loop: true },   // run cycle
+  jump: { fps: 8, loop: false },  // launch pose, held on the way up
+  fall: { fps: 6, loop: true },   // falling / glide loop
+  djump: { fps: 10, loop: false },// extra-jump flip
+  wall: { fps: 8, loop: true },   // wall-slide pose
+  hit: { fps: 10, loop: false },  // hurt recoil
+  dash: { fps: 14, loop: true },  // dash streak
+};
+
+/** Melee swing phase timings (seconds). A melee hitbox only deals damage during
+ *  the ACTIVE window; before it is WINDUP (no damage) and after it is RECOVERY.
+ *  This makes hitboxes match the visible swing (Ground Rule: active-frame hitboxes).
+ *  unit: seconds; safe ranges: windup 0.02-0.15, active 0.05-0.20, recovery 0.05-0.25. */
+export const MELEE_FRAME_DATA = {
+  windup: 0.05,   // wind-up before the blade becomes dangerous
+  active: 0.10,   // the damaging frames
+  recovery: 0.12, // follow-through, no damage
+};
+
+/** Total melee swing lifetime derived from the phases above (seconds). */
+export const MELEE_LIFE = MELEE_FRAME_DATA.windup + MELEE_FRAME_DATA.active + MELEE_FRAME_DATA.recovery;
+
+// ============================================================================
 // 6. WEAPON SCHEMA + ALL WEAPONS
 // ============================================================================
 

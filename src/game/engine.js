@@ -659,9 +659,12 @@ export default class GameEngine {
   updateProjectiles(dt) {
     this.blades = this.blades.filter((blade) => {
       blade.life -= dt;
-      if (!blade.hit) {
-        this.damageArea(blade.hitbox, blade.damage, blade.originX, blade.originY);
-        blade.hit = true;
+      // A swing only hurts enemies during its ACTIVE frames: after the windup
+      // and before recovery ends. This makes the hitbox match the visible arc.
+      const elapsed = blade.max - blade.life;
+      const inActive = elapsed >= blade.windup && elapsed <= blade.windup + blade.active;
+      if (inActive && blade.hits) {
+        this.damageArea(blade.hitbox, blade.damage, blade.originX, blade.originY, blade.hits);
       }
       return blade.life > 0;
     });
@@ -810,20 +813,28 @@ export default class GameEngine {
     });
   }
 
-  damageArea(rect, amount, fromX, fromY) {
+  /** Damage every enemy/boss overlapping rect. If a `hits` Set is supplied,
+   *  each target is damaged at most once (used by melee active-frame windows). */
+  damageArea(rect, amount, fromX, fromY, hits = null) {
     let hitAny = false;
     this.enemies.forEach((enemy) => {
-      if (enemy.alive && overlaps(rect, enemy)) {
+      if (!enemy.alive) return;
+      if (hits && hits.has(enemy)) return;
+      if (overlaps(rect, enemy)) {
+        if (hits) hits.add(enemy);
         this.hitEnemy(enemy, amount, fromX, fromY);
         hitAny = true;
       }
     });
     if (this.boss && this.boss.active && overlaps(rect, this.boss)) {
-      const wasVulnerable = this.boss.vulnerable;
-      this.boss.damage(amount, this);
-      if (wasVulnerable) {
-        this.hitBoss(fromX, fromY);
-        hitAny = true;
+      if (!(hits && hits.has(this.boss))) {
+        const wasVulnerable = this.boss.vulnerable;
+        this.boss.damage(amount, this);
+        if (wasVulnerable) {
+          this.hitBoss(fromX, fromY);
+          hitAny = true;
+        }
+        if (hits) hits.add(this.boss);
       }
     }
     return hitAny;

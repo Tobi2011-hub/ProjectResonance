@@ -54,6 +54,7 @@ import {
   sfx,
 } from "./core";
 import { WEAPONS } from "./weapons";
+import { MELEE_FRAME_DATA, MELEE_LIFE, PLAYER_FRAME_DATA } from "../data/balance";
 
 export const ENEMY_VARIANTS = {
   standard: {
@@ -148,13 +149,18 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       kind: "blade",
       weapon: def.id,
       hitbox,
-      life: 0.22,
-      max: 0.22,
+      // Swing lifetime and phase windows come from balance so the damaging
+      // ACTIVE frames line up with the visible arc (active-frame hitboxes).
+      life: MELEE_LIFE,
+      max: MELEE_LIFE,
+      windup: MELEE_FRAME_DATA.windup,
+      active: MELEE_FRAME_DATA.active,
       facing,
       damage,
       originX,
       originY,
       color: def.color,
+      hits: new Set(), // each enemy is hit at most once per swing
     };
   }
 
@@ -463,6 +469,13 @@ export class Player {
 
   abilityRank(id) {
     return Number(this.abilities[id]) || 0;
+  }
+
+  /** Current animation frame index, derived from animTime and the action's fps
+   *  (PLAYER_FRAME_DATA). Keeps animation speed data-driven and in sync with play. */
+  get animFrame() {
+    const data = PLAYER_FRAME_DATA[this.anim] || PLAYER_FRAME_DATA.idle;
+    return Math.floor(this.animTime * data.fps);
   }
 
   probeWalls(world) {

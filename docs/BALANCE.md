@@ -23,3 +23,12 @@ records every changed number with its old value, new value and reason
 
 _Weapon, secret-weapon and ability tables are filled in their sections below as
 those groups land._
+
+## Phase 2 — Animation & hitbox sync (spec 3.1)
+
+| Field | Before | After | Reason |
+| --- | --- | --- | --- |
+| player.animFrame | not present | derived from `PLAYER_FRAME_DATA` fps | Animation speed is now data-driven per action. |
+| melee.hitbox active window | whole 0.22 s swing | windup 0.05 / active 0.10 / recovery 0.12 | Hitbox only damages on active frames, matching the visible arc. |
+| melee.life | 0.22 | 0.27 (= windup+active+recovery) | Swing now has a real windup and recovery phase. |
+| player.hurtIframes | 0.90 | 1.00 | (repeat) consistent i-frames confirmed across all sources. |
