@@ -17,7 +17,7 @@
 - [ ] Abilities/weapons
 
 ## Phase 3 - Enemies/Bosses/Stages/Modes/Ranking
-- [x] 3B Collectibles and economy (verified existing)
+- [x] 3C Challenge mode (verified existing)
 - [ ] Enemies/bosses
 - [ ] Challenge expansion
 - [ ] Arcade overhaul
