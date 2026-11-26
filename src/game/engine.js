@@ -38,7 +38,7 @@ import {
   spark,
   updateEffects,
 } from "./core";
-import { FEEL_TUNING } from "../data/balance";
+import { AIR_COMBO, ENVIRONMENT, FEEL_TUNING } from "../data/balance";
 import { Boss, COOLDOWN, Enemy, Player, fireWeapon } from "./entities";
 import { DUAL, WEAPONS } from "./weapons";
 import { drawAmmo, drawCoins, drawFruit, randomFruitPowerup } from "./collectibles";
@@ -46,6 +46,8 @@ import { createHitboxOverlay } from "../debug/hitboxOverlay";
 import {
   drawBackground,
   drawBoss,
+  drawBouncePads,
+  drawBreakables,
   drawDoor,
   drawEnemies,
   drawHazards,
@@ -215,6 +217,25 @@ export default class GameEngine {
       dy: 0,
     }));
     this.rideIndex = null;
+
+    // --- environmental interactions (optional level data) ---
+    // Breakable crates shatter when shot and drop a pickup; bounce pads launch
+    // the player upward. Levels that define neither simply get empty lists.
+    this.breakables = (level.breakables || []).map(([bx, by]) => ({
+      x: bx * TILE,
+      y: by * TILE,
+      w: TILE,
+      h: TILE,
+      hp: ENVIRONMENT.crateHp,
+      taken: false,
+    }));
+    this.bouncePads = (level.bouncePads || []).map(([px, py]) => ({
+      x: px * TILE,
+      y: py * TILE,
+      w: TILE,
+      h: 8,
+      cd: 0,
+    }));
 
     this.enemies = (level.enemies || []).map(
       (enemy) => new Enemy(enemy.x, enemy.y, enemy.minX, enemy.maxX, enemy.variant)
@@ -459,6 +480,7 @@ export default class GameEngine {
     this.updateEnemies(dt);
     this.updateTriggers(dt);
     this.updateBoss(dt);
+    this.resolveParryEvent();
     this.updateProjectiles(dt);
     this.updateCamera(dt);
     this.rideIndex = this.findRide();
@@ -540,10 +562,27 @@ export default class GameEngine {
           this.ammoFlash = 0.4;
           this.pushHud(true);
         }
+      } else if (def.energyCost && this.player.energy < def.energyCost) {
+        // not enough Resonance energy: same dry feedback as an empty belt
+        if (this.ammoFlash <= 0) {
+          sfx("back");
+          this.ammoFlash = 0.4;
+          this.pushHud(true);
+        }
       } else {
+        // pay the energy cost (if any) now that the shot is definitely firing
+        if (def.energyCost) this.player.spendEnergy(def.energyCost);
+        // Combo and air-finisher both scale the damage of this shot.
+        let comboMult = this.player.comboDamageMult;
+        if (this.player.airComboArmed && !this.player.onGround) {
+          comboMult *= AIR_COMBO.finisherMult; // armed air finisher
+          this.player.airComboArmed = false; // consume the finisher
+          this.player.airCombo = 0; // reset the air chain
+          this.player.addEnergy(AIR_COMBO.finisherEnergy); // finisher refunds energy
+        }
         const shot = fireWeapon(type, this.player, {
           overdrive: Number(this.abilities.overdrive) || 0,
-          mult: this.damageMult * (this.player.damageBoost || 1) * (WEAPONS[this.weapons[this.slot]]?.passiveDamage || 1),
+          mult: this.damageMult * (this.player.damageBoost || 1) * (WEAPONS[this.weapons[this.slot]]?.passiveDamage || 1) * comboMult,
         });
         if (shot.kind === "blade") this.blades.push(shot);
         else this.bullets.push(shot);
@@ -837,13 +876,39 @@ export default class GameEngine {
         if (hits) hits.add(this.boss);
       }
     }
+    // Breakable crates take damage from the same area attacks.
+    this.breakables.forEach((crate) => {
+      if (crate.taken) return;
+      if (!overlaps(rect, crate)) return;
+      crate.hp -= amount;
+      if (crate.hp <= 0) {
+        crate.taken = true;
+        this.breakCrate(crate);
+      }
+    });
     return hitAny;
+  }
+
+  /** Shatter a crate: VFX + drop a random pickup where it stood. */
+  breakCrate(crate) {
+    burst(this.effects, crate.x + 8, crate.y + 8, { count: 14, color: "#c9a36b", speed: 150, life: 0.5 });
+    sfx("explode");
+    this.fruitEntities.push({
+      x: crate.x + 8,
+      y: crate.y + 8,
+      i: this.fruitEntities.length,
+      taken: false,
+      powerup: randomFruitPowerup(),
+    });
+    this.pushHud(true);
   }
 
   hitEnemy(enemy, amount, x, y) {
     const impactX = enemy.x + enemy.w / 2;
     const impactY = enemy.y + enemy.h / 2;
     const killed = enemy.damage(amount, x ?? this.player.centerX);
+    // Grow the combo / air-combo chain and maybe refund energy on a kill.
+    this.player.registerHit({ killed, airborne: !this.player.onGround });
     burst(this.effects, impactX, impactY, { count: killed ? 18 : 10, color: killed ? "#7af6c8" : "#ffffff", speed: killed ? 170 : 120, life: 0.4 });
     spark(this.effects, impactX, impactY, this.player.facing, { color: killed ? "#9bf7d3" : "#ffffff", count: killed ? 12 : 8 });
     addFlash(this.effects, impactX, impactY, killed ? 30 : 22, killed ? "#7af6c8" : "#ffffff");
@@ -862,6 +927,8 @@ export default class GameEngine {
 
   hitBoss(x, y) {
     if (this.boss) this.boss.hitDirection = Math.sign(this.boss.x + this.boss.w / 2 - x) || 1;
+    // Boss hits also build the combo meter.
+    this.player.registerHit({ killed: false, airborne: !this.player.onGround });
     burst(this.effects, x, y, { count: 16, color: this.boss?.phaseTwo ? "#ff9f45" : "#fff6c9", speed: 190, life: 0.42 });
     spark(this.effects, x, y, Math.sign(x - this.player.centerX) || this.player.facing, { color: "#ffffff", count: 12, speed: 280 });
     ring(this.effects, x, y, 28, this.boss?.phaseTwo ? "#ff9f45" : "#ff3d8b", 0.28);
@@ -884,6 +951,27 @@ export default class GameEngine {
     this.hitstop = Math.max(this.hitstop, 0.12);
     sfx("hit");
     return true;
+  }
+
+  /** Turn a pending parry event (set by player.hurt) into VFX, hitstop and shake. */
+  resolveParryEvent() {
+    const ev = this.player.parryEvent;
+    if (!ev) return; // nothing to resolve this frame
+    this.player.parryEvent = null; // consume the event
+    if (ev === "perfect") {
+      // Perfect parry: bright flash, strong hitstop, energy already refunded.
+      sfx("parry");
+      this.hitstop = Math.max(this.hitstop, 0.12);
+      shake(this.effects, 8);
+      ring(this.effects, this.player.centerX, this.player.centerY, 30, "#7af6c8", 0.3);
+      addFlash(this.effects, this.player.centerX, this.player.centerY, 34, "#ffffff");
+      burst(this.effects, this.player.centerX, this.player.centerY, { count: 16, color: "#7af6c8", speed: 200, life: 0.4 });
+    } else {
+      // Normal block: small guard spark, no hitstop.
+      sfx("guard");
+      spark(this.effects, this.player.centerX + this.player.facing * 10, this.player.centerY, this.player.facing, { color: "#ffd166", count: 8 });
+    }
+    this.pushHud(true); // energy/combo changed
   }
 
   attractPickup(item, dt) {
@@ -1016,6 +1104,19 @@ export default class GameEngine {
         this.player.hurt(SPIKE_DAMAGE * (this.challenge?.incoming || 1), saw.cx);
         shake(this.effects, 5);
         spark(this.effects, this.player.centerX, this.player.centerY, -this.player.facing, { color: "#ff6b6b", count: 10 });
+      }
+    });
+
+    // Bounce pads: touching one from above launches the player upward.
+    this.bouncePads.forEach((pad) => {
+      if (pad.cd > 0) pad.cd -= dt;
+      const rect = { x: pad.x, y: pad.y - 4, w: pad.w, h: pad.h + 8 };
+      if (pad.cd <= 0 && this.player.vy >= 0 && overlaps(rect, this.player)) {
+        this.player.vy = ENVIRONMENT.bounceVelocity; // launch up
+        this.player.onGround = false;
+        pad.cd = ENVIRONMENT.bounceCooldown; // brief retrigger lockout
+        sfx("jump");
+        ring(this.effects, pad.x + 8, pad.y, 16, "#7af6c8", 0.25);
       }
     });
 
@@ -1411,6 +1512,11 @@ export default class GameEngine {
       coinsTotal: this.coinsTotal,
       challenge: Boolean(this.level.challenge),
       dashReady: this.player.dashCd <= 0,
+      energy: Math.round(this.player.energy),
+      maxEnergy: this.player.maxEnergy,
+      combo: this.player.combo,
+      maxCombo: this.player.maxCombo,
+      parryReady: this.player.parryCd <= 0,
       respawning: this.respawning,
       bossVisible: Boolean(this.boss && this.bossTriggered && !this.bossDefeated),
       bossHp: this.boss ? this.boss.hp : 0,
@@ -1442,6 +1548,9 @@ export default class GameEngine {
       hud.reloadLimit,
       hud.coins,
       hud.dashReady,
+      hud.energy,
+      hud.combo,
+      hud.parryReady,
       Math.round(hud.bossHp),
       hud.respawning,
       hud.bossVisible,
@@ -1488,6 +1597,8 @@ export default class GameEngine {
     drawDoor(ctx, this);
     drawHazards(ctx, this);
     drawItems(ctx, this);
+    drawBreakables(ctx, this);
+    drawBouncePads(ctx, this);
     drawShards(ctx, this);
     drawCoins(ctx, this);
     drawAmmo(ctx, this);

@@ -69,7 +69,7 @@ export function createDefaultSave() {
       highContrast: false,
       backgrounds: { menu: "blue", map: "purple", shop: "purple" },
       hud: { scale: "standard", accent: "cyan", opacity: 0.92 },
-      controls: { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown", jump: "Space", fire: "KeyZ", dash: "KeyX", swap: "KeyC", reload: "KeyR" },
+      controls: { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown", jump: "Space", fire: "KeyZ", dash: "KeyX", parry: "KeyV", swap: "KeyC", reload: "KeyR" },
     },
     savedAt: null,
   };

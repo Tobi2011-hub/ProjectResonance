@@ -54,7 +54,7 @@ import {
   sfx,
 } from "./core";
 import { WEAPONS } from "./weapons";
-import { MELEE_FRAME_DATA, MELEE_LIFE, PLAYER_FRAME_DATA } from "../data/balance";
+import { AIR_COMBO, COMBO, ENERGY, MELEE_FRAME_DATA, MELEE_LIFE, PARRY, PLAYER_FRAME_DATA } from "../data/balance";
 
 export const ENEMY_VARIANTS = {
   standard: {
@@ -453,6 +453,18 @@ export class Player {
     this.fireBoostTimer = 0;
     this.shieldTimer = 0;
     this.regenTimer = 0;
+    // --- new Phase 2 mechanics state ---
+    this.maxEnergy = ENERGY.max;          // Resonance energy meter capacity
+    this.energy = ENERGY.max;             // current energy (starts full)
+    this.combo = 0;                       // current combo hit count
+    this.comboTimer = 0;                  // time left before combo decays
+    this.maxCombo = 0;                    // best combo this run (for ranking)
+    this.parryTime = 0;                   // remaining parry stance time
+    this.parryCd = 0;                     // parry cooldown lockout
+    this.parryPerfect = false;            // is the current stance still in perfect window
+    this.parryEvent = null;              // "perfect" | "block" | null, read by engine for VFX
+    this.airCombo = 0;                    // consecutive hits landed while airborne
+    this.airComboArmed = false;           // finisher is ready on the next air hit
   }
 
   get tint() {
@@ -478,6 +490,37 @@ export class Player {
     return Math.floor(this.animTime * data.fps);
   }
 
+  /** Try to spend energy; returns true if the cost was paid. */
+  spendEnergy(cost) {
+    if (!cost || cost <= 0) return true; // free attacks always succeed
+    if (this.energy < cost) return false; // not enough energy: attack fails
+    this.energy -= cost; // pay the cost
+    return true;
+  }
+
+  /** Add energy, clamped to the meter size. */
+  addEnergy(amount) {
+    this.energy = clamp(this.energy + amount, 0, this.maxEnergy);
+  }
+
+  /** Record a landed hit: grows the combo and arms air-combo finishers.
+   *  airborne = the hit landed while the player was off the ground. */
+  registerHit({ killed = false, airborne = false } = {}) {
+    this.combo = Math.min(COMBO.max, this.combo + 1); // grow combo
+    this.comboTimer = COMBO.timeout; // reset the decay timer
+    this.maxCombo = Math.max(this.maxCombo, this.combo); // remember the best
+    if (killed) this.addEnergy(ENERGY.killBonus); // kills refund energy
+    if (airborne) {
+      this.airCombo += 1; // track consecutive air hits
+      if (this.airCombo >= AIR_COMBO.threshold) this.airComboArmed = true; // arm finisher
+    }
+  }
+
+  /** Damage multiplier from the current combo (capped). */
+  get comboDamageMult() {
+    return 1 + Math.min(COMBO.maxDamageBonus, this.combo * COMBO.damageStep);
+  }
+
   probeWalls(world) {
     const leftSolid = world.solidPx(this.x - 2, this.y + 4) || world.solidPx(this.x - 2, this.y + this.h - 6);
     const rightSolid = world.solidPx(this.x + this.w + 2, this.y + 4) || world.solidPx(this.x + this.w + 2, this.y + this.h - 6);
@@ -494,6 +537,16 @@ export class Player {
     if (this.damageBoostTimer > 0) this.damageBoostTimer -= dt; else this.damageBoost = 1;
     if (this.fireBoostTimer > 0) this.fireBoostTimer -= dt; else this.fireBoost = 1;
     if (this.shieldTimer > 0) this.shieldTimer -= dt;
+    // --- new mechanic timers ---
+    this.addEnergy(ENERGY.regenPerSec * dt); // passive energy recharge
+    if (this.comboTimer > 0) this.comboTimer -= dt; else this.combo = 0; // combo decay
+    if (this.parryCd > 0) this.parryCd -= dt; // parry cooldown
+    if (this.parryTime > 0) {
+      this.parryTime -= dt; // advance the parry stance
+      // the stance is "perfect" only during its front window
+      this.parryPerfect = this.parryTime > PARRY.stanceTime - PARRY.perfectWindow;
+      if (this.parryTime <= 0) this.parryPerfect = false; // stance ended
+    }
     if (this.regenTimer > 0) {
       this.regenTimer -= dt;
       this.heal(dt * 9);
@@ -518,6 +571,16 @@ export class Player {
           ? 1
           : 0
         : 0;
+    // Parry: tap the parry key to enter a short defensive stance (perfect window
+    // at the front). Blocked while dashing or on cooldown.
+    if (input.wasPressed("parry") && this.parryCd <= 0 && this.dashTime <= 0 && !this.challenge?.disableParry) {
+      this.parryTime = PARRY.stanceTime; // open the stance
+      this.parryCd = PARRY.stanceTime + PARRY.cooldown; // total lockout
+      this.parryPerfect = true; // the opening frames are the perfect window
+      this.parryEvent = null; // clear any stale event
+      sfx("guard"); // audible cue that the stance opened
+    }
+
     if (!this.challenge?.disableDash && input.wasPressed("dash") && this.dashCd <= 0 && this.dashTime <= 0 && (this.onGround || this.airDashes > 0)) {
       if (!this.onGround) this.airDashes -= 1;
       this.dashTime = DASH_TIME;
@@ -659,6 +722,8 @@ export class Player {
       this.airDashes = 1;
       this.extraJumps = this.maxExtraJumps;
       this.extraJumpActive = false;
+      this.airCombo = 0; // landing ends the air-combo chain
+      this.airComboArmed = false; // finisher disarms on landing
       if (!wasGrounded && engine?.effects) engine.effects.landed = Math.min(1, Math.abs(impact) / 420);
     } else if (hitY === "ceiling") {
       this.vy = 40;
@@ -689,6 +754,22 @@ export class Player {
 
   hurt(amount, fromX) {
     if (this.invuln > 0 || this.dead) return false;
+    // Parry resolution happens before any damage is applied.
+    if (this.parryTime > 0) {
+      if (this.parryPerfect) {
+        // PERFECT PARRY: no damage, refund energy, flag for engine VFX.
+        this.parryTime = 0;
+        this.parryPerfect = false;
+        this.parryEvent = "perfect";
+        this.addEnergy(ENERGY.parryBonus);
+        return false;
+      }
+      // Normal block: reduced damage, stance consumed.
+      amount = amount * PARRY.blockReduction;
+      this.parryTime = 0;
+      this.parryPerfect = false;
+      this.parryEvent = "block";
+    }
     let finalAmount = amount;
     if (this.shieldTimer > 0) {
       finalAmount = Math.max(0, amount - 24);
@@ -878,7 +959,13 @@ export class Enemy {
     if (player && !player.dead && overlaps(this, player) && player.invuln <= 0) {
       const damage = Math.round(ENEMY_DAMAGE * (this.variantStyle.contactMultiplier || 1) * (this.challengeDamageMultiplier || 1));
       const dealt = player.hurt(damage, this.x + this.w / 2);
-      if (dealt) sfx("hit");
+      if (player.parryEvent === "perfect") {
+        // A perfect parry staggers the attacker instead of hurting the player.
+        this.hitStun = PARRY.staggerTime;
+        this.hitDir = Math.sign(this.x + this.w / 2 - player.centerX) || 1;
+      } else if (dealt) {
+        sfx("hit");
+      }
     }
     return shot;
   }

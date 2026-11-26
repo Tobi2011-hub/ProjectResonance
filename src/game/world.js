@@ -1918,3 +1918,40 @@ export function drawProjectiles(ctx, engine) {
     ctx.restore();
   });
 }
+
+/** Draw breakable crates (optional environmental objects). */
+export function drawBreakables(ctx, engine) {
+  const { camera } = engine;
+  (engine.breakables || []).forEach((crate) => {
+    if (crate.taken) return; // skip shattered crates
+    const x = Math.round(crate.x - camera.x);
+    const y = Math.round(crate.y);
+    ctx.save();
+    ctx.fillStyle = "#6b4a2a"; // wooden body
+    ctx.fillRect(x, y, crate.w, crate.h);
+    ctx.strokeStyle = "#c9a36b"; // lighter frame
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 1, y + 1, crate.w - 2, crate.h - 2);
+    ctx.beginPath(); // diagonal brace
+    ctx.moveTo(x + 2, y + 2);
+    ctx.lineTo(x + crate.w - 2, y + crate.h - 2);
+    ctx.stroke();
+    ctx.restore();
+  });
+}
+
+/** Draw bounce pads (optional environmental objects). */
+export function drawBouncePads(ctx, engine) {
+  const { camera } = engine;
+  (engine.bouncePads || []).forEach((pad) => {
+    const x = Math.round(pad.x - camera.x);
+    const y = Math.round(pad.y);
+    const squash = pad.cd > 0 ? 2 : 0; // compress briefly after use
+    ctx.save();
+    ctx.fillStyle = "#7af6c8"; // mint pad
+    ctx.fillRect(x, y + squash, pad.w, pad.h - squash);
+    ctx.fillStyle = "#ffffff"; // bright top edge
+    ctx.fillRect(x, y + squash, pad.w, 2);
+    ctx.restore();
+  });
+}

@@ -353,6 +353,7 @@ export const DEFAULT_CONTROLS = {
   jump: "Space",
   fire: "KeyZ",
   dash: "KeyX",
+  parry: "KeyV",
   swap: "KeyC",
   reload: "KeyR",
 };
@@ -365,6 +366,7 @@ export const CONTROL_ROWS = [
   { key: "jump", label: "JUMP" },
   { key: "fire", label: "FIRE" },
   { key: "dash", label: "DASH" },
+  { key: "parry", label: "PARRY" },
   { key: "swap", label: "SWAP WEAPON" },
   { key: "reload", label: "RELOAD / HEAL" },
 ];
@@ -540,6 +542,13 @@ export function sfx(name) {
       break;
     case "dash":
       tone(880, 0, 0.12, "sawtooth", 0.18, 180);
+      break;
+    case "guard":
+      tone(300, 0, 0.08, "square", 0.2, 520);
+      break;
+    case "parry":
+      tone(1400, 0, 0.06, "square", 0.3, 2200);
+      tone(2100, 0.04, 0.1, "triangle", 0.22);
       break;
     case "walljump":
       tone(520, 0, 0.09, "square", 0.2, 900);

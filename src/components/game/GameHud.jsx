@@ -185,6 +185,15 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
               </div>
             ) : null}
             {arcade ? <div className="pa-hud-metric mt-1.5 flex items-center gap-1 border border-[#ffd166]/45 bg-[#100d08]/85 px-2 py-1"><Gem className="h-3 w-3 text-[#ffd166]"/><span className="pa-pixel text-[6px] text-[#ffd166]">RETRY {retryGems}</span></div> : null}
+            {/* Resonance energy meter + combo counter + parry-ready pip (Phase 2 mechanics). */}
+            <div className="mt-1.5 flex items-center gap-1.5">
+              <div className="h-2 w-20 border border-[#a78bfa]/40 bg-[#0a0d1c]">
+                <div className="h-full bg-[#a78bfa]" style={{ width: `${hud.maxEnergy ? (hud.energy / hud.maxEnergy) * 100 : 0}%` }} />
+              </div>
+              <span className="pa-pixel text-[5px] text-[#a78bfa]">RES</span>
+              {hud.combo > 1 ? <span className="pa-pixel text-[6px] text-[#ffd166]">{hud.combo} HIT</span> : null}
+              {hud.parryReady ? <span className="pa-pixel text-[5px] text-[#7af6c8]">PARRY</span> : null}
+            </div>
           </div>
         </div>
       </div>

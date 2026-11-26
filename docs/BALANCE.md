@@ -32,3 +32,19 @@ those groups land._
 | melee.hitbox active window | whole 0.22 s swing | windup 0.05 / active 0.10 / recovery 0.12 | Hitbox only damages on active frames, matching the visible arc. |
 | melee.life | 0.22 | 0.27 (= windup+active+recovery) | Swing now has a real windup and recovery phase. |
 | player.hurtIframes | 0.90 | 1.00 | (repeat) consistent i-frames confirmed across all sources. |
+
+## Phase 2 — New mechanics (spec 3.3)
+
+New data blocks in `balance.js`: `ENERGY`, `COMBO`, `PARRY`, `AIR_COMBO`,
+`ENVIRONMENT`. Key values (all tunable there):
+
+| Field | Value | Reason |
+| --- | --- | --- |
+| energy.max / regenPerSec | 100 / 14 | Resonance meter fuels weapon energyCost; recharges in ~7 s. |
+| combo.timeout / maxDamageBonus | 2.2 s / 0.5 | Combo decays after 2.2 s; caps at +50% damage. |
+| parry.stanceTime / perfectWindow | 0.35 / 0.15 | 150 ms perfect window rewards timing; 350 ms stance. |
+| parry.blockReduction / staggerTime | 0.5 / 0.6 | Non-perfect block halves damage; perfect parry staggers 0.6 s. |
+| airCombo.threshold / finisherMult | 3 / 1.5 | 3 air hits arm a 1.5× finisher. |
+| environment.crateHp / bounceVelocity | 20 / -620 | Crates break in ~1 melee hit; pads launch ~4 tiles. |
+
+New control binding: `parry` = `KeyV` (rebindable in Settings).

@@ -206,6 +206,55 @@ export const MELEE_FRAME_DATA = {
 export const MELEE_LIFE = MELEE_FRAME_DATA.windup + MELEE_FRAME_DATA.active + MELEE_FRAME_DATA.recovery;
 
 // ============================================================================
+// 5c. NEW PLAYER MECHANICS (energy, combo, parry, air combos, environment)
+// ============================================================================
+
+/** Resonance energy meter: fuels weapon energyCost and some abilities.
+ *  unit: energy points (0..max), per-second regen. */
+export const ENERGY = {
+  max: 100,          // full meter. range: 50-200.
+  regenPerSec: 14,   // passive recharge per second. range: 5-40.
+  killBonus: 8,      // energy gained per enemy kill. range: 0-30.
+  parryBonus: 25,    // energy gained on a perfect parry. range: 0-50.
+};
+
+/** Combo meter: consecutive hits raise it; it decays after a timeout.
+ *  unit: count, seconds. */
+export const COMBO = {
+  timeout: 2.2,      // seconds without a hit before the combo resets. range: 1.0-4.0.
+  max: 99,           // hard cap on the counter. range: 20-999.
+  damageStep: 0.02,  // bonus damage per combo count (x). range: 0-0.05.
+  maxDamageBonus: 0.5, // cap on the combo damage bonus (x). range: 0.1-1.0.
+};
+
+/** Parry: a short defensive stance. A hit inside perfectWindow is a PERFECT parry
+ *  (no damage, attacker staggered, energy + hitstop). Outside it but still in the
+ *  stance is a normal block (reduced damage). unit: seconds. */
+export const PARRY = {
+  stanceTime: 0.35,      // total parry stance length. range: 0.2-0.6.
+  perfectWindow: 0.15,   // front portion that counts as perfect. range: 0.05-0.25.
+  blockReduction: 0.5,   // damage multiplier while blocking (non-perfect). range: 0-1.
+  cooldown: 0.45,        // lockout after a stance ends. range: 0.2-1.0.
+  staggerTime: 0.6,      // enemy stun applied on perfect parry. range: 0.2-1.5.
+};
+
+/** Air combos: consecutive hits landed while airborne. At the threshold the next
+ *  hit is a finisher (bonus damage + energy). unit: count, multiplier. */
+export const AIR_COMBO = {
+  threshold: 3,          // hits in air before a finisher is armed. range: 2-6.
+  finisherMult: 1.5,     // finisher damage multiplier. range: 1.2-2.5.
+  finisherEnergy: 12,    // energy granted by a finisher. range: 0-30.
+};
+
+/** Environmental interactions: breakable crates drop pickups; bounce pads launch.
+ *  unit: HP, px/s, seconds. */
+export const ENVIRONMENT = {
+  crateHp: 20,           // hits/HP to break a crate. range: 1-60.
+  bounceVelocity: -620,  // upward launch of a bounce pad (negative = up). range: -900..-300.
+  bounceCooldown: 0.2,   // per-pad retrigger lockout. range: 0.05-0.5.
+};
+
+// ============================================================================
 // 6. WEAPON SCHEMA + ALL WEAPONS
 // ============================================================================
 
