@@ -19,7 +19,7 @@
  */
 import { CHALLENGE_WEAPONS, SECRET_WEAPON_REWARDS, SECRET_WEAPONS, WEAPONS } from "./weapons";
 import { LOCKED_CHARACTERS, LOCKED_PALETTES } from "./palettes";
-import { BALANCE_VERSION } from "../data/balance";
+import { BALANCE_VERSION, FEEL_TUNING, PLAYER_STATS } from "../data/balance";
 import { migrateSave } from "../data/saveMigration";
 
 // ---------------------------------------------------------------------------
@@ -42,71 +42,80 @@ export const ROWS = 17;
 /** Physics tick length. 1/120 = simulate 120 times per second. Keep it fixed. */
 export const STEP = 1 / 120;
 
-/** Gravity while RISING: the jump arc stays readable and controllable. */
-export const GRAVITY_RISE = 2300;
+/** Gravity while RISING: the jump arc stays readable and controllable.
+ *  Sourced from balance.js (FEEL_TUNING.gravityRise) so tuning never touches logic. */
+export const GRAVITY_RISE = FEEL_TUNING.gravityRise;
 
-/** Gravity while FALLING: heavier, so landings feel weighty instead of floaty. */
-export const GRAVITY_FALL = 2900;
+/** Gravity while FALLING: heavier, so landings feel weighty instead of floaty.
+ *  Sourced from balance.js (FEEL_TUNING.gravityFall). */
+export const GRAVITY_FALL = FEEL_TUNING.gravityFall;
 
 /** Base gravity, used by enemies, the boss and loose objects. */
 export const GRAVITY = GRAVITY_RISE;
 
-/** Maximum falling speed (caps how fast you can drop). */
-export const MAX_FALL = 740;
+/** Maximum falling speed (caps how fast you can drop). From FEEL_TUNING.maxFall. */
+export const MAX_FALL = FEEL_TUNING.maxFall;
 
-/** Top running speed. 232 ≈ 4.8 tiles per second. */
-export const RUN_SPEED = 232;
+/** Top running speed. From PLAYER_STATS.runSpeed (balance.js is source of truth). */
+export const RUN_SPEED = PLAYER_STATS.runSpeed;
 
-/** How quickly you reach top speed on the ground. Higher = less slippery. */
-export const ACCEL = 3600;
+/** How quickly you reach top speed on the ground. From FEEL_TUNING.accel. */
+export const ACCEL = FEEL_TUNING.accel;
 
-/** Same as ACCEL but while airborne. */
-export const AIR_ACCEL = 2300;
+/** Same as ACCEL but while airborne. From FEEL_TUNING.airAccel. */
+export const AIR_ACCEL = FEEL_TUNING.airAccel;
 
-/** Used when you press the opposite direction (turning around). */
-export const TURN_ACCEL = 4600;
+/** Used when you press the opposite direction (turning around): accel × turnMult. */
+export const TURN_ACCEL = ACCEL * FEEL_TUNING.turnMult;
 
-/** How fast you slow to a stop with no input on the ground. */
-export const FRICTION = 3800;
+/** How fast you slow to a stop with no input on the ground. From FEEL_TUNING.friction. */
+export const FRICTION = FEEL_TUNING.friction;
 
-/** Speeds below this snap to zero, so the character does not creep. */
-export const STOP_SPEED = 6;
+/** How fast you slow to a stop with no input while airborne. From FEEL_TUNING.airFriction. */
+export const AIR_FRICTION = FEEL_TUNING.airFriction;
 
-/** Upward launch speed of a jump (negative = up). Climbs ~4 tiles. */
-export const JUMP_V = -575;
+/** Speeds below this snap to zero, so the character does not creep. From FEEL_TUNING.stopSpeed. */
+export const STOP_SPEED = FEEL_TUNING.stopSpeed;
 
-/** Releasing the jump button early multiplies upward speed by 1/this. */
-export const JUMP_CUT = 1.9;
+/** Upward launch speed of a jump (negative = up). Climbs ~4 tiles. From PLAYER_STATS.jumpV. */
+export const JUMP_V = PLAYER_STATS.jumpV;
 
-/** "Coyote time": how long after walking off a ledge you can still jump. */
-export const COYOTE = 0.12;
+/** Releasing the jump button early multiplies upward speed by 1/this. From PLAYER_STATS.jumpCut. */
+export const JUMP_CUT = PLAYER_STATS.jumpCut;
 
-/** "Jump buffer": pressing jump slightly BEFORE landing still jumps. */
-export const JUMP_BUFFER = 0.18;
+/** "Coyote time": how long after walking off a ledge you can still jump. From PLAYER_STATS.coyote. */
+export const COYOTE = PLAYER_STATS.coyote;
 
-/** Burst speed during a dash. Higher = longer dash distance. */
-export const DASH_SPEED = 430;
+/** "Jump buffer": pressing jump slightly BEFORE landing still jumps. From PLAYER_STATS.jumpBuffer. */
+export const JUMP_BUFFER = PLAYER_STATS.jumpBuffer;
 
-/** How long the dash lasts in seconds. */
-export const DASH_TIME = 0.16;
+/** Burst speed during a dash. Higher = longer dash distance. From PLAYER_STATS.dashSpeed. */
+export const DASH_SPEED = PLAYER_STATS.dashSpeed;
 
-/** Wait time after a dash on the ground before you can dash again. */
-export const DASH_COOLDOWN = 0.34;
+/** How long the dash lasts in seconds. From PLAYER_STATS.dashTime. */
+export const DASH_TIME = PLAYER_STATS.dashTime;
 
-/** Wait time after an air dash. */
-export const AIR_DASH_COOLDOWN = 0.5;
+/** Wait time after a dash on the ground before you can dash again. From PLAYER_STATS.dashCooldown. */
+export const DASH_COOLDOWN = PLAYER_STATS.dashCooldown;
 
-/** Downward speed while sliding on a wall. */
-export const WALL_SLIDE_SPEED = 62;
+/** Wait time after an air dash. From PLAYER_STATS.airDashCooldown. */
+export const AIR_DASH_COOLDOWN = PLAYER_STATS.airDashCooldown;
 
-/** Horizontal push away from the wall when you wall-jump. */
-export const WALL_JUMP_VX = 300;
+/** Dash invulnerability window in seconds: everyone is briefly untouchable mid-dash.
+ *  From PLAYER_STATS.dashIframes (balance.js is source of truth). */
+export const DASH_IFRAMES = PLAYER_STATS.dashIframes;
 
-/** Vertical launch of a wall-jump (negative = up). */
-export const WALL_JUMP_VY = -510;
+/** Downward speed while sliding on a wall. From PLAYER_STATS.wallSlideSpeed. */
+export const WALL_SLIDE_SPEED = PLAYER_STATS.wallSlideSpeed;
 
-/** Fall speed while gliding (unlocked as a secret-stage ability). */
-export const GLIDE_SPEED = 54;
+/** Horizontal push away from the wall when you wall-jump. From PLAYER_STATS.wallJumpVX. */
+export const WALL_JUMP_VX = PLAYER_STATS.wallJumpVX;
+
+/** Vertical launch of a wall-jump (negative = up). From PLAYER_STATS.wallJumpVY. */
+export const WALL_JUMP_VY = PLAYER_STATS.wallJumpVY;
+
+/** Fall speed while gliding (unlocked as a secret-stage ability). From PLAYER_STATS.glideSpeed. */
+export const GLIDE_SPEED = PLAYER_STATS.glideSpeed;
 
 /** Collision box width. Keep it a little under TILE (16). */
 export const PLAYER_W = 14;
@@ -114,8 +123,16 @@ export const PLAYER_W = 14;
 /** Collision box height. 26 fits through 2-tile-high (32px) gaps. */
 export const PLAYER_H = 26;
 
-/** Total HP. */
-export const MAX_HEALTH = 1200;
+/** Total HP. From PLAYER_STATS.maxHealth (balance.js is source of truth). */
+export const MAX_HEALTH = PLAYER_STATS.maxHealth;
+
+/** Post-hit invulnerability (flicker) so a single mistake is not a chain-stun.
+ *  From PLAYER_STATS.hurtIframes (consistent across all damage sources). */
+export const HURT_IFRAMES = PLAYER_STATS.hurtIframes;
+
+/** Invulnerability granted on respawn so you never spawn into an enemy.
+ *  From PLAYER_STATS.respawnIframes. */
+export const RESPAWN_IFRAMES = PLAYER_STATS.respawnIframes;
 
 /** Small global boost to player weapon damage. */
 export const PLAYER_DAMAGE_MULTIPLIER = 1.1;

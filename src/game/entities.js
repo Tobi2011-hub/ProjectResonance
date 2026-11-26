@@ -15,9 +15,12 @@
  */
 import {
   AIR_ACCEL,
+  AIR_DASH_COOLDOWN,
+  AIR_FRICTION,
   ACCEL,
   BOSS_DAMAGE,
   COYOTE,
+  DASH_IFRAMES,
   ENEMY_DAMAGE,
   ENEMY_HEALTH_MULTIPLIER,
   DASH_COOLDOWN,
@@ -28,6 +31,7 @@ import {
   GRAVITY,
   GRAVITY_FALL,
   GRAVITY_RISE,
+  HURT_IFRAMES,
   JUMP_BUFFER,
   JUMP_CUT,
   JUMP_V,
@@ -35,6 +39,7 @@ import {
   MAX_HEALTH,
   PLAYER_H,
   PLAYER_W,
+  RESPAWN_IFRAMES,
   RUN_SPEED,
   STOP_SPEED,
   TILE,
@@ -390,10 +395,8 @@ export function drawExplosion(ctx, explosion, camX, camY) {
 //  2. PLAYER
 //  USEFUL SPOTS: update() (input → acceleration → collision → animation),
 //  the jump block (coyote time + jump buffer), and hurt() (invulnerability
-//  window: 0.9s = forgiving, 0 = brutal).
+//  window: PLAYER_STATS.hurtIframes = forgiving, 0 = brutal).
 // ---------------------------------------------------------------------------
-
-const AIR_FRICTION = 900;
 
 export class Player {
   constructor(tx, ty, { character = "vg", armor, abilities = {}, maxHealth = MAX_HEALTH, challenge = null } = {}) {
@@ -505,7 +508,8 @@ export class Player {
     if (!this.challenge?.disableDash && input.wasPressed("dash") && this.dashCd <= 0 && this.dashTime <= 0 && (this.onGround || this.airDashes > 0)) {
       if (!this.onGround) this.airDashes -= 1;
       this.dashTime = DASH_TIME;
-      this.dashCd = this.onGround ? DASH_COOLDOWN : DASH_COOLDOWN + 0.16;
+      // Ground dashes recharge fast; air dashes use the longer air cooldown.
+      this.dashCd = this.onGround ? DASH_COOLDOWN : AIR_DASH_COOLDOWN;
       this.dashVertical = verticalDash;
       this.dashDir = moveDir !== 0 ? moveDir : this.facing;
       if (this.dashVertical) {
@@ -528,7 +532,9 @@ export class Player {
         this.vx = this.dashDir * DASH_SPEED;
         this.vy = 0;
       }
-      if (this.abilities.phase) this.invuln = Math.max(this.invuln, 0.08);
+      // Everyone gets dash i-frames (not just the Phase ability): the dash is a
+      // real defensive option with a fixed invulnerability window from balance.
+      this.invuln = Math.max(this.invuln, DASH_IFRAMES);
       if (this.dashTime <= 0) this.dashVertical = 0;
     } else {
       if (this.lockTime <= 0) {
@@ -676,7 +682,8 @@ export class Player {
       this.invuln = Math.max(this.invuln, 0.25);
     }
     this.health = Math.max(0, this.health - finalAmount);
-    this.invuln = 0.9;
+    // One consistent post-hit i-frame window (from balance) for every damage source.
+    this.invuln = HURT_IFRAMES;
     this.hitTimer = 0.22;
     const dir = fromX === undefined ? -this.facing : Math.sign(this.centerX - fromX) || 1;
     this.vx = dir * 150;
@@ -736,7 +743,7 @@ export class Player {
     this.dashTime = 0;
     this.dashCd = 0;
     this.dead = false;
-    this.invuln = 1.1;
+    this.invuln = RESPAWN_IFRAMES;
     this.hitTimer = 0;
     this.onGround = false;
     this.airDashes = 1;

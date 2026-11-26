@@ -38,6 +38,7 @@ import {
   spark,
   updateEffects,
 } from "./core";
+import { FEEL_TUNING } from "../data/balance";
 import { Boss, COOLDOWN, Enemy, Player, fireWeapon } from "./entities";
 import { DUAL, WEAPONS } from "./weapons";
 import { drawAmmo, drawCoins, drawFruit, randomFruitPowerup } from "./collectibles";
@@ -1336,7 +1337,9 @@ export default class GameEngine {
       this.updateVisibilityDamage(dt);
       return;
     }
-    const lookahead = this.player.facing * 26;
+    // Look-ahead shifts the camera a little in the direction the player faces,
+    // so you can see where you are heading (distance from FEEL_TUNING).
+    const lookahead = this.player.facing * FEEL_TUNING.cameraLookahead;
     const target = clamp(
       this.player.centerX - VIEW_W / 2 + lookahead,
       0,
@@ -1348,7 +1351,8 @@ export default class GameEngine {
       this.updateVisibilityDamage(dt);
       return;
     }
-    const speed = Math.abs(diff) > 90 ? 16 : 9;
+    // Follow faster when far behind (catch up) and slower when close (smooth).
+    const speed = Math.abs(diff) > FEEL_TUNING.cameraFastThreshold ? FEEL_TUNING.cameraFastSpeed : FEEL_TUNING.cameraSlowSpeed;
     this.camera.x += diff * Math.min(1, dt * speed);
     this.updateVisibilityDamage(dt);
   }

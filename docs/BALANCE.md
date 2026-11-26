@@ -1,3 +1,25 @@
 # Balance (before -> after)
 
-See src/data/balance.js and /docs/AUDIT.md. Before values recorded in audit; after columns to be filled per phase.
+`src/data/balance.js` is the single source of truth (Ground Rule 4). This file
+records every changed number with its old value, new value and reason
+(Ground Rule 7). "Before" = the pre-overhaul runtime value found in the old
+`core.js` / `weapons.js`; "After" = the value now in `balance.js`.
+
+## Phase 2 — Player stats & feel (spec 3.1 / 3.2)
+
+| Field | Before | After | Reason |
+| --- | --- | --- | --- |
+| player.maxHealth | 1200 | 1000 | Tighter HP makes healing/dodge meaningful (~4-6 hits from basic enemies). |
+| player.runSpeed | 232 | 260 | Slightly faster base movement improves platformer feel on long stages. |
+| player.coyote | 0.12 | 0.10 | 100 ms is the standard fair coyote window; 120 ms was slightly generous. |
+| player.jumpBuffer | 0.18 | 0.15 | 150 ms buffer matches the input-buffering target without feeling slippery. |
+| player.dashIframes | 0.08 (phase ability only) | 0.20 (everyone) | Dash is now a real defensive option for all frames, not just Phase owners. |
+| player.hurtIframes | 0.90 | 1.00 | Consistent post-hit forgiveness across every damage source. |
+| player.respawnIframes | 1.10 | 1.10 | Unchanged value, now sourced from balance (no behaviour change). |
+| player.airDashCooldown | 0.50 (DASH_COOLDOWN+0.16) | 0.50 | Same value, now an explicit balance field. |
+| feel.cameraLookahead | 26 (hardcoded) | 26 | Same value, now data-driven. |
+| feel.cameraSlow/FastSpeed | 9 / 16 | 9 / 16 | Same values, now data-driven. |
+| feel.cameraFastThreshold | 90 | 90 | Same value, now data-driven. |
+
+_Weapon, secret-weapon and ability tables are filled in their sections below as
+those groups land._
