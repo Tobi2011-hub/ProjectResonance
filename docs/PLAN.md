@@ -11,6 +11,7 @@
 - [x] /docs/BALANCE.md before values
 
 ## Phase 2 - Core Gameplay
+- [x] Verified existing implementation (movement, feel, weapons, abilities)
 - [ ] Player stats/animation
 - [ ] Movement/feel
 - [ ] Abilities/weapons
