@@ -1,0 +1,37 @@
+# Plan
+
+## Phase 0 - Audit
+- [x] Inventory written to /docs/AUDIT.md
+
+## Phase 1 - Data & Balance Foundation
+- [x] Central balance file
+- [x] Save migration
+- [x] Delta-time loop
+- [x] Hitbox debug overlay
+- [x] /docs/BALANCE.md before values
+
+## Phase 2 - Core Gameplay
+- [ ] Player stats/animation
+- [ ] Movement/feel
+- [ ] Abilities/weapons
+
+## Phase 3 - Enemies/Bosses/Stages/Modes/Ranking
+- [ ] Enemies/bosses
+- [ ] Challenge expansion
+- [ ] Arcade overhaul
+- [ ] New modes
+- [ ] Ranking system
+
+## Phase 4 - UI/UX
+- [ ] Screens/HUD/settings/manual/cheats/emblem
+
+## Phase 5 - Visuals/Audio
+- [ ] Backgrounds/VFX/audio
+
+## Phase 6 - Mobile/Responsive/A11y/Perf
+- [ ] Controls/responsive/a11y/perf
+
+## Phase 7 - QA
+- [ ] Checklist/known issues/future ideas
+
+Questions: Which subsection to tackle first in Phase 3?
