@@ -19,6 +19,8 @@
  */
 import { CHALLENGE_WEAPONS, SECRET_WEAPON_REWARDS, SECRET_WEAPONS, WEAPONS } from "./weapons";
 import { LOCKED_CHARACTERS, LOCKED_PALETTES } from "./palettes";
+import { BALANCE_VERSION } from "../data/balance";
+import { migrateSave } from "../data/saveMigration";
 
 // ---------------------------------------------------------------------------
 //  1. TUNING
@@ -139,6 +141,12 @@ export const BOSS_DAMAGE = Math.round(160 * ENEMY_DAMAGE_MULTIPLIER);
 
 /** Damage from spikes, saws, traps, lava and pits. */
 export const SPIKE_DAMAGE = 110;
+
+/** Debug overlay flag: when true, the hitbox/hurtbox debug layer draws on top of
+ *  the canvas. Toggled by the "show hitboxes" cheat code. Normal play is
+ *  unaffected because this defaults to false.
+ *  unit: boolean; safe range: true/false; default: false. */
+export const DEBUG_HITBOXES = false;
 
 // ---------------------------------------------------------------------------
 //  2. PHYSICS — tile collision + platform (mover) collision.
@@ -753,6 +761,7 @@ export function shakeOffset(effects) {
 // ---------------------------------------------------------------------------
 
 export const SAVE_KEY = "pixel-adventure-save-v2";
+export const SAVE_SCHEMA_VERSION = 3;
 export const SAVE_SLOT_COUNT = 5;
 export const ACTIVE_SAVE_SLOT_KEY = "pixel-adventure-active-save-slot-v1";
 export const MAIN_STAGES = 10;
@@ -895,6 +904,14 @@ export function loadSave(slot = getActiveSaveSlot()) {
   if (!isValidSaveSlot(slot)) throw new RangeError(`Save slot must be between 1 and ${SAVE_SLOT_COUNT}.`);
   try {
     let raw = localStorage.getItem(saveSlotKey(slot));
+    if (raw) {
+      try {
+        // Run schema migration so old saves never lose progress when the shape changes.
+        raw = JSON.stringify(migrateSave(JSON.parse(raw)));
+      } catch {
+        // If migration fails, keep the raw string; normalize() will merge defaults.
+      }
+    }
     if (!raw && slot === 1) {
       raw = localStorage.getItem(SAVE_KEY) || LEGACY_KEYS.map((key) => localStorage.getItem(key)).find(Boolean);
       if (raw) localStorage.setItem(saveSlotKey(slot), raw);

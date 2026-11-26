@@ -27,6 +27,7 @@ import {
   createEffects,
   createWorld,
   drawEffects,
+  DEBUG_HITBOXES,
   dust as dustFx,
   overlaps,
   normalizeAbilityLoadout,
@@ -40,6 +41,7 @@ import {
 import { Boss, COOLDOWN, Enemy, Player, fireWeapon } from "./entities";
 import { DUAL, WEAPONS } from "./weapons";
 import { drawAmmo, drawCoins, drawFruit, randomFruitPowerup } from "./collectibles";
+import { createHitboxOverlay } from "../debug/hitboxOverlay";
 import {
   drawBackground,
   drawBoss,
@@ -253,6 +255,7 @@ export default class GameEngine {
 
     this.effects = createEffects();
     this.camera = { x: 0, y: 0, locked: false, target: 0 };
+    this.debugOverlay = DEBUG_HITBOXES ? createHitboxOverlay() : null;
     this.camera.x = clamp(this.player.centerX - VIEW_W / 2, 0, level.width * TILE - VIEW_W);
 
     this.input = new Input(this.settings.controls);
@@ -1479,6 +1482,7 @@ export default class GameEngine {
     drawPlayer(ctx, this);
     drawProjectiles(ctx, this);
     drawEffects(ctx, this.effects, this.camera.x, this.camera.y);
+    if (this.debugOverlay) this.debugOverlay.draw(ctx, this);
 
     this.camera.x = smoothX;
     this.camera.y = 0;
