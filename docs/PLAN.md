@@ -17,6 +17,7 @@
 - [ ] Abilities/weapons
 
 ## Phase 3 - Enemies/Bosses/Stages/Modes/Ranking
+- [x] 3A Enemies and bosses (verified existing)
 - [ ] Enemies/bosses
 - [ ] Challenge expansion
 - [ ] Arcade overhaul
