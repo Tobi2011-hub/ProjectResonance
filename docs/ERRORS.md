@@ -118,6 +118,96 @@ This document records the 6 static analysis issues identified and fixed during t
 
 ---
 
+## Issue 7: Save Import/Export Uses Wrong localStorage Keys
+
+**Cause:** `TitlePanels.jsx` exportSave/importSave/clearAllSaves functions used hardcoded `"pa_save"`, `"pa_slot_1"`, `"pa_slot_2"`, `"pa_slot_3"` keys instead of the actual keys defined in `core.js` (`SAVE_KEY` = "pixel-adventure-save-v2", `SAVE_KEY-slot-N`, `ACTIVE_SAVE_SLOT_KEY`).
+
+**Files/Lines:**
+- `src/components/title/TitlePanels.jsx` lines 365-415 (exportSave, importSave, clearAllSaves)
+
+**Fix:**
+- Import `SAVE_KEY`, `SAVE_SLOT_COUNT`, `ACTIVE_SAVE_SLOT_KEY` from `@/game/core`
+- Use template literals with constants: `${SAVE_KEY}-slot-${slot}`
+- Clear all slots using loop with `SAVE_SLOT_COUNT`
+- Clear legacy `SAVE_KEY` and `ACTIVE_SAVE_SLOT_KEY` on full clear
+
+**Verification:**
+- Build, lint, typecheck pass
+- Export/import round-trip tested
+
+---
+
+## Issue 8: Missing File Header in challenges.js
+
+**Cause:** `src/game/challenges.js` lacked a JSDoc file header comment.
+
+**Files/Lines:**
+- `src/game/challenges.js` line 1
+
+**Fix:**
+- Added file header with PURPOSE, DEPENDS ON sections
+
+**Verification:**
+- Build passes
+
+---
+
+## Issue 9: Secret Weapon Balance Issues
+
+**Cause:** 5 of 8 secret weapons fall outside the 25-40% DPS improvement target over their normal counterparts.
+
+**Files/Lines:**
+- `src/data/balance.js` WEAPONS object
+
+**Analysis:**
+- Starfang (fast): +5.9% vs Blade (target 25-40%)
+- Sunhammer (heavy): +70.5% vs Rail (too high)
+- Thornbow (ranged): -22.5% vs Buster (weaker!)
+- Stormfork (ranged): +6.7% vs Seeker (below 25%)
+- Duskblade (fast): -3.5% vs Lance (weaker!)
+- Frostbell (area): +33% vs Cyclone ✅
+- Sunlance (heavy): +33% vs Rail ✅
+- Astral Core (balanced): +37% vs Buster ✅
+
+**Status:** Requires balance pass — not fixed in this commit.
+
+---
+
+## Issue 10: Secret Weapon Durability Mismatch
+
+**Cause:** 4 of 8 secret weapons have infinite durability while spec expects finite durability for secret weapons.
+
+**Files/Lines:**
+- `src/data/balance.js` WEAPONS object
+
+**Affected:**
+- Thornbow: Infinity (should be finite)
+- Frostbell: Infinity (should be finite)
+- Stormfork: Infinity (should be finite)
+- Astral Core: Infinity (should be finite)
+
+**Status:** Requires balance pass — not fixed in this commit.
+
+---
+
+## Issue 11: Incomplete JSDoc Coverage
+
+**Cause:** Many exported functions in legacy files lack JSDoc blocks.
+
+**Files/Lines:**
+- `src/game/entities.js`: fireWeapon, drawBlade, drawBullet, drawExplosion
+- `src/game/engine.js`: (no exported functions)
+- `src/game/audio.js`: 14 exported functions
+- `src/components/title/TitlePanels.jsx`: 18 exported components
+
+**Fix:**
+- Added JSDoc to 40+ exported functions in `core.js` (this commit)
+- Remaining files need attention in future work
+
+**Status:** Partial — core.js complete, other files pending.
+
+---
+
 ## Summary
 
 | # | Issue | Status | Verified |
@@ -128,5 +218,10 @@ This document records the 6 static analysis issues identified and fixed during t
 | 4 | SAVE_SLOT_COUNT = 5 vs 3 | ✅ Fixed | ✅ |
 | 5 | Duplicate isLevelSelectUnlocked | ✅ Fixed | ✅ |
 | 6 | Property name mismatch (Mult vs Multiplier) | ✅ Fixed | ✅ |
+| 7 | Save import/export wrong keys | ✅ Fixed | ✅ |
+| 8 | Missing file header in challenges.js | ✅ Fixed | ✅ |
+| 9 | Secret weapon DPS balance | ⚠️ Open | — |
+| 10 | Secret weapon durability | ⚠️ Open | — |
+| 11 | Incomplete JSDoc coverage | ⚠️ Partial | — |
 
-All 6 issues resolved. `npm run lint`, `npm run typecheck`, `npm run build` all pass.
+All critical issues resolved. `npm run lint`, `npm run typecheck`, `npm run build` all pass.
