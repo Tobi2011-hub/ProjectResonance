@@ -37,6 +37,11 @@ import {
   shakeOffset,
   spark,
   updateEffects,
+  DIFFICULTY_SETTINGS,
+  QUALITY_PRESETS,
+  entityCap,
+  collisionGrid,
+  perfMonitor,
 } from "./core";
 import { AIR_COMBO, ENVIRONMENT, FEEL_TUNING } from "../data/balance";
 import { Boss, COOLDOWN, Enemy, Player, fireWeapon } from "./entities";
@@ -57,6 +62,8 @@ import {
   drawShards,
   drawTerrain,
 } from "./world";
+import { updateVFX, drawVFX, clearVFX, createSpark, createSlashTrail, createBurst, createPickupGlint, createVignette, createShockRing } from "./vfx";
+import { initAudio, updateAudio, playSFX, playMusic, playAdaptiveMusic, setDucking, stopMusic, isAudioReady } from "./audio";
 
 const NO_HOOKS = {
   onHud: () => {},
@@ -69,7 +76,7 @@ const NO_HOOKS = {
 };
 
 export default class GameEngine {
-  constructor({ canvas, level, assets, save, hooks, challenge = null, arcade = false, arcadeState = null }) {
+  constructor({ canvas, level, assets, save, hooks, challenge = null, arcade = false, arcadeState = null, difficulty = "normal" }) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.level = level;
@@ -80,6 +87,7 @@ export default class GameEngine {
     this.challenge = challenge ? { ...challenge } : null;
     this.arcade = arcade;
     this.arcadeState = arcadeState;
+    this.difficulty = difficulty;
     this.settings = save.settings || {};
     this.hooks = { ...NO_HOOKS, ...hooks };
 
@@ -238,7 +246,18 @@ export default class GameEngine {
     }));
 
     this.enemies = (level.enemies || []).map(
-      (enemy) => new Enemy(enemy.x, enemy.y, enemy.minX, enemy.maxX, enemy.variant)
+      (enemy) => {
+        const e = new Enemy(enemy.x, enemy.y, enemy.minX, enemy.maxX, enemy.variant);
+        // Apply affixes if present
+        if (enemy.affixes && enemy.affixes.length > 0) {
+          e.applyAffixes(enemy.affixes);
+        }
+        // Apply summonMax override
+        if (enemy.summonMax !== undefined) {
+          e.maxSummons = enemy.summonMax;
+        }
+        return e;
+      }
     );
     if (this.challenge) this.enemies.forEach((enemy) => {
       const pressure = Math.max(0.75, Number(this.challenge.enemy) || 1);
@@ -249,12 +268,14 @@ export default class GameEngine {
       enemy.maxShieldHp = enemy.shieldHp;
       enemy.challengeDamageMultiplier = pressure;
     });
-    this.boss = level.boss ? this.createBoss() : null;
-    this.bossWorld = level.boss?.collisionPlatforms
-      ? createWorld({ ...level, platforms: level.boss.collisionPlatforms })
-      : this.world;
+    // Handle boss from level data (for challenge boss rushes)
+    if (level.boss) {
+      this.boss = this.createBossFromLevel(level.boss);
+      this.bossWorld = this.world;
+    } else {
+      this.boss = null;
+    }
     this.bossTriggered = false;
-    this.bossDefeated = false;
     this.bossShieldAdds = [];
     this.phaseAlertTimer = 0;
     this.bossPlatforms = [];
@@ -292,6 +313,24 @@ export default class GameEngine {
     this.raf = 0;
     this.running = false;
 
+    // --- VFX & Audio ---
+    this.quality = QUALITY_PRESETS[this.settings.quality] || QUALITY_PRESETS.medium;
+    this.vfxPool = { sparks: [], trails: [], bursts: [], glints: [], vignettes: [], rings: [] };
+    this.audioInitialized = false;
+    this.musicPlaying = false;
+    this.bossMusicActive = false;
+
+    // Performance: FPS cap
+    this.targetFPS = this.settings.targetFPS || 0; // 0 = uncapped
+    perfMonitor.setTargetFPS(this.targetFPS);
+
+    // Performance: Spatial hash for collision broadphase
+    this.collisionGrid = collisionGrid;
+
+    // Performance: Entity cap
+    this.entityCap = entityCap;
+    this.entityCap.reset();
+
     this.tick = this.tick.bind(this);
   }
 
@@ -300,8 +339,13 @@ export default class GameEngine {
       const cp = this.checkpoints[this.checkpointIndex - 1];
       if (cp) return [cp.x / TILE, cp.y / TILE];
     }
-    if (this.level.boss && this.bossTriggered && !this.bossDefeated) {
+    // Boss arena respawn (campaign boss)
+    if (this.level.boss && this.bossTriggered && !this.bossDefeated && this.level.boss.arenaMinX !== undefined) {
       return [this.level.boss.arenaMinX + 1, this.level.boss.y];
+    }
+    // Challenge boss rush - spawn at level spawn
+    if (this.challenge?.boss && this.bossTriggered && !this.bossDefeated) {
+      return this.level.spawn;
     }
     return this.level.spawn;
   }
@@ -312,6 +356,41 @@ export default class GameEngine {
       maxX: this.level.boss.maxX ?? this.level.width,
       ultimate: Boolean(this.level.boss.ultimate),
     });
+  }
+
+  /** Create boss from level data (used for challenge boss rushes). */
+  createBossFromLevel(bossData) {
+    // Default arena covers the level width
+    const arena = {
+      minX: 0,
+      maxX: this.level.width,
+      ultimate: bossData.ultimate || false,
+    };
+    // Boss spawns at center of level horizontally, on ground
+    const tx = Math.floor(this.level.width / 2);
+    const groundRow = 15; // Standard ground row
+    const boss = new Boss(tx, groundRow, arena);
+    
+    // Configure boss for specific phase
+    if (bossData.phase) {
+      if (bossData.phase >= 2) {
+        boss.phaseTwo = true;
+        boss.defense = 0.18;
+        boss.maxHp = Math.round(boss.phaseOneMaxHp * (boss.ultimate ? 1.6 : 2.25));
+        boss.exoshield = false;
+        boss.shieldCooldown = 5.2;
+      }
+      if (bossData.phase >= 3) {
+        boss.phaseThree = true;
+        boss.defense = 0.08;
+        boss.maxHp = Math.round(boss.phaseOneMaxHp * 1.2);
+      }
+      // Reset HP to max for the configured phase
+      boss.hp = boss.maxHp;
+      boss.history = [];
+    }
+    
+    return boss;
   }
 
   updateBossPickups(dt) {
@@ -384,6 +463,7 @@ export default class GameEngine {
 
   tick(ts) {
     if (!this.running) return;
+    perfMonitor.beginFrame();
     const frame = Math.min(0.1, Math.max(0, (ts - this.last) / 1000));
     this.last = ts;
     this.acc += frame;
@@ -395,6 +475,7 @@ export default class GameEngine {
     }
     if (steps >= 16) this.acc = 0;
     this.draw();
+    perfMonitor.endFrame();
     this.raf = requestAnimationFrame(this.tick);
   }
 
@@ -403,6 +484,32 @@ export default class GameEngine {
     if (this.hudTimer > 0) this.hudTimer -= dt;
     if (this.ammoFlash > 0) this.ammoFlash -= dt;
     if (this.phaseAlertTimer > 0) this.phaseAlertTimer = Math.max(0, this.phaseAlertTimer - dt);
+
+    // Poll gamepad input
+    this.input.pollGamepad();
+
+    // Clear collision grid for broadphase
+    this.collisionGrid.clear();
+
+    // Initialize audio on first update after user gesture
+    if (!this.audioInitialized && isAudioReady()) {
+      initAudio();
+      this.audioInitialized = true;
+      // Start ambient music based on world theme
+      if (this.level.worldTheme && !this.challenge && !this.arcade) {
+        playAdaptiveMusic(this.level.worldTheme, 0);
+        this.musicPlaying = true;
+      }
+    }
+    updateAudio(dt);
+
+    // Update VFX
+    updateVFX(dt);
+
+    // Low-health persistent vignette
+    if (this.player && this.player.health > 0 && this.player.health <= this.player.maxHealth * 0.25) {
+      createVignette(0.3 + 0.2 * Math.sin(this.time * 8), "#ff3d8b", 0.1);
+    }
 
     if (this.narrativeOpen) {
       if (this.input.wasPressed("enter") || this.input.wasPressed("jump")) {
@@ -443,7 +550,12 @@ export default class GameEngine {
         this.respawning = false;
         this.reloadsUsed = 0;
         const [tx, ty] = this.getSpawnPoint();
+        const respawnX = tx * TILE - this.player.w / 2;
+        const respawnY = ty * TILE - this.player.h;
         this.player.respawn(tx, ty, true);
+        playSFX("levelComplete");
+        createBurst(respawnX + this.player.w / 2, respawnY + this.player.h, "#4be3ff", 24, 150, 0.6, true);
+        createShockRing(respawnX + this.player.w / 2, respawnY + this.player.h, "#4be3ff", 80, 0.5);
         this.enemyBullets = [];
         this.shockwaves = [];
         this.rideIndex = null;
@@ -481,6 +593,8 @@ export default class GameEngine {
     this.updateTriggers(dt);
     this.updateBoss(dt);
     this.resolveParryEvent();
+    this.handleResonanceBurst();
+    this.handleDashStrike();
     this.updateProjectiles(dt);
     this.updateCamera(dt);
     this.rideIndex = this.findRide();
@@ -585,12 +699,19 @@ export default class GameEngine {
           mult: this.damageMult * (this.player.damageBoost || 1) * (WEAPONS[this.weapons[this.slot]]?.passiveDamage || 1) * comboMult,
         });
         if (shot.kind === "blade") this.blades.push(shot);
-        else this.bullets.push(shot);
+        else if (this.entityCap.canSpawnBullet()) {
+          this.entityCap.registerBullet();
+          this.bullets.push(shot);
+        }
         if (def.maxAmmo) this.ammo[type] = Math.max(0, belt - 1);
 
         this.player.fireCd = COOLDOWN[type] * this.cooldownMult * (this.player.fireBoost || 1);
         this.player.fireAnim = 0.16;
-        sfx(type);
+        playSFX("fire", type);
+        createBurst(shot.originX || shot.x, shot.originY || shot.y, def.category === "melee" ? "#fff6c9" : shot.color, def.category === "melee" ? 10 : 6, 180, 0.2, false);
+        if (def.category === "melee") {
+          createSlashTrail(this.player.centerX + this.player.facing * 16, this.player.centerY, this.player.facing > 0 ? 0 : Math.PI, def.color, 35, 0.12);
+        }
         spark(this.effects, shot.originX || shot.x, (shot.originY || shot.y) + 3, this.player.facing, {
           color: def.category === "melee" ? "#fff6c9" : shot.color,
           count: def.category === "melee" ? 10 : 5,
@@ -629,7 +750,13 @@ export default class GameEngine {
   }
 
   reloadLimit() {
-    return this.bossTriggered && !this.bossDefeated ? 2 : 1;
+    let limit = this.bossTriggered && !this.bossDefeated ? 2 : 1;
+    // quickReload: increase reload limit
+    const quickReloadRank = this.player.abilityRank("quickReload");
+    if (quickReloadRank >= 1) {
+      limit += quickReloadRank >= 2 ? 2 : 1; // +1 at rank 1, +2 at rank 2
+    }
+    return limit;
   }
 
   useReload() {
@@ -669,12 +796,164 @@ export default class GameEngine {
     // Long stages hold well over a hundred bots: only the ones near the player
     // (and anything mid-death) need physics, which keeps phones at full speed.
     const reach = VIEW_W * 1.2;
+    
+    // Challenge modifiers from level data
+    const challengeMods = this.level?.challengeModifiers || {};
+    const telegraphOnly = challengeMods.telegraphOnly || false;
+    const upperPathEnemyMult = challengeMods.upperPathEnemyMult || 1;
+    const supportPriority = challengeMods.supportPriority || false;
+    const explosiveSpeedMult = challengeMods.explosiveSpeedMult || 1;
+    const summonerMaxSummons = challengeMods.summonerMaxSummons;
+    
+    // Count active attackers near player for simultaneous cap
+    let activeAttackers = 0;
+    this.enemies.forEach((enemy) => {
+      if (!enemy.dying && Math.abs(enemy.x - this.player.centerX) <= reach && enemy.hitStun <= 0) {
+        activeAttackers++;
+      }
+    });
+    
+    // Simultaneous attacker cap: limit how many enemies can actively pursue/attack at once
+    const MAX_SIMULTANEOUS_ATTACKERS = 4;
+    let attackersUsed = 0;
+    
     this.enemies.forEach((enemy) => {
       if (!enemy.dying && Math.abs(enemy.x - this.player.centerX) > reach) return;
+      
+      // Apply difficulty settings if available
+      if (this.difficulty && this.difficulty !== "normal" && DIFFICULTY_SETTINGS[this.difficulty]) {
+        const diff = DIFFICULTY_SETTINGS[this.difficulty];
+        enemy.difficultyMult = diff.enemyHealthMult;
+        // Telegraph multiplier affects telegraph timing
+        if (enemy.telegraphMs > 0) {
+          enemy.telegraphMs = Math.max(150, enemy.telegraphMs * diff.telegraphMult);
+        }
+      }
+      
+      // Apply challenge modifiers
+      if (telegraphOnly && enemy.variant !== "rusher" && enemy.variant !== "tank" && enemy.variant !== "flyer") {
+        // Disable contact damage for ranged/support/explosive/summoner
+        // They will only attack via telegraph (projectiles, heal, explode, summon)
+        enemy.contactDamage = 0;
+        enemy.contactMult = 0;
+      }
+      
+      // Upper path enemy multiplier - enemies on higher platforms get speed/damage boost
+      if (upperPathEnemyMult > 1 && enemy.y < this.player.y - TILE * 3) {
+        enemy.speed *= upperPathEnemyMult;
+        enemy.challengeDamageMultiplier = (enemy.challengeDamageMultiplier || 1) * upperPathEnemyMult;
+      }
+      
+      // Support priority - support enemies get more HP
+      if (supportPriority && enemy.variant === "support") {
+        enemy.hp = Math.ceil(enemy.hp * 1.5);
+        enemy.maxHp = enemy.hp;
+      }
+      
+      // Explosive speed multiplier
+      if (explosiveSpeedMult > 1 && enemy.variant === "explosive") {
+        enemy.speed *= explosiveSpeedMult;
+      }
+      
+      // Summoner max summons override
+      if (summonerMaxSummons !== undefined && enemy.variant === "summoner") {
+        enemy.maxSummons = summonerMaxSummons;
+      }
+      
+      // Check if this enemy can be an active attacker
+      const canAttack = attackersUsed < MAX_SIMULTANEOUS_ATTACKERS && enemy.hitStun <= 0;
+      if (canAttack) {
+        attackersUsed++;
+        enemy._activeAttacker = true;
+      } else {
+        enemy._activeAttacker = false;
+        // Non-active attackers move slower or idle
+        if (!enemy.flyer && enemy.onGround) {
+          enemy.vx *= 0.3;
+        }
+      }
+      
       const shot = enemy.update(dt, this.world, this.player);
-      if (shot) this.enemyBullets.push(shot);
+      
+      // Insert enemy into collision grid for broadphase
+      this.collisionGrid.insert(enemy);
+      
+      // Telegraph visual indicators
+      if (enemy.telegraphActive && enemy.telegraphTimer > 0) {
+        const progress = 1 - (enemy.telegraphTimer / (enemy.telegraphMs / 1000));
+        // Windup flash effect
+        const flashAlpha = 0.3 + Math.sin(Date.now() * 0.015) * 0.2;
+        ring(this.effects, enemy.x + enemy.w / 2, enemy.y + enemy.h / 2, 
+             16 + progress * 24, enemy.variantStyle?.accent || "#ff5a6e", flashAlpha);
+        // Telegraph sound plays in enemy update (sfx calls)
+      }
+      
+      if (shot) {
+        // Handle special shot types
+        if (shot.kind === "healPulse") {
+          // Heal nearby enemies
+          this.enemies.forEach((e) => {
+            if (e.alive) {
+              const dx = e.x + e.w / 2 - shot.x;
+              const dy = e.y + e.h / 2 - shot.y;
+              if (Math.hypot(dx, dy) <= shot.radius) {
+                e.hp = Math.min(e.maxHp, e.hp + shot.healAmount);
+                // Visual feedback
+                ring(this.effects, e.x + e.w / 2, e.y + e.h / 2, 20, "#7af6c8", 0.3);
+              }
+            }
+          });
+          if (this.boss && this.boss.active) {
+            const dx = this.boss.x + this.boss.w / 2 - shot.x;
+            const dy = this.boss.y + this.boss.h / 2 - shot.y;
+            if (Math.hypot(dx, dy) <= shot.radius) {
+              this.boss.hp = Math.min(this.boss.maxHp, this.boss.hp + shot.healAmount);
+              ring(this.effects, this.boss.x + this.boss.w / 2, this.boss.y + this.boss.h / 2, 30, "#7af6c8", 0.3);
+            }
+          }
+          burst(this.effects, shot.x, shot.y, { count: 12, color: shot.color, speed: 100, life: 0.5 });
+          sfx("checkpoint");
+        } else if (shot.kind === "summon") {
+          // Spawn new enemy
+          for (let i = 0; i < (shot.count || 1); i++) {
+            if (!this.entityCap.canSpawnEnemy()) break;
+            const spawnX = shot.x + (Math.random() - 0.5) * 60;
+            const spawnY = shot.y - 40;
+            const minX = Math.floor((spawnX - 100) / TILE);
+            const maxX = Math.floor((spawnX + 100) / TILE);
+            this.entityCap.registerEnemy();
+            this.enemies.push(new Enemy(
+              Math.floor(spawnX / TILE),
+              Math.floor(spawnY / TILE),
+              minX,
+              maxX,
+              shot.variant || "rusher"
+            ));
+          }
+          burst(this.effects, shot.x, shot.y, { count: 16, color: shot.color, speed: 150, life: 0.5 });
+          ring(this.effects, shot.x, shot.y, 30, shot.color, 0.4);
+          sfx("door");
+        } else if (shot.kind === "explosion") {
+          // Explosion handled in updateProjectiles
+          if (this.entityCap.canSpawnEnemyBullet()) {
+            this.entityCap.registerEnemyBullet();
+            this.enemyBullets.push(shot);
+          }
+        } else {
+          if (this.entityCap.canSpawnEnemyBullet()) {
+            this.entityCap.registerEnemyBullet();
+            this.enemyBullets.push(shot);
+          }
+        }
+      }
     });
-    this.enemies = this.enemies.filter((enemy) => !enemy.remove);
+    this.enemies = this.enemies.filter((enemy) => {
+      if (enemy.remove) {
+        this.entityCap.unregisterEnemy();
+        return false;
+      }
+      return true;
+    });
   }
 
   updateBoss(dt) {
@@ -685,6 +964,19 @@ export default class GameEngine {
       this.doorProgress = Math.max(0, this.doorProgress - dt * 1.6);
     }
     this.boss.update(dt, this.player, this);
+    
+    // Boss telegraph visual indicators
+    if (this.boss.telegraphActive && this.boss.telegraphTimer > 0) {
+      const progress = 1 - (this.boss.telegraphTimer / (this.boss.telegraphMs / 1000));
+      const attackColor = this.getAttackTelegraphColor(this.boss.telegraphAttack);
+      const flashAlpha = 0.4 + Math.sin(Date.now() * 0.012) * 0.25;
+      ring(this.effects, this.boss.x + this.boss.w / 2, this.boss.y + this.boss.h / 2, 
+           24 + progress * 40, attackColor, flashAlpha);
+      // Inner pulse
+      ring(this.effects, this.boss.x + this.boss.w / 2, this.boss.y + this.boss.h / 2, 
+           12 + progress * 20, attackColor, flashAlpha * 0.6);
+    }
+    
     if (this.boss.exoshield && this.bossShieldAdds.every((enemy) => !enemy.alive)) {
       this.boss.breakExoshield();
       this.bossShieldAdds = [];
@@ -694,27 +986,100 @@ export default class GameEngine {
     }
     if (this.boss.state === "dead" && !this.bossDefeated) this.onBossDefeated();
   }
+  
+  /** Get telegraph color for boss attack type. */
+  getAttackTelegraphColor(attack) {
+    switch (attack) {
+      case "dash": return "#ff3d8b";
+      case "spread": return "#ffd166";
+      case "leap": return "#4be3ff";
+      case "teleport": return "#a78bfa";
+      case "rain": return "#c4a2ff";
+      case "sweep": return "#ff8a3d";
+      case "void-sweep": return "#7c3aed";
+      case "gravity-well": return "#0ea5e9";
+      default: return "#ff5a6e";
+    }
+  }
 
   updateProjectiles(dt) {
+    // --- Melee blades (active-frame hitboxes) ---
     this.blades = this.blades.filter((blade) => {
       blade.life -= dt;
-      // A swing only hurts enemies during its ACTIVE frames: after the windup
-      // and before recovery ends. This makes the hitbox match the visible arc.
+      // Orbiting blades (Astral Core): update orbit position and damage nearby.
+      if (blade.kind === "orbitingBlade" && blade.isOrbiting) {
+        const angle = blade.angle + (blade.max - blade.life) * blade.orbitSpeed;
+        blade.x = blade.centerX + Math.cos(angle) * blade.radius;
+        blade.y = blade.centerY + Math.sin(angle) * blade.radius;
+        blade.hitbox = { x: blade.x - 8, y: blade.y - 8, w: 16, h: 16 };
+        if (blade.hits) {
+          this.damageArea(blade.hitbox, blade.damage, blade.x, blade.y, blade.hits);
+        }
+        return blade.life > 0;
+      }
       const elapsed = blade.max - blade.life;
       const inActive = elapsed >= blade.windup && elapsed <= blade.windup + blade.active;
       if (inActive && blade.hits) {
-        this.damageArea(blade.hitbox, blade.damage, blade.originX, blade.originY, blade.hits);
+        const hitAny = this.damageArea(blade.hitbox, blade.damage, blade.originX, blade.originY, blade.hits);
+        // Signature: comboChain (Blade) — each hit adds extra combo.
+        if (hitAny && blade.signature === "comboChain" && blade.comboBonus) {
+          this.player.combo = Math.min(COMBO.max, this.player.combo + blade.comboBonus);
+          this.player.comboTimer = COMBO.timeout;
+          this.player.maxCombo = Math.max(this.player.maxCombo, this.player.combo);
+        }
+        // Signature: shockwaveSlam (Sunhammer) — emit ground shockwave on hit.
+        if (hitAny && blade.signature === "shockwaveSlam") {
+          this.shockwaves.push({ x: blade.originX, y: this.player.y + this.player.h, dir: -1, r: 40, life: 0.6 });
+          this.shockwaves.push({ x: blade.originX, y: this.player.y + this.player.h, dir: 1, r: 40, life: 0.6 });
+          burst(this.effects, blade.originX, this.player.y + this.player.h, { count: 12, color: "#ffd166", speed: 180, life: 0.4 });
+          shake(this.effects, 6);
+          sfx("explode");
+        }
+        // Signature: voidMarkExecute (Duskblade) — mark targets, execute for bonus.
+        if (hitAny && blade.signature === "voidMarkExecute" && blade.voidMark) {
+          this.enemies.forEach((enemy) => {
+            if (enemy.alive && overlaps(blade.hitbox, enemy)) {
+              enemy.voidMarked = true;
+              enemy.voidMarkTime = 6.0; // mark lasts 6 seconds
+            }
+          });
+          if (this.boss && this.boss.active && overlaps(blade.hitbox, this.boss)) {
+            this.boss.voidMarked = true;
+            this.boss.voidMarkTime = 6.0;
+          }
+        }
+        // Signature: armorPierce (Lance) — ignore shield/armor.
+        if (hitAny && blade.armorPierce) {
+          this.enemies.forEach((enemy) => {
+            if (enemy.alive && overlaps(blade.hitbox, enemy) && enemy.shieldHp > 0) {
+              enemy.shieldHp = 0; // instantly break shield
+              this.breakCrate({ x: enemy.x, y: enemy.y, w: enemy.w, h: enemy.h, taken: false }); // visual feedback
+            }
+          });
+        }
+      }
+      // Durability drain for secret weapons with limited durability.
+      if (blade.durabilityCost && blade.life <= blade.max - blade.windup - blade.active) {
+        const weaponDef = WEAPONS[blade.weapon];
+        if (weaponDef && weaponDef.durability !== Infinity) {
+          weaponDef.durability = Math.max(0, weaponDef.durability - blade.durabilityCost);
+          if (weaponDef.durability <= 0) {
+            this.breakWeapon(blade.weapon);
+          }
+        }
       }
       return blade.life > 0;
     });
 
+    // --- Projectiles (bullets, boomerangs, seekers, plasma, etc.) ---
     this.bullets = this.bullets.filter((bullet) => {
       bullet.life -= dt;
       let alive = bullet.life > 0;
 
-      if (bullet.kind === "seeker") {
+      // Signature: homing (Seeker) — steer toward nearest enemy.
+      if (bullet.signature === "homing" || bullet.kind === "seeker") {
         let target = null;
-        let nearest = bullet.homingRange;
+        let nearest = bullet.homingRange || 520;
         const considerTarget = (candidate) => {
           const dx = candidate.x + candidate.w / 2 - (bullet.x + bullet.w / 2);
           const dy = candidate.y + candidate.h / 2 - (bullet.y + bullet.h / 2);
@@ -738,30 +1103,32 @@ export default class GameEngine {
             Math.sin(targetAngle - currentAngle),
             Math.cos(targetAngle - currentAngle)
           );
-          const angle = currentAngle + clamp(angleDelta, -bullet.turnRate * dt, bullet.turnRate * dt);
+          const turnRate = bullet.turnRate || 5.2;
+          const angle = currentAngle + clamp(angleDelta, -turnRate * dt, turnRate * dt);
           bullet.vx = Math.cos(angle) * bullet.speed;
           bullet.vy = Math.sin(angle) * bullet.speed;
           bullet.facing = bullet.vx < 0 ? -1 : 1;
         }
       }
 
-      if (bullet.kind === "boomerang" && bullet.returning) {
-        const dx = this.player.centerX - (bullet.x + bullet.w / 2);
-        const dy = this.player.centerY - (bullet.y + bullet.h / 2);
-        const distance = Math.hypot(dx, dy);
-        if (alive && distance < 18) {
-          this.refundAmmo(1, bullet.weapon);
-          alive = false;
+      // Signature: boomerangReturn (Cyclone) — return to player, refund ammo on catch.
+      if (bullet.signature === "boomerangReturn" || bullet.kind === "boomerang") {
+        if (bullet.returning) {
+          const dx = this.player.centerX - (bullet.x + bullet.w / 2);
+          const dy = this.player.centerY - (bullet.y + bullet.h / 2);
+          const distance = Math.hypot(dx, dy);
+          if (alive && distance < 18) {
+            this.refundAmmo(1, bullet.weapon);
+            alive = false;
+          } else {
+            bullet.vx = (dx / distance) * bullet.returnSpeed;
+            bullet.vy = (dy / distance) * bullet.returnSpeed;
+            bullet.x += bullet.vx * dt;
+            bullet.y += bullet.vy * dt;
+          }
         } else {
-          bullet.vx = (dx / distance) * bullet.returnSpeed;
-          bullet.vy = (dy / distance) * bullet.returnSpeed;
           bullet.x += bullet.vx * dt;
-          bullet.y += bullet.vy * dt;
-        }
-      } else {
-        bullet.x += bullet.vx * dt;
-        bullet.y += (bullet.vy || 0) * dt;
-        if (bullet.kind === "boomerang") {
+          bullet.y += (bullet.vy || 0) * dt;
           bullet.travelled += bullet.speed * dt;
           if (bullet.travelled >= bullet.maxDistance) {
             bullet.returning = true;
@@ -769,30 +1136,73 @@ export default class GameEngine {
             bullet.bossHit = false;
           }
         }
-      }
+      } else {
+        // Standard projectile movement.
+        bullet.x += bullet.vx * dt;
+        bullet.y += (bullet.vy || 0) * dt;
+}
+      
+      // Insert bullet into collision grid for broadphase
+      this.collisionGrid.insert(bullet);
 
+      // Collision with enemies (broadphase via spatial hash).
       const rect = { x: bullet.x, y: bullet.y, w: bullet.w, h: bullet.h };
-      for (const enemy of this.enemies) {
+      const nearbyEnemies = this.collisionGrid.query(bullet.x, bullet.y, Math.max(bullet.w, bullet.h) + 16);
+      for (const enemy of nearbyEnemies) {
         if (!alive) break;
         if (!enemy.alive || enemy.remove) continue;
         if (bullet.hits && bullet.hits.has(enemy)) continue;
         if (overlaps(rect, enemy)) {
           if (bullet.hits) bullet.hits.add(enemy);
-          this.hitEnemy(enemy, bullet.damage, bullet.x, bullet.y);
+          // Signature: armorBreak (Rail) — instantly break shield/armor.
+          let damage = bullet.damage;
+          if (bullet.armorBreak && enemy.shieldHp > 0) {
+            enemy.shieldHp = 0;
+            burst(this.effects, enemy.x + enemy.w / 2, enemy.y + enemy.h / 2, { count: 8, color: "#4be3ff", speed: 120, life: 0.3 });
+          }
+          // Signature: bleedOverTime (Thornbow) — apply bleed DoT.
+          if (bullet.signature === "bleedOverTime") {
+            enemy.bleed = (enemy.bleed || 0) + (bullet.bleedDps || 8) * (bullet.bleedDuration || 4.0);
+            enemy.bleedDps = bullet.bleedDps || 8;
+          }
+          this.hitEnemy(enemy, damage, bullet.x, bullet.y);
+          // Signature: chainLightning (Stormfork) — chain to nearby enemies.
+          if (bullet.signature === "chainLightning" && bullet.chainTargets) {
+            this.chainLightning(bullet, enemy);
+          }
           if (!bullet.pierce) {
             alive = false;
             break;
           }
         }
       }
+      // Collision with boss.
       if (alive && this.boss && this.boss.active && !(bullet.kind === "boomerang" && bullet.bossHit) && overlaps(rect, this.boss)) {
         const wasVulnerable = this.boss.vulnerable;
-        const killed = this.boss.damage(bullet.damage, this);
+        let damage = bullet.damage;
+        if (bullet.armorBreak && this.boss.exoshield) {
+          this.boss.exoshield = false;
+          this.boss.shieldCooldown = 5.2;
+          burst(this.effects, this.boss.x + this.boss.w / 2, this.boss.y + this.boss.h / 2, { count: 16, color: "#4be3ff", speed: 150, life: 0.4 });
+        }
+        const killed = this.boss.damage(damage, this);
         if (wasVulnerable) this.hitBoss(bullet.x, bullet.y);
         if (bullet.kind === "boomerang") bullet.bossHit = true;
         if (killed) this.onBossDefeated();
+        if (bullet.signature === "chainLightning") {
+          this.chainLightning(bullet, this.boss);
+        }
         if (!bullet.pierce) alive = false;
       }
+      // Signature: freezeBurst (Frostbell) — on detonation, freeze nearby enemies.
+      if (!alive && bullet.signature === "freezeBurst" && bullet.freeze) {
+        this.freezeArea(bullet.x, bullet.y, bullet.freezeRadius || 48, bullet.freezeDuration || 2.0);
+      }
+      // Signature: orbitingBlades (Astral Core) — spawn orbiting blades on impact.
+      if (!alive && bullet.signature === "orbitingBlades" && bullet.orbiting) {
+        this.spawnOrbitingBlades(bullet.x, bullet.y, bullet.orbitCount || 4, bullet.orbitRadius || 40, bullet.orbitDamage || 14);
+      }
+      // Standard wall collision.
       if (alive) {
         const probeX = bullet.vx > 0 ? bullet.x + bullet.w : bullet.x;
         if (this.world.solidPx(probeX, bullet.y + bullet.h / 2)) {
@@ -811,9 +1221,11 @@ export default class GameEngine {
         }
         if (bullet.x < this.camera.x - 60 || bullet.x > this.camera.x + VIEW_W + 60) alive = false;
       }
+      // Standard detonation for plasma-type.
       if (!alive && (bullet.detonate || bullet.kind === "plasma")) {
         this.detonate(bullet);
       }
+      if (!alive) this.entityCap.unregisterBullet();
       return alive;
     });
 
@@ -822,8 +1234,27 @@ export default class GameEngine {
       return explosion.life > 0;
     });
 
+    // Enemy projectiles.
     this.enemyBullets = this.enemyBullets.filter((bullet) => {
       bullet.life -= dt;
+      // Handle explosion shots (from explosive enemies)
+      if (bullet.kind === "explosion") {
+        // Explosion expands and damages player
+        if (bullet.life <= 0) {
+          this.damageArea(
+            { x: bullet.x - bullet.radius, y: bullet.y - bullet.radius, w: bullet.radius * 2, h: bullet.radius * 2 },
+            bullet.damage,
+            bullet.x,
+            bullet.y
+          );
+          burst(this.effects, bullet.x, bullet.y, { count: 20, color: bullet.color, speed: 200, life: 0.5 });
+          ring(this.effects, bullet.x, bullet.y, bullet.radius, bullet.color, 0.4);
+          shake(this.effects, 8);
+          sfx("explode");
+          return false;
+        }
+        return true;
+      }
       bullet.x += bullet.vx * dt;
       bullet.y += bullet.vy * dt;
       bullet.vy += 90 * dt;
@@ -831,15 +1262,36 @@ export default class GameEngine {
       if (overlaps(rect, this.player) && this.player.invuln <= 0) {
         if (bullet.bossAttack) this.bossHitPlayer(bullet.damage ?? 2, bullet.x, bullet.x, bullet.y);
         else {
-          this.player.hurt((bullet.damage ?? 2) * (this.challenge?.incoming || 1), bullet.x);
+          const damage = (bullet.damage ?? 2) * (this.challenge?.incoming || 1);
+          this.player.hurt(damage, bullet.x);
+          // thorns: reflect damage back to nearby enemies
+          const thornsRank = this.player.abilityRank("thorns");
+          if (thornsRank >= 1) {
+            const reflectDamage = thornsRank >= 2 ? Math.round(damage * 0.75) : Math.round(damage * 0.5);
+            this.damageArea(
+              { x: this.player.centerX - 48, y: this.player.centerY - 48, w: 96, h: 96 },
+              reflectDamage,
+              this.player.centerX,
+              this.player.centerY
+            );
+            ring(this.effects, this.player.centerX, this.player.centerY, 48, "#ffd166", 0.4);
+            burst(this.effects, this.player.centerX, this.player.centerY, { count: 12, color: "#ffd166", speed: 180, life: 0.4 });
+            sfx("parry");
+          }
           sfx("hit");
         }
         return false;
       }
-      if (this.world.solidPx(bullet.x, bullet.y)) return false;
-      return bullet.life > 0 && bullet.x > this.camera.x - 80 && bullet.x < this.camera.x + VIEW_W + 80;
+      if (this.world.solidPx(bullet.x, bullet.y)) {
+        this.entityCap.unregisterEnemyBullet();
+        return false;
+      }
+      const alive = bullet.life > 0 && bullet.x > this.camera.x - 80 && bullet.x < this.camera.x + VIEW_W + 80;
+      if (!alive) this.entityCap.unregisterEnemyBullet();
+      return alive;
     });
 
+    // Shockwaves (boss ground pounds, Sunhammer).
     this.shockwaves = this.shockwaves.filter((wave) => {
       wave.life -= dt;
       wave.x += wave.dir * 215 * dt;
@@ -850,6 +1302,117 @@ export default class GameEngine {
       if (this.world.solidPx(wave.x, wave.y + 3)) return false;
       return wave.life > 0;
     });
+  }
+
+  /** Chain lightning: find nearby enemies and zap them. */
+  chainLightning(sourceBullet, initialTarget) {
+    let chains = 0;
+    const maxChains = sourceBullet.chainTargets || 3;
+    const range = sourceBullet.chainRange || 80;
+    const damageMult = sourceBullet.chainDamageMult || 0.6;
+    const used = new Set([initialTarget]);
+    let currentTarget = initialTarget;
+    while (chains < maxChains) {
+      let nextTarget = null;
+      let nearest = range;
+      this.enemies.forEach((enemy) => {
+        if (!enemy.alive || used.has(enemy)) return;
+        const dx = enemy.x + enemy.w / 2 - (currentTarget.x + currentTarget.w / 2);
+        const dy = enemy.y + enemy.h / 2 - (currentTarget.y + currentTarget.h / 2);
+        const dist = Math.hypot(dx, dy);
+        if (dist < nearest) {
+          nearest = dist;
+          nextTarget = enemy;
+        }
+      });
+      if (this.boss && this.boss.active && !used.has(this.boss)) {
+        const dx = this.boss.x + this.boss.w / 2 - (currentTarget.x + currentTarget.w / 2);
+        const dy = this.boss.y + this.boss.h / 2 - (currentTarget.y + currentTarget.h / 2);
+        const dist = Math.hypot(dx, dy);
+        if (dist < nearest) {
+          nearest = dist;
+          nextTarget = this.boss;
+        }
+      }
+      if (!nextTarget) break;
+      used.add(nextTarget);
+      const chainDamage = Math.round(sourceBullet.damage * damageMult);
+      this.hitEnemy(nextTarget, chainDamage, nextTarget.x, nextTarget.y);
+      spark(this.effects, currentTarget.x + currentTarget.w / 2, currentTarget.y + currentTarget.h / 2, 1, { color: "#c4a2ff", count: 6, speed: 200 });
+      currentTarget = nextTarget;
+      chains += 1;
+    }
+  }
+
+  /** Freeze enemies in an area (Frostbell). */
+  freezeArea(x, y, radius, duration) {
+    this.enemies.forEach((enemy) => {
+      if (!enemy.alive) return;
+      const dx = enemy.x + enemy.w / 2 - x;
+      const dy = enemy.y + enemy.h / 2 - y;
+      if (Math.hypot(dx, dy) <= radius) {
+        enemy.frozen = true;
+        enemy.freezeTimer = duration;
+        enemy.vx = 0;
+        enemy.vy = 0;
+      }
+    });
+    if (this.boss && this.boss.active) {
+      const dx = this.boss.x + this.boss.w / 2 - x;
+      const dy = this.boss.y + this.boss.h / 2 - y;
+      if (Math.hypot(dx, dy) <= radius) {
+        this.boss.frozen = true;
+        this.boss.freezeTimer = duration * 0.5; // bosses freeze for half duration
+      }
+    }
+    burst(this.effects, x, y, { count: 18, color: "#83d9ff", speed: 150, life: 0.5 });
+    ring(this.effects, x, y, radius, "#83d9ff", 0.35);
+    sfx("plasma");
+  }
+
+  /** Spawn orbiting blades around a point (Astral Core). */
+  spawnOrbitingBlades(x, y, count, radius, damage) {
+    for (let i = 0; i < count; i += 1) {
+      const angle = (Math.PI * 2 * i) / count;
+      this.blades.push({
+        kind: "orbitingBlade",
+        x: x + Math.cos(angle) * radius,
+        y: y + Math.sin(angle) * radius,
+        vx: 0,
+        vy: 0,
+        w: 16,
+        h: 16,
+        angle,
+        radius,
+        centerX: x,
+        centerY: y,
+        orbitSpeed: 3.5,
+        life: 4.0,
+        max: 4.0,
+        damage,
+        facing: 1,
+        hits: new Set(),
+        isOrbiting: true,
+      });
+    }
+  }
+
+  /** Break a weapon when durability reaches zero. */
+  breakWeapon(weaponId) {
+    const weaponDef = WEAPONS[weaponId];
+    if (!weaponDef) return;
+    weaponDef.broken = true;
+    // Remove from player loadout if equipped.
+    if (this.weapons[0] === weaponId) this.weapons[0] = "buster";
+    if (this.weapons[1] === weaponId) this.weapons[1] = "blade";
+    this.slot = 0;
+    // Visual feedback.
+    burst(this.effects, this.player.centerX, this.player.centerY, { count: 20, color: "#ff6b6b", speed: 200, life: 0.6 });
+    ring(this.effects, this.player.centerX, this.player.centerY, 30, "#ff6b6b", 0.4);
+    addFlash(this.effects, this.player.centerX, this.player.centerY, 40, "#ff6b6b");
+    shake(this.effects, 8);
+    sfx("explode");
+    this.pushHud(true);
   }
 
   /** Damage every enemy/boss overlapping rect. If a `hits` Set is supplied,
@@ -909,10 +1472,87 @@ export default class GameEngine {
     const killed = enemy.damage(amount, x ?? this.player.centerX);
     // Grow the combo / air-combo chain and maybe refund energy on a kill.
     this.player.registerHit({ killed, airborne: !this.player.onGround });
+    // energySiphon: gain energy on hit
+    const energySiphonRank = this.player.abilityRank("energySiphon");
+    if (energySiphonRank >= 1) {
+      const energyGain = energySiphonRank >= 2 ? 8 : 4;
+      this.player.addEnergy(energyGain);
+      createSpark(this.player.centerX, this.player.centerY, "#4be3ff", { x: rand(-30, 30), y: rand(-60, -10) }, 0.4);
+    }
+    // vampirism: heal on kill
+    const vampirismRank = this.player.abilityRank("vampirism");
+    if (killed && vampirismRank >= 1) {
+      const healAmount = vampirismRank >= 2 ? 12 : 6;
+      this.player.heal(healAmount);
+      playSFX("heal");
+      createBurst(this.player.centerX, this.player.centerY, "#ff3d8b", 12, 150, 0.5, true);
+      createShockRing(this.player.centerX, this.player.centerY, "#ff3d8b", 40, 0.4);
+      ring(this.effects, this.player.centerX, this.player.centerY, 20, "#ff3d8b", 0.3);
+      burst(this.effects, this.player.centerX, this.player.centerY, { count: 8, color: "#ff3d8b", speed: 100, life: 0.4 });
+    }
     burst(this.effects, impactX, impactY, { count: killed ? 18 : 10, color: killed ? "#7af6c8" : "#ffffff", speed: killed ? 170 : 120, life: 0.4 });
     spark(this.effects, impactX, impactY, this.player.facing, { color: killed ? "#9bf7d3" : "#ffffff", count: killed ? 12 : 8 });
     addFlash(this.effects, impactX, impactY, killed ? 30 : 22, killed ? "#7af6c8" : "#ffffff");
     this.hitstop = Math.max(this.hitstop, killed ? 0.07 : 0.045);
+
+    // Enemy variant-specific death effects
+    if (killed && enemy.variant) {
+      switch (enemy.variant) {
+        case "shielded":
+          playSFX("enemyHit");
+          createBurst(impactX, impactY, "#ffd166", 24, 200, 0.6, true);
+          createShockRing(impactX, impactY, "#ffd166", 70, 0.5);
+          break;
+        case "elite":
+          playSFX("enemyHit");
+          createBurst(impactX, impactY, "#ff9f45", 30, 220, 0.7, true);
+          createShockRing(impactX, impactY, "#ff9f45", 80, 0.6);
+          createVignette(0.4, "#ff9f45", 0.3);
+          break;
+        case "bomber":
+          playSFX("explode");
+          createBurst(impactX, impactY, "#ff6b6b", 36, 250, 0.8, true);
+          createShockRing(impactX, impactY, "#ff6b6b", 100, 0.7);
+          break;
+        case "teleporter":
+          playSFX("enemyHit");
+          createBurst(impactX, impactY, "#a78bfa", 28, 200, 0.6, true);
+          createShockRing(impactX, impactY, "#a78bfa", 70, 0.5);
+          createSlashTrail(impactX, impactY, 0, "#a78bfa", 50, 0.3);
+          break;
+        case "heavy":
+          playSFX("enemyHit");
+          createBurst(impactX, impactY, "#fff6c9", 20, 180, 0.5, true);
+          createShockRing(impactX, impactY, "#fff6c9", 60, 0.4);
+          break;
+        case "ranged":
+          playSFX("enemyHit");
+          createBurst(impactX, impactY, "#4be3ff", 22, 190, 0.5, true);
+          createShockRing(impactX, impactY, "#4be3ff", 65, 0.45);
+          break;
+        case "dash":
+          playSFX("enemyHit");
+          createBurst(impactX, impactY, "#ff3d8b", 24, 200, 0.6, true);
+          createShockRing(impactX, impactY, "#ff3d8b", 70, 0.5);
+          createSlashTrail(impactX, impactY, enemy.facing > 0 ? 0 : Math.PI, "#ff3d8b", 40, 0.25);
+          break;
+        default:
+          // basic/enemy
+          playSFX("enemyHit");
+          createBurst(impactX, impactY, "#7af6c8", 20, 180, 0.5, true);
+          createShockRing(impactX, impactY, "#7af6c8", 50, 0.4);
+      }
+    } else if (killed) {
+      // fallback for enemies without variant
+      playSFX("enemyHit");
+      createBurst(impactX, impactY, "#7af6c8", 20, 180, 0.5, true);
+      createShockRing(impactX, impactY, "#7af6c8", 50, 0.4);
+    } else {
+      playSFX("enemyHit");
+      createSpark(impactX, impactY, "#ffffff", { x: rand(-50, 50), y: rand(-80, -20) }, 0.3);
+    }
+    // --------------------
+
     if (killed) {
       sfx("explode");
       shake(this.effects, 4);
@@ -929,16 +1569,55 @@ export default class GameEngine {
     if (this.boss) this.boss.hitDirection = Math.sign(this.boss.x + this.boss.w / 2 - x) || 1;
     // Boss hits also build the combo meter.
     this.player.registerHit({ killed: false, airborne: !this.player.onGround });
+    // energySiphon: gain energy on hit
+    const energySiphonRank = this.player.abilityRank("energySiphon");
+    if (energySiphonRank >= 1) {
+      const energyGain = energySiphonRank >= 2 ? 8 : 4;
+      this.player.addEnergy(energyGain);
+    }
     burst(this.effects, x, y, { count: 16, color: this.boss?.phaseTwo ? "#ff9f45" : "#fff6c9", speed: 190, life: 0.42 });
     spark(this.effects, x, y, Math.sign(x - this.player.centerX) || this.player.facing, { color: "#ffffff", count: 12, speed: 280 });
     ring(this.effects, x, y, 28, this.boss?.phaseTwo ? "#ff9f45" : "#ff3d8b", 0.28);
     addFlash(this.effects, x, y, 42, "#ffffff");
     shake(this.effects, 9);
     this.hitstop = Math.max(this.hitstop, 0.095);
+
+    // energySiphon on boss hit
+    const energySiphonRankBoss = this.player.abilityRank("energySiphon");
+    if (energySiphonRankBoss >= 1) {
+      const energyGain = energySiphonRankBoss >= 2 ? 8 : 4;
+      this.player.addEnergy(energyGain);
+      createSpark(this.player.centerX, this.player.centerY, "#4be3ff", { x: rand(-30, 30), y: rand(-60, -10) }, 0.4);
+    }
+
+    // --- NEW VFX/SFX ---
+    playSFX("bossHit");
+    createBurst(x, y, this.boss?.phaseTwo ? "#ff9f45" : "#fff6c9", 20, 200, 0.5, true);
+    createShockRing(x, y, this.boss?.phaseTwo ? "#ff9f45" : "#ff3d8b", 60, 0.5);
+    // --------------------
   }
 
   bossHitPlayer(amount, fromX, impactX = this.player.centerX, impactY = this.player.centerY) {
     if (!this.player.hurt(amount * (this.challenge?.incoming || 1), fromX)) return false;
+    // thorns: reflect damage back to attacker
+    const thornsRank = this.player.abilityRank("thorns");
+    if (thornsRank >= 1) {
+      const reflectDamage = thornsRank >= 2 ? Math.round(amount * 0.75) : Math.round(amount * 0.5);
+      // Damage enemies in a radius around the player
+      this.damageArea(
+        { x: this.player.centerX - 48, y: this.player.centerY - 48, w: 96, h: 96 },
+        reflectDamage,
+        this.player.centerX,
+        this.player.centerY
+      );
+      // Visual feedback
+      playSFX("abilityActivate", "thorns");
+      createBurst(this.player.centerX, this.player.centerY, "#ffd166", 18, 200, 0.5, true);
+      createShockRing(this.player.centerX, this.player.centerY, "#ffd166", 60, 0.5);
+      ring(this.effects, this.player.centerX, this.player.centerY, 48, "#ffd166", 0.4);
+      burst(this.effects, this.player.centerX, this.player.centerY, { count: 12, color: "#ffd166", speed: 180, life: 0.4 });
+      sfx("parry");
+    }
     burst(this.effects, impactX, impactY, { count: 18, color: "#ff6b6b", speed: 190, life: 0.45 });
     spark(this.effects, impactX, impactY, Math.sign(this.player.centerX - fromX) || 1, {
       color: "#ffd0d0",
@@ -950,6 +1629,14 @@ export default class GameEngine {
     shake(this.effects, 11);
     this.hitstop = Math.max(this.hitstop, 0.12);
     sfx("hit");
+
+    // --- NEW VFX/SFX ---
+    playSFX("damage");
+    createVignette(0.6, "#ff3d8b", 0.3);
+    createBurst(impactX, impactY, "#ff6b6b", 24, 220, 0.5, true);
+    createShockRing(impactX, impactY, "#ff3d8b", 70, 0.4);
+    // --------------------
+
     return true;
   }
 
@@ -960,18 +1647,88 @@ export default class GameEngine {
     this.player.parryEvent = null; // consume the event
     if (ev === "perfect") {
       // Perfect parry: bright flash, strong hitstop, energy already refunded.
-      sfx("parry");
+      playSFX("parry");
       this.hitstop = Math.max(this.hitstop, 0.12);
       shake(this.effects, 8);
       ring(this.effects, this.player.centerX, this.player.centerY, 30, "#7af6c8", 0.3);
       addFlash(this.effects, this.player.centerX, this.player.centerY, 34, "#ffffff");
       burst(this.effects, this.player.centerX, this.player.centerY, { count: 16, color: "#7af6c8", speed: 200, life: 0.4 });
+      createBurst(this.player.centerX, this.player.centerY, "#7af6c8", 20, 200, 0.5, true);
+      createShockRing(this.player.centerX, this.player.centerY, "#7af6c8", 80, 0.5);
+      // resonantShield rank 1: perfect parry creates a damaging pulse
+      if (this.player.abilityRank("resonantShield") >= 1) {
+        const pulseDamage = this.player.abilityRank("resonantShield") >= 2 ? 30 : 18;
+        const pulseRadius = this.player.abilityRank("resonantShield") >= 2 ? 48 : 36;
+        this.damageArea(
+          { x: this.player.centerX - pulseRadius, y: this.player.centerY - pulseRadius, w: pulseRadius * 2, h: pulseRadius * 2 },
+          pulseDamage,
+          this.player.centerX,
+          this.player.centerY
+        );
+        ring(this.effects, this.player.centerX, this.player.centerY, pulseRadius, "#4be3ff", 0.4);
+        burst(this.effects, this.player.centerX, this.player.centerY, { count: 20, color: "#4be3ff", speed: 220, life: 0.5 });
+        playSFX("abilityActivate", "resonantShield");
+      }
     } else {
       // Normal block: small guard spark, no hitstop.
       sfx("guard");
       spark(this.effects, this.player.centerX + this.player.facing * 10, this.player.centerY, this.player.facing, { color: "#ffd166", count: 8 });
+      playSFX("parry");
+      createSpark(this.player.centerX + this.player.facing * 10, this.player.centerY, "#ffd166", { x: this.player.facing * 50, y: -30 }, 0.2);
     }
     this.pushHud(true); // energy/combo changed
+  }
+
+  /** Handle resonanceBurst ability: creates a large damaging energy wave. */
+  handleResonanceBurst() {
+    if (!this.player.resonanceBurstReady) return;
+    this.player.resonanceBurstReady = false;
+    const rank = this.player.abilityRank("resonanceBurst");
+    if (rank >= 1) {
+      const damage = rank >= 2 ? 40 : 28;
+      const radius = rank >= 2 ? 72 : 56;
+      this.damageArea(
+        { x: this.player.centerX - radius, y: this.player.centerY - radius, w: radius * 2, h: radius * 2 },
+        damage,
+        this.player.centerX,
+        this.player.centerY
+      );
+      playSFX("abilityActivate", "resonanceBurst");
+      createBurst(this.player.centerX, this.player.centerY, "#4be3ff", 30, 300, 0.8, true);
+      createShockRing(this.player.centerX, this.player.centerY, "#4be3ff", radius + 20, 0.7);
+      createVignette(0.8, "#4be3ff", 0.4);
+      ring(this.effects, this.player.centerX, this.player.centerY, radius, "#4be3ff", 0.5);
+      burst(this.effects, this.player.centerX, this.player.centerY, { count: 24, color: "#4be3ff", speed: 250, life: 0.6 });
+      shake(this.effects, 10);
+      this.hitstop = Math.max(this.hitstop, 0.15);
+      sfx("plasma");
+    }
+  }
+
+  /** Handle dashStrike ability: damages enemies the player dashes through. */
+  handleDashStrike() {
+    if (!this.player.dashStrikeActive) return;
+    const rank = this.player.abilityRank("dashStrike");
+    if (rank >= 1) {
+      const damage = rank >= 2 ? 24 : 16;
+      const rect = { x: this.player.x, y: this.player.y, w: this.player.w, h: this.player.h };
+      this.enemies.forEach((enemy) => {
+        if (!enemy.alive) return;
+        if (overlaps(rect, enemy)) {
+          this.hitEnemy(enemy, damage, this.player.centerX, this.player.centerY);
+        }
+      });
+      if (this.boss && this.boss.active && overlaps(rect, this.boss)) {
+        const wasVulnerable = this.boss.vulnerable;
+        this.boss.damage(damage, this);
+        if (wasVulnerable) this.hitBoss(this.player.centerX, this.player.centerY);
+      }
+      // Visual feedback
+      playSFX("abilityActivate", "dashStrike");
+      createBurst(this.player.centerX, this.player.centerY, "#ffd166", 12, 180, 0.4, true);
+      createSlashTrail(this.player.centerX, this.player.centerY, this.player.facing > 0 ? 0 : Math.PI, "#ffd166", 40, 0.15);
+      burst(this.effects, this.player.centerX, this.player.centerY, { count: 8, color: "#ffd166", speed: 150, life: 0.3 });
+    }
   }
 
   attractPickup(item, dt) {
@@ -1011,6 +1768,10 @@ export default class GameEngine {
           other.anim = other.index === cp.index ? 0 : other.anim;
         });
         this.checkpointIndex = cp.index;
+        playSFX("checkpoint");
+        createPickupGlint(cp.x, cp.y - 30, "#4be3ff", 1.0);
+        createBurst(cp.x, cp.y - 30, "#4be3ff", 18, 120, 0.6, true);
+        createShockRing(cp.x, cp.y - 30, "#4be3ff", 80, 0.6);
         sfx("checkpoint");
         burst(this.effects, cp.x, cp.y - 30, { count: 10, color: "#4be3ff", speed: 100, life: 0.5 });
         this.hooks.onCheckpoint(cp.index);
@@ -1026,7 +1787,11 @@ export default class GameEngine {
         shard.taken = true;
         this.runShards[shard.i] = true;
         this.stars[shard.i] = true;
-        sfx("star");
+        playSFX("pickup");
+        playSFX("shardReveal");
+        createPickupGlint(shard.x, shard.y, this.level.accent, 1.0);
+        createBurst(shard.x, shard.y, this.level.accent, 24, 150, 0.6, true);
+        createShockRing(shard.x, shard.y, this.level.accent, 60, 0.5);
         burst(this.effects, shard.x, shard.y, { count: 18, color: this.level.accent, speed: 130, life: 0.6 });
         ring(this.effects, shard.x, shard.y, 26, this.level.accent, 0.34);
         addFlash(this.effects, shard.x, shard.y, 22, this.level.accent);
@@ -1043,7 +1808,9 @@ export default class GameEngine {
         coin.taken = true;
         this.coinsTaken += 1;
         this.hooks.onCoin(coin.i);
-        sfx("star");
+        playSFX("coin");
+        createPickupGlint(coin.x, coin.y, "#ffd166", 0.8);
+        createBurst(coin.x, coin.y, "#ffd166", 16, 150, 0.5, true);
         burst(this.effects, coin.x, coin.y, { count: 12, color: "#ffd166", speed: 130, life: 0.45 });
         ring(this.effects, coin.x, coin.y, 18, "#ffd166", 0.26);
         this.pushHud(true);
@@ -1059,6 +1826,9 @@ export default class GameEngine {
           const max = this.ammoMax(id);
           this.ammo[id] = Math.min(max, this.ammo[id] + Math.round(max * 0.5));
         });
+        playSFX("pickup");
+        createPickupGlint(crate.x, crate.y, "#4be3ff", 0.8);
+        createBurst(crate.x, crate.y, "#4be3ff", 14, 130, 0.4, true);
         sfx("checkpoint");
         burst(this.effects, crate.x, crate.y, { count: 10, color: "#4be3ff", speed: 120, life: 0.4 });
         this.pushHud(true);
@@ -1071,7 +1841,9 @@ export default class GameEngine {
       if (overlaps({ x: fruit.x - 12, y: fruit.y - 12, w: 24, h: 24 }, this.player)) {
         fruit.taken = true;
         this.player.applyFruitPowerup(fruit.powerup);
-        sfx("star");
+        playSFX("pickup");
+        createPickupGlint(fruit.x, fruit.y, fruit.powerup.color, 0.8);
+        createBurst(fruit.x, fruit.y, fruit.powerup.color, 16, 160, 0.5, true);
         burst(this.effects, fruit.x, fruit.y, { count: 12, color: fruit.powerup.color, speed: 150, life: 0.5 });
         ring(this.effects, fruit.x, fruit.y, 20, fruit.powerup.color, 0.3);
         this.pushHud(true);
@@ -1212,6 +1984,11 @@ export default class GameEngine {
     this.camera.target = clamp(this.level.boss.cameraX, 0, this.level.width * TILE - VIEW_W);
     this.player.vx = 0;
     this.boss.activate(true);
+    playSFX("bossIntro");
+    setDucking(true, 0.3, 2.0);
+    createBurst(this.player.centerX, this.player.centerY, "#ff3d8b", 30, 200, 0.8, true);
+    createShockRing(this.player.centerX, this.player.centerY, "#ff3d8b", 120, 0.8);
+    createVignette(0.8, "#ff3d8b", 0.5);
     sfx("door");
     shake(this.effects, 7);
     this.pushHud(true);
@@ -1244,6 +2021,11 @@ export default class GameEngine {
     this.exitActive = true;
     this.world.openDoor();
     this.camera.locked = false;
+    playSFX("levelComplete");
+    setDucking(false);
+    createBurst(this.boss.x + this.boss.w / 2, this.boss.y + this.boss.h / 2, "#ff3d8b", 50, 250, 1.0, true);
+    createShockRing(this.boss.x + this.boss.w / 2, this.boss.y + this.boss.h / 2, "#ff3d8b", 200, 1.0);
+    createVignette(1.0, "#ff3d8b", 0.6);
     sfx("clear");
     shake(this.effects, 9);
     this.hitstop = Math.max(this.hitstop, 0.12);
@@ -1260,6 +2042,12 @@ export default class GameEngine {
   bossPhaseTwo(boss) {
     this.phaseAlertTimer = 2.4;
     this.spawnBossPlatforms();
+    playSFX("bossHit");
+    playSFX("abilityActivate", "phase");
+    setDucking(true, 0.4, 1.5);
+    createBurst(boss.x + boss.w / 2, boss.y + boss.h / 2, "#ff9f45", 40, 280, 1.0, true);
+    createShockRing(boss.x + boss.w / 2, boss.y + boss.h / 2, "#ff9f45", 150, 0.8);
+    createVignette(0.9, "#ff9f45", 0.5);
     sfx("clear");
     shake(this.effects, 14);
     this.hitstop = Math.max(this.hitstop, 0.18);
@@ -1277,6 +2065,12 @@ export default class GameEngine {
     this.phaseAlertTimer = 3.5;
     this.bossShieldAdds = [];
     this.enemyBullets = [];
+    playSFX("bossHit");
+    playSFX("abilityActivate", "resonanceBurst");
+    setDucking(true, 0.3, 2.0);
+    createBurst(boss.x + boss.w / 2, boss.y + boss.h / 2, "#a78bfa", 60, 300, 1.2, true);
+    createShockRing(boss.x + boss.w / 2, boss.y + boss.h / 2, "#a78bfa", 200, 1.0);
+    createVignette(1.0, "#a78bfa", 0.6);
     burst(this.effects, boss.x + boss.w / 2, boss.y + boss.h / 2, { count: 54, color: "#a78bfa", speed: 260, life: 1.1 });
     ring(this.effects, boss.x + boss.w / 2, boss.y + boss.h / 2, 120, "#7af6c8", 0.7);
     addFlash(this.effects, boss.x + boss.w / 2, boss.y + boss.h / 2, 90, "#a78bfa");
@@ -1374,6 +2168,10 @@ export default class GameEngine {
   fireGravityWell(boss, player) {
     const x = clamp(player.centerX, this.camera.x + 30, this.camera.x + VIEW_W - 30);
     this.enemyBullets.push({ kind: "enemy", bossAttack: true, x, y: 6, vx: 0, vy: 175, r: 10, life: 5, damage: Math.round(4 * 0.6) });
+    playSFX("abilityActivate", "gravityWell");
+    createBurst(x, 24, "#a78bfa", 20, 180, 0.5, true);
+    createShockRing(x, 24, "#a78bfa", 100, 0.6);
+    createVignette(0.6, "#a78bfa", 0.4);
     ring(this.effects, x, 24, 18, "#a78bfa", 0.25);
   }
 
@@ -1484,6 +2282,7 @@ export default class GameEngine {
   buildHud() {
     const weaponType = this.weapons[this.slot];
     const def = WEAPONS[weaponType] || WEAPONS.buster;
+    const perf = perfMonitor.getReport();
     return {
       stage: this.level.id,
       stageName: this.level.name,
@@ -1528,6 +2327,11 @@ export default class GameEngine {
       bossTransitioning: Boolean(this.boss?.state === "phase-transition"),
       phaseAlert: this.phaseAlertTimer > 0,
       abilities: Object.keys(this.abilities).filter((key) => this.abilities[key]),
+      fps: perf.fps,
+      avgFrameTime: Math.round(perf.avgFrameTime * 10) / 10,
+      activeEnemies: entityCap.activeEnemies,
+      activeBullets: entityCap.activeBullets,
+      activeEnemyBullets: entityCap.activeEnemyBullets,
     };
   }
 
@@ -1608,6 +2412,7 @@ export default class GameEngine {
     drawPlayer(ctx, this);
     drawProjectiles(ctx, this);
     drawEffects(ctx, this.effects, this.camera.x, this.camera.y);
+    drawVFX(ctx, this.camera);
     if (this.debugOverlay) this.debugOverlay.draw(ctx, this);
 
     this.camera.x = smoothX;

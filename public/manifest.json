@@ -1,0 +1,37 @@
+{
+  "name": "Project: Resonance",
+  "short_name": "Resonance",
+  "description": "A pixel art action platformer with dash, parry, and resonance mechanics",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape-primary",
+  "background_color": "#05060d",
+  "theme_color": "#4be3ff",
+  "icons": [
+    {
+      "src": "/eclipse-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["games", "entertainment"],
+  "screenshots": [],
+  "shortcuts": [
+    {
+      "name": "New Game",
+      "short_name": "New Game",
+      "description": "Start a new adventure",
+      "url": "/?new=true",
+      "icons": [{ "src": "/eclipse-mark.svg", "sizes": "192x192" }]
+    },
+    {
+      "name": "Continue",
+      "short_name": "Continue",
+      "description": "Continue your saved game",
+      "url": "/?continue=true",
+      "icons": [{ "src": "/eclipse-mark.svg", "sizes": "192x192" }]
+    }
+  ],
+  "prefer_related_applications": false
+}

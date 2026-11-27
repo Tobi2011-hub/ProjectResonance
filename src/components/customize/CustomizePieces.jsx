@@ -1,9 +1,10 @@
 /**
  * CUSTOMIZE PIECES — loadout screen controls: animated preview, frame picker,
- * armour swatches and weapon picker. Locked items (shop) show a padlock.
+ * armour swatches, weapon picker, ability picker, tab bar, and details panel.
+ * Locked items (shop) show a padlock.
  */
 import { useEffect, useRef, useState } from "react";
-import { Lock } from "lucide-react";
+import { Lock, ChevronRight } from "lucide-react";
 import { drawChar, loadAssets } from "@/game/world";
 import { ARMOR_PALETTES, LOCKED_PALETTES } from "@/game/palettes";
 import { ABILITIES } from "@/game/core";
@@ -79,7 +80,7 @@ export function CharacterSelect({ characters, index, onSelect, active, lockedInd
               key={character.id}
               type="button"
               onClick={() => onSelect(i)}
-              className={`relative border px-2 py-2 text-left transition-colors ${
+              className={`relative border px-2 py-2 text-left transition-colors min-h-[44px] ${
                 i === index ? "border-[#ff3d8b] bg-[#ff3d8b]/10" : "border-[#2a2f52] hover:border-[#4be3ff]/60"
               } ${locked ? "opacity-60" : ""}`}
             >
@@ -110,7 +111,7 @@ export function ArmorSwatches({ palettes, index, onSelect, active, armor, onColo
             type="button"
             onClick={() => onSelect(i, palette)}
             aria-label={`${palette.name} armor${palette.locked ? " (locked)" : ""}`}
-            className={`relative h-9 w-9 border-2 transition-transform ${
+            className={`relative h-9 w-9 border-2 transition-transform min-h-[44px] min-w-[44px] ${
               i === index ? "scale-105 border-white" : "border-transparent hover:scale-105"
             }`}
             style={{ background: `linear-gradient(135deg, ${palette.body}, ${palette.accent}, ${palette.glow || "#fff6c9"})` }}
@@ -132,7 +133,7 @@ export function ArmorSwatches({ palettes, index, onSelect, active, armor, onColo
               value={armor[key] || "#ffffff"}
               onChange={(event) => onColorChange(key, event.target.value)}
               aria-label={`${label} color`}
-              className="h-9 w-full cursor-pointer border border-[#2a2f52] bg-transparent p-1"
+              className="h-9 w-full cursor-pointer border border-[#2a2f52] bg-transparent p-1 min-h-[44px]"
             />
             <span className="pa-pixel text-[5px] text-[#c6d2f2]/35">{armor[key]?.toUpperCase()}</span>
           </label>
@@ -163,7 +164,7 @@ export function AbilitySelect({ unlocked, loadout, onToggle, onRankChange, activ
             return (
               <div
                 key={id}
-                className={`border bg-black/20 p-2.5 ${
+                className={`border bg-black/20 p-2.5 min-h-[80px] ${
                   focusedId === id ? "border-[#ffd166]/70" : "border-[#2a2f52]"
                 }`}
               >
@@ -176,7 +177,7 @@ export function AbilitySelect({ unlocked, loadout, onToggle, onRankChange, activ
                     type="button"
                     aria-pressed={Boolean(equippedRank)}
                     onClick={() => onToggle(id)}
-                    className={`pa-pixel shrink-0 border px-2 py-1 text-[6px] ${
+                    className={`pa-pixel shrink-0 border px-2 py-1 text-[6px] min-h-[44px] min-w-[44px] ${
                       equippedRank
                         ? "border-[#7af6c8]/70 bg-[#7af6c8]/10 text-[#7af6c8]"
                         : "border-[#2a2f52] text-[#c6d2f2]/45 hover:border-[#7af6c8]/60"
@@ -192,7 +193,7 @@ export function AbilitySelect({ unlocked, loadout, onToggle, onRankChange, activ
                       type="button"
                       aria-pressed={equippedRank === rank}
                       onClick={() => onRankChange(id, rank)}
-                      className={`pa-pixel border px-2 py-1 text-[6px] ${
+                      className={`pa-pixel border px-2 py-1 text-[6px] min-h-[44px] ${
                         equippedRank === rank
                           ? "border-[#4be3ff] text-[#4be3ff]"
                           : "border-[#2a2f52] text-[#c6d2f2]/40 hover:text-white"
@@ -236,7 +237,7 @@ export function WeaponSelect({ title, value, onChange, active, types, order, loc
               key={id}
               type="button"
               onClick={() => onChange(id)}
-              className={`relative flex w-full items-start gap-2.5 border px-2.5 py-2 text-left transition-colors ${
+              className={`relative flex w-full items-start gap-2.5 border px-2.5 py-2 text-left transition-colors min-h-[44px] ${
                 selected ? "border-[#4be3ff] bg-[#4be3ff]/10" : "border-[#2a2f52] hover:border-[#4be3ff]/50"
               } ${locked ? "opacity-60" : ""}`}
             >
@@ -251,13 +252,174 @@ export function WeaponSelect({ title, value, onChange, active, types, order, loc
                 </span>
               </span>
               {locked ? (
-                <span className="pa-pixel flex shrink-0 items-center gap-1 text-[6px] text-[#ffd166]">
+                <span className="pa-pixel flex shrink-0 items-center gap-1 text-[6px] text-[#ffd166] min-h-[44px] min-w-[44px]">
                   <Lock className="h-2.5 w-2.5" /> SHOP
                 </span>
               ) : null}
             </button>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * LOADOUT TABS — Horizontal tab bar for mobile/desktop
+ */
+export function LoadoutTabs({ tabs, activeIndex, onChange, isMobile = false, compact = false }) {
+  return (
+    <div className={`flex ${isMobile ? "overflow-x-auto gap-1" : "flex-col gap-1"} pb-${compact ? "1" : "2"}`}>
+      {tabs.map((tab, i) => (
+        <button
+          key={tab.id}
+          type="button"
+          onClick={() => onChange(i)}
+          className={`flex ${isMobile ? "shrink-0" : "w-full"} items-center gap-2 border px-${compact ? "2" : "3"} py-${compact ? "1" : "2"} text-left transition-colors min-h-[44px] ${
+            i === activeIndex
+              ? "border-[#4be3ff] bg-[#4be3ff]/10 text-white"
+              : "border-[#2a2f52] text-[#c6d2f2]/60 hover:border-[#4be3ff]/60 hover:text-white"
+          }`}
+        >
+          {isMobile ? (
+            <span className="pa-pixel text-[7px] text-white">{tab.label}</span>
+          ) : (
+            <>
+              <span className="pa-pixel text-[8px] w-8 text-center">
+                {String(i + 1).padStart(2, "0")}
+              </span>
+              <span className="pa-pixel flex-1 text-[8px]">{tab.label}</span>
+              <ChevronRight className="h-3 w-3 text-[#4be3ff] opacity-0 group-hover:opacity-100 transition-opacity" />
+            </>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * LOADOUT DETAILS — Right panel showing preview and stats for current tab
+ */
+export function LoadoutDetails({
+  tab,
+  frame,
+  armor,
+  primary,
+  secondary,
+  abilityLoadout,
+  unlockedAbilities,
+  abilityIds,
+  dual,
+  maxHealth,
+  notice,
+  WEAPON_TYPES,
+  ABILITIES,
+  CHARACTERS,
+}) {
+  return (
+    <div className="flex-1 flex flex-col min-h-0 overflow-y-auto space-y-4">
+      {/* Character Preview */}
+      {(tab === "frame" || tab === "armor") && (
+        <div className="relative flex flex-col items-center border border-[#2a2f52] bg-[#070a18] p-4">
+          <div className="absolute inset-0 opacity-25 pa-bg-tile pa-bg-tile--purple" />
+          <SpritePreview character={frame.prefix} armor={armor} size={180} />
+          <div className="relative mt-2 h-2 w-24 bg-[#1b2140] shadow-[0_0_20px_rgba(75,227,255,0.4)]" />
+          <div className="mt-3 text-center">
+            <p className="pa-pixel text-[12px] text-white">{frame.name}</p>
+            <p className="mt-1 text-sm leading-snug tracking-wide text-[#c6d2f2]/55">{frame.blurb}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Weapon Previews */}
+      {tab === "primary" && <WeaponPreview weapon={WEAPON_TYPES[primary]} slot="PRIMARY" />}
+      {tab === "secondary" && <WeaponPreview weapon={WEAPON_TYPES[secondary]} slot="SECONDARY" />}
+
+      {/* Ability Preview */}
+      {tab === "abilities" && abilityIds.length && (
+        <AbilityPreview
+          ability={ABILITIES[abilityIds[0]]}
+          unlockedRank={Number(unlockedAbilities[abilityIds[0]]) || 1}
+          equippedRank={abilityLoadout.find((e) => e.id === abilityIds[0])?.rank}
+        />
+      )}
+
+      {/* Deployment Summary */}
+      <div className="border border-[#2a2f52] bg-black/20 p-3 mt-auto">
+        <p className="pa-pixel text-[8px] text-[#4be3ff]/70">DEPLOYMENT</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] tracking-wide text-[#c6d2f2]/65">
+          <span className="border border-[#4be3ff]/40 px-2 py-1 text-[#4be3ff]">
+            PRIMARY · {WEAPON_TYPES[primary]?.name}
+          </span>
+          <span className="border border-[#ff3d8b]/40 px-2 py-1 text-[#ff3d8b]">
+            SECONDARY · {WEAPON_TYPES[secondary]?.name}
+          </span>
+          <span className="pa-pixel text-[7px] text-[#7af6c8]">{maxHealth} HP</span>
+        </div>
+        {dual && (
+          <p className="pa-pixel mt-2 flex items-center gap-1.5 text-[7px] text-[#ffd166]">
+            <span className="h-3 w-3">◆</span> DUAL WIELD: 1.5× FIRE RATE · +20% DMG · 65% AMMO · 900 HP
+          </p>
+        )}
+        {notice && <p className="pa-pixel mt-2 text-[7px] text-[#ff3d8b]">{notice}</p>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * WEAPON PREVIEW — Detailed view for primary/secondary weapon
+ */
+export function WeaponPreview({ weapon, slot }) {
+  if (!weapon) return null;
+
+  return (
+    <div className="border border-[#2a2f52] bg-black/20 p-3">
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 grid h-16 w-16 shrink-0 place-items-center border" style={{ borderColor: weapon.color, backgroundColor: `${weapon.color}12` }}>
+          <WeaponSprite sprite={weapon.sprite} size={48} label={`${weapon.name} weapon`} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="pa-pixel text-[8px] text-[#4be3ff]/70">{slot} WEAPON</p>
+          <p className="pa-pixel mt-1 text-[11px] text-white">{weapon.name}</p>
+          <p className="mt-1 text-[10px] leading-snug text-[#c6d2f2]/50">{weapon.description}</p>
+          <div className="mt-2 grid grid-cols-2 gap-2 text-[9px]">
+            <span className="text-[#c6d2f2]/50">RANGE</span>
+            <span className="pa-pixel text-[#4be3ff] text-right">{weapon.range}</span>
+            <span className="text-[#c6d2f2]/50">DAMAGE</span>
+            <span className="pa-pixel text-[#ffd166] text-right">{weapon.damage}</span>
+            <span className="text-[#c6d2f2]/50">AMMO</span>
+            <span className="pa-pixel text-[#7af6c8] text-right">{weapon.maxAmmo ? `${weapon.maxAmmo} SHOTS` : "∞ MELEE"}</span>
+            <span className="text-[#c6d2f2]/50">FIRE RATE</span>
+            <span className="pa-pixel text-[#a78bfa] text-right">{weapon.fireRate?.toFixed(2) || "AUTO"} Hz</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * ABILITY PREVIEW — Detailed view for ability
+ */
+export function AbilityPreview({ ability, unlockedRank, equippedRank }) {
+  if (!ability) return null;
+
+  return (
+    <div className="border border-[#2a2f52] bg-black/20 p-3">
+      <p className="pa-pixel text-[8px] text-[#4be3ff]/70">ABILITY DETAILS</p>
+      <p className="pa-pixel mt-1 text-[11px] text-white">{ability.name}</p>
+      <p className="mt-1 text-[10px] leading-snug text-[#c6d2f2]/50">{ability.blurb}</p>
+      <div className="mt-2 grid grid-cols-2 gap-2 text-[9px]">
+        <span className="text-[#c6d2f2]/50">UNLOCKED RANK</span>
+        <span className="pa-pixel text-[#ffd166] text-right">{unlockedRank}</span>
+        <span className="text-[#c6d2f2]/50">EQUIPPED</span>
+        <span className="pa-pixel text-[#7af6c8] text-right">{equippedRank ? `RANK ${equippedRank}` : "NO"}</span>
+        <span className="text-[#c6d2f2]/50">TYPE</span>
+        <span className="pa-pixel text-[#a78bfa] text-right">{ability.type || "PASSIVE"}</span>
+        <span className="text-[#c6d2f2]/50">ENERGY COST</span>
+        <span className="pa-pixel text-[#4be3ff] text-right">{ability.energyCost || 0}</span>
       </div>
     </div>
   );

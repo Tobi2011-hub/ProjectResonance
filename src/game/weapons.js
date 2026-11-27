@@ -1,6 +1,8 @@
 /**
  * ============================================================================
  *  WEAPONS — every weapon in the game and the numbers that define it.
+ *  All stats are sourced from src/data/balance.js (WEAPONS object) so balance
+ *  changes never touch logic. This file only re-exports and adds runtime helpers.
  * ============================================================================
  *  category:
  *    "melee" → instant hitbox in front of you, NO ammo (infinite swings)
@@ -12,105 +14,10 @@
  *  Three advanced weapons are shop locked; ownership is stored in the save.
  * ============================================================================
  */
+import { WEAPONS as BALANCE_WEAPONS } from "../data/balance.js";
 
-export const WEAPONS = {
-  // --- always available -----------------------------------------------------
-  blade: {
-    id: "blade",
-    name: "Blade",
-    range: "Short-Range",
-    category: "melee",
-    cooldown: 0.38,
-    damage: 23,
-    reach: 68,
-    color: "#ffe066",
-    sprite: [0, 4],
-    description: "Instant wide slash in front of you. No ammo, pure burst.",
-  },
-  plasma: {
-    id: "plasma",
-    name: "Plasma",
-    range: "Mid-Range",
-    category: "mid",
-    cooldown: 0.68,
-    damage: 24,
-    maxAmmo: 36,
-    color: "#7af6c8",
-    sprite: [2, 0],
-    description: "Arcing bolt that detonates into an explosion on impact.",
-  },
-  buster: {
-    id: "buster",
-    name: "Buster",
-    range: "Long-Range",
-    category: "long",
-    cooldown: 0.31,
-    damage: 14,
-    maxAmmo: 60,
-    color: "#6ad1ff",
-    sprite: [7, 1],
-    description: "High-speed laser round that pierces everything it touches.",
-  },
-  cyclone: {
-    id: "cyclone",
-    name: "Cyclone",
-    range: "Mid-Range",
-    category: "mid",
-    cooldown: 0.76,
-    damage: 27,
-    maxAmmo: 30,
-    color: "#ffb347",
-    sprite: [1, 2],
-    description: "Throw a piercing energy disc that sweeps through enemies and returns to you.",
-  },
-
-  // --- shop weapons --------------------------------------------------------
-  rail: {
-    id: "rail",
-    name: "Rail",
-    range: "Long-Range",
-    category: "long",
-    cooldown: 1.05,
-    damage: 46,
-    maxAmmo: 16,
-    color: "#ff3d8b",
-    sprite: [5, 3],
-    description: "Charged lance. One shot punches through a whole line.",
-  },
-  seeker: {
-    id: "seeker",
-    name: "Seeker",
-    range: "Mid-Range",
-    category: "mid",
-    cooldown: 0.8,
-    damage: 34,
-    maxAmmo: 24,
-    color: "#a78bfa",
-    sprite: [8, 1],
-    description: "Launch a guided missile that turns toward the nearest enemy.",
-  },
-  lance: {
-    id: "lance",
-    name: "Lance",
-    range: "Short-Range",
-    category: "melee",
-    cooldown: 0.5,
-    damage: 34,
-    reach: 86,
-    color: "#7af6c8",
-    sprite: [5, 4],
-    description: "Long energy blade. Reaches almost to mid-range. No ammo.",
-  },
-  // Postgame story rewards. These are hidden from the exchange until earned.
-  starfang: { id: "starfang", name: "Starfang", range: "Short-Range", category: "melee", cooldown: 0.46, damage: 38, reach: 78, color: "#78f0df", sprite: [0, 0], description: "A quick crescent cut that rewards close timing." },
-  sunhammer: { id: "sunhammer", name: "Sunhammer", range: "Short-Range", category: "melee", cooldown: 0.82, damage: 66, reach: 72, color: "#ffbd55", sprite: [1, 0], description: "A slow, heavy strike with a wide impact." },
-  thornbow: { id: "thornbow", name: "Thornbow", range: "Long-Range", category: "long", cooldown: 0.65, damage: 25, maxAmmo: 42, color: "#a8e879", sprite: [2, 1], description: "A rapid thorn bolt that pierces a line of foes." },
-  frostbell: { id: "frostbell", name: "Frostbell", range: "Mid-Range", category: "mid", cooldown: 0.92, damage: 48, maxAmmo: 28, color: "#83d9ff", sprite: [3, 1], description: "A heavy frost orb that bursts on impact." },
-  stormfork: { id: "stormfork", name: "Stormfork", range: "Long-Range", category: "long", cooldown: 0.48, damage: 20, maxAmmo: 54, color: "#c4a2ff", sprite: [4, 1], description: "A fast forked bolt built for sustained fire." },
-  duskblade: { id: "duskblade", name: "Duskblade", range: "Short-Range", category: "melee", cooldown: 0.58, damage: 52, reach: 92, color: "#cb83ff", sprite: [6, 2], description: "A long violet arc with generous reach." },
-  sunlance: { id: "sunlance", name: "Sunlance", range: "Long-Range", category: "long", cooldown: 1.15, damage: 72, maxAmmo: 20, color: "#ff7e57", sprite: [7, 3], description: "A charged lance that pierces reinforced targets." },
-  astralcore: { id: "astralcore", name: "Astral Core", range: "Mid-Range", category: "mid", cooldown: 0.42, damage: 40, maxAmmo: 64, color: "#fff28a", sprite: [8, 4], passiveDamage: 1.15, description: "A steady star bolt with a small damage boost while equipped." },
-};
+// Re-export the single source of truth for weapon stats.
+export const WEAPONS = BALANCE_WEAPONS;
 
 /** Kept for the files that already import WEAPON_TYPES from core. */
 export const WEAPON_TYPES = WEAPONS;

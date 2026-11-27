@@ -1,4 +1,4 @@
-import { ROWS } from "./core";
+import { ROWS, DIFFICULTY_SETTINGS } from "./core";
 
 // Six purpose built routes. Heights and gaps are tile counts; each row below
 // describes a distinct rhythm instead of asking the campaign generator to
@@ -47,13 +47,217 @@ export const CHALLENGES = [
     heights: [15, 12, 9, 13, 10, 8, 12, 15, 11, 9, 13, 10, 8, 12], gaps: [3, 3, 2, 3, 2, 3, 3, 2, 3, 2, 3, 0],
     code: "ZENITH-66", accent: "#ff3d8b", theme: "pink", lives: 2,
   },
+
+  // --- Phase 3C: Enemy-Role Specialized Challenges (7-12) ---
+  {
+    id: 7, title: "Patrol Circuit", subtitle: "Endless rushers. Read the pattern, don't panic.",
+    damage: 0.85, incoming: 1.15, health: 0.85, speed: 1.0, enemy: 1.2,
+    segments: 42, enemyEvery: 2, hazardEvery: 8, upperEvery: 6,
+    heights: [15, 13, 14, 12, 15, 11, 13, 14, 12, 15, 10, 13, 14, 12],
+    gaps: [2, 1, 2, 2, 1, 2, 2, 1, 2, 2, 1, 2, 2, 0],
+    enemyPool: ["rusher", "rusher", "rusher", "tank"], // Weighted: mostly rushers, occasional tank
+    affixChance: 0.1, // 10% chance for elite affix
+    code: "PATROL-07", accent: "#ff5a6e", theme: "red", lives: 3,
+  },
+  {
+    id: 8, title: "Phase Shift", subtitle: "Shields cycle. Strike only when the guard drops.",
+    damage: 0.8, incoming: 1.2, health: 0.75, speed: 0.95, enemy: 1.1,
+    segments: 36, enemyEvery: 3, hazardEvery: 6, upperEvery: 4,
+    heights: [15, 12, 14, 11, 13, 15, 10, 12, 14, 11, 13, 15],
+    gaps: [3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 0],
+    enemyPool: ["shielded", "shielded", "rusher", "flyer"],
+    affixChance: 0.15,
+    code: "PHASE-08", accent: "#4be3ff", theme: "cyan", lives: 3,
+  },
+  {
+    id: 9, title: "High Ground", subtitle: "Flyers dominate the upper path. Anti-air or go low.",
+    damage: 0.82, incoming: 1.18, health: 0.8, speed: 0.98, enemy: 1.15,
+    segments: 40, enemyEvery: 3, hazardEvery: 5, upperEvery: 3,
+    heights: [15, 10, 12, 8, 14, 9, 11, 7, 13, 8, 10, 12, 9, 11],
+    gaps: [3, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 0],
+    enemyPool: ["flyer", "flyer", "ranged", "support"],
+    upperPathEnemyMult: 2.0, // Double enemies on upper routes
+    affixChance: 0.12,
+    code: "HIGH-09", accent: "#a78bfa", theme: "purple", lives: 3,
+  },
+  {
+    id: 10, title: "Crosshair Alley", subtitle: "Marksmen cover every angle. Move between telegraphs.",
+    damage: 0.78, incoming: 1.25, health: 0.7, speed: 0.9, enemy: 1.1,
+    segments: 38, enemyEvery: 4, hazardEvery: 4, upperEvery: 3,
+    heights: [15, 13, 11, 14, 10, 12, 8, 14, 11, 9, 13, 10, 12],
+    gaps: [3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 0],
+    enemyPool: ["ranged", "ranged", "shielded", "tank"],
+    telegraphOnly: true, // Enemies only attack via telegraph (no contact)
+    affixChance: 0.2,
+    code: "SIGHT-10", accent: "#ffd166", theme: "yellow", lives: 2,
+  },
+  {
+    id: 11, title: "Healer's Gauntlet", subtitle: "Medics sustain the horde. Focus fire the support first.",
+    damage: 0.8, incoming: 1.2, health: 0.72, speed: 0.92, enemy: 1.15,
+    segments: 44, enemyEvery: 3, hazardEvery: 6, upperEvery: 4,
+    heights: [15, 12, 14, 10, 13, 11, 15, 9, 12, 14, 10, 13, 11, 12, 10],
+    gaps: [2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 0],
+    enemyPool: ["support", "rusher", "tank", "explosive"],
+    supportPriority: true, // Support enemies spawn in pairs
+    affixChance: 0.18,
+    code: "MEDIC-11", accent: "#7af6c8", theme: "green", lives: 2,
+  },
+  {
+    id: 12, title: "Detonation Protocol", subtitle: "Bombers rush in. Parry, dodge, or clear the blast zone.",
+    damage: 0.75, incoming: 1.3, health: 0.65, speed: 0.88, enemy: 1.25,
+    segments: 36, enemyEvery: 2, hazardEvery: 5, upperEvery: 4,
+    heights: [15, 13, 11, 14, 12, 10, 13, 11, 14, 12, 10, 13],
+    gaps: [2, 2, 3, 2, 2, 3, 2, 2, 3, 2, 2, 0],
+    enemyPool: ["explosive", "explosive", "rusher", "summoner"],
+    explosiveSpeedMult: 1.3, // Bombers charge faster
+    affixChance: 0.25,
+    code: "BLAST-12", accent: "#ff8a3d", theme: "orange", lives: 2,
+  },
+
+  // --- Phase 3C: Advanced Challenges (13-18) ---
+  {
+    id: 13, title: "Conduit Nexus", subtitle: "Summoners call reinforcements. Break the chain.",
+    damage: 0.78, incoming: 1.22, health: 0.7, speed: 0.9, enemy: 1.2,
+    segments: 46, enemyEvery: 3, hazardEvery: 5, upperEvery: 4,
+    heights: [15, 12, 14, 10, 13, 11, 15, 9, 12, 14, 10, 13, 11, 12, 10, 13],
+    gaps: [2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 0],
+    enemyPool: ["summoner", "rusher", "support", "shielded"],
+    summonerMaxSummons: 3, // Increased from default 2
+    affixChance: 0.2,
+    code: "CONDUIT-13", accent: "#c084fc", theme: "violet", lives: 2,
+  },
+  {
+    id: 14, title: "Elite Vanguard", subtitle: "Every enemy carries an affix. Adapt or fall.",
+    damage: 0.72, incoming: 1.35, health: 0.6, speed: 0.88, enemy: 1.3,
+    segments: 40, enemyEvery: 3, hazardEvery: 4, upperEvery: 3,
+    heights: [15, 12, 10, 13, 11, 9, 14, 12, 10, 13, 11, 9, 14, 12],
+    gaps: [3, 3, 2, 3, 2, 3, 3, 2, 3, 2, 3, 2, 3, 0],
+    enemyPool: ["rusher", "shielded", "flyer", "tank", "ranged", "support", "explosive", "summoner"],
+    forcedAffix: true, // Every enemy gets a random affix
+    affixPool: ["armored", "regenerating", "explosive", "shielded", "swift", "berserk"],
+    affixChance: 1.0,
+    code: "ELITE-14", accent: "#fff", theme: "white", lives: 2,
+  },
+  {
+    id: 15, title: "Boss Rush: Phase One", subtitle: "Face the Void Core's first phase. Learn the dance.",
+    damage: 0.85, incoming: 1.1, health: 0.85, speed: 1.0, enemy: 0, // No regular enemies
+    segments: 1, enemyEvery: 999, hazardEvery: 999, upperEvery: 999,
+    heights: [15], gaps: [0],
+    boss: "voidCore", bossPhase: 1, // Only phase 1 attacks
+    code: "RUSH-15", accent: "#ff3d8b", theme: "pink", lives: 1,
+  },
+  {
+    id: 16, title: "Boss Rush: Phase Two", subtitle: "Shield up. Teleport in. The pattern changes.",
+    damage: 0.8, incoming: 1.15, health: 0.78, speed: 0.98, enemy: 0,
+    segments: 1, enemyEvery: 999, hazardEvery: 999, upperEvery: 999,
+    heights: [15], gaps: [0],
+    boss: "voidCore", bossPhase: 2, // Phases 1-2
+    code: "RUSH-16", accent: "#a78bfa", theme: "purple", lives: 1,
+  },
+  {
+    id: 17, title: "Boss Rush: Full Cycle", subtitle: "All three phases. No checkpoints. One life.",
+    damage: 0.75, incoming: 1.2, health: 0.7, speed: 0.95, enemy: 0,
+    segments: 1, enemyEvery: 999, hazardEvery: 999, upperEvery: 999,
+    heights: [15], gaps: [0],
+    boss: "voidCore", bossPhase: 3, // All phases
+    code: "RUSH-17", accent: "#7c3aed", theme: "deep-purple", lives: 1,
+  },
+  {
+    id: 18, title: "Eclipse Heart", subtitle: "The ultimate boss. Four phases. Maximum telegraph pressure.",
+    damage: 0.7, incoming: 1.3, health: 0.6, speed: 0.9, enemy: 0,
+    segments: 1, enemyEvery: 999, hazardEvery: 999, upperEvery: 999,
+    heights: [15], gaps: [0],
+    boss: "eclipseHeart", bossPhase: 4,
+    ultimate: true,
+    code: "ECLIPSE-18", accent: "#0ea5e9", theme: "sky", lives: 1,
+  },
+
+  // --- Phase 3C: Difficulty-Gated Challenges (19-24) ---
+  {
+    id: 19, title: "Signal Run [Easy]", subtitle: "Forgiving version for practice. Longer telegraphs, fewer enemies.",
+    damage: 0.95, incoming: 0.9, health: 1.0, speed: 1.0, enemy: 0.7,
+    segments: 25, enemyEvery: 7, hazardEvery: 8, upperEvery: 7,
+    heights: [15, 14, 13, 14, 12, 13, 15, 14], gaps: [2, 2, 3, 2, 2, 3, 2, 0],
+    difficultyLock: "easy", // Only available on Easy+
+    code: "NOVA-EZ", accent: "#4be3ff", theme: "blue", lives: 4,
+  },
+  {
+    id: 20, title: "Crossfire [Hard]", subtitle: "Dash sealed, tighter telegraphs, armored elites.",
+    damage: 0.8, incoming: 1.3, health: 0.7, speed: 0.88, enemy: 1.2, disableDash: true,
+    segments: 36, enemyEvery: 3, hazardEvery: 4, upperEvery: 3,
+    heights: [15, 12, 14, 11, 13, 10, 15, 12, 10, 13, 14, 11], gaps: [3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 0],
+    enemyPool: ["shielded", "ranged", "tank", "support"],
+    forcedAffix: true, affixPool: ["armored", "shielded"],
+    difficultyLock: "hard", // Only available on Hard+
+    code: "ECHO-HD", accent: "#7af6c8", theme: "green", lives: 2,
+  },
+  {
+    id: 21, title: "Thin Ice [Nightmare]", subtitle: "No reload, minimal ammo, regenerating enemies.",
+    damage: 0.7, incoming: 1.5, health: 0.55, speed: 0.8, enemy: 1.4, ammo: 0.4, disableReload: true,
+    segments: 42, enemyEvery: 2, hazardEvery: 3, upperEvery: 2,
+    heights: [15, 11, 13, 9, 14, 10, 8, 12, 15, 11, 9, 13, 10, 8, 12, 10], gaps: [3, 3, 2, 3, 2, 3, 3, 2, 3, 2, 3, 2, 3, 2, 0],
+    enemyPool: ["rusher", "support", "explosive", "summoner"],
+    forcedAffix: true, affixPool: ["regenerating", "swift"],
+    difficultyLock: "nightmare",
+    code: "VOLT-NM", accent: "#ffd166", theme: "gold", lives: 1,
+  },
+  {
+    id: 22, title: "No Safe Ground [Hard]", subtitle: "Swap locked, swift enemies, exoshield phase.",
+    damage: 0.75, incoming: 1.35, health: 0.65, speed: 0.82, enemy: 1.25, disableSwap: true,
+    segments: 42, enemyEvery: 3, hazardEvery: 4, upperEvery: 3,
+    heights: [15, 11, 9, 12, 8, 11, 14, 10, 8, 12, 13, 9, 11, 8], gaps: [3, 3, 2, 3, 2, 3, 3, 2, 3, 2, 3, 2, 3, 0],
+    enemyPool: ["flyer", "ranged", "swift", "berserk"],
+    forcedAffix: true, affixPool: ["swift", "berserk", "explosive"],
+    difficultyLock: "hard",
+    code: "RIFT-HD", accent: "#a78bfa", theme: "purple", lives: 1,
+  },
+  {
+    id: 23, title: "Overload [Nightmare]", subtitle: "No abilities, berserk tanks, gravity wells.",
+    damage: 0.65, incoming: 1.6, health: 0.5, speed: 0.78, enemy: 1.5, noAbilities: true,
+    segments: 46, enemyEvery: 2, hazardEvery: 3, upperEvery: 2,
+    heights: [15, 10, 8, 11, 13, 9, 7, 12, 14, 10, 8, 11, 9, 7, 10, 8], gaps: [3, 3, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 0],
+    enemyPool: ["tank", "summoner", "support", "explosive"],
+    forcedAffix: true, affixPool: ["berserk", "armored", "regenerating"],
+    difficultyLock: "nightmare",
+    code: "FLUX-NM", accent: "#ff8a3d", theme: "orange", lives: 1,
+  },
+  {
+    id: 24, title: "Last Resonance [Nightmare]", subtitle: "Ultimate test. No dash, no abilities, all affixes active.",
+    damage: 0.6, incoming: 1.7, health: 0.45, speed: 0.75, enemy: 1.6,
+    disableDash: true, noAbilities: true, ammo: 0.4,
+    segments: 50, enemyEvery: 2, hazardEvery: 2, upperEvery: 2,
+    heights: [15, 11, 9, 13, 10, 8, 12, 15, 11, 9, 13, 10, 8, 12, 10, 8, 11, 9, 7, 10], gaps: [3, 3, 2, 3, 2, 3, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 3, 2, 0],
+    enemyPool: ["rusher", "shielded", "flyer", "tank", "ranged", "support", "explosive", "summoner"],
+    forcedAffix: true, affixPool: ["armored", "regenerating", "explosive", "shielded", "swift", "berserk"],
+    difficultyLock: "nightmare",
+    code: "ZENITH-NM", accent: "#ff3d8b", theme: "pink", lives: 1,
+  },
 ];
 
-const ENEMY_TYPES = ["standard", "shielded", "armored", "gunner", "flyer", "exo"];
+const ENEMY_TYPES = ["rusher", "shielded", "flyer", "tank", "ranged", "support", "explosive", "summoner"];
+
+// Affix weights for random selection
+const AFFIX_WEIGHTS = {
+  armored: 1.0,
+  regenerating: 0.8,
+  explosive: 0.6,
+  shielded: 1.0,
+  swift: 1.2,
+  berserk: 0.8,
+};
 
 export function getChallengeLevel(id) {
   const trial = CHALLENGES.find((item) => item.id === Number(id));
   if (!trial) return null;
+
+  // Check difficulty lock
+  if (trial.difficultyLock) {
+    const currentDiff = (globalThis.__CURRENT_DIFFICULTY__ || "normal");
+    const diffOrder = { easy: 0, normal: 1, hard: 2, nightmare: 3 };
+    if (diffOrder[currentDiff] < diffOrder[trial.difficultyLock]) {
+      return { locked: true, requires: trial.difficultyLock };
+    }
+  }
 
   const platforms = [[0, 15, 8, ROWS - 15]];
   const enemies = [];
@@ -66,6 +270,26 @@ export function getChallengeLevel(id) {
   const fruits = [];
   let x = 8;
 
+  // Determine enemy pool
+  const pool = trial.enemyPool || ENEMY_TYPES;
+  const poolSize = pool.length;
+
+  // Determine affix settings
+  const useForcedAffix = trial.forcedAffix || false;
+  const affixChance = trial.affixChance || 0;
+  const affixPool = trial.affixPool || Object.keys(AFFIX_WEIGHTS);
+
+  // Pick weighted random affix
+  function pickAffix() {
+    const total = affixPool.reduce((sum, a) => sum + (AFFIX_WEIGHTS[a] || 1), 0);
+    let r = Math.random() * total;
+    for (const a of affixPool) {
+      r -= (AFFIX_WEIGHTS[a] || 1);
+      if (r <= 0) return a;
+    }
+    return affixPool[0];
+  }
+
   for (let index = 0; index < trial.segments; index += 1) {
     const patternIndex = index % trial.heights.length;
     const y = trial.heights[patternIndex];
@@ -77,10 +301,34 @@ export function getChallengeLevel(id) {
     const checkpoint = index > 0 && index % checkpointEvery === 0;
     if (checkpoint) checkpoints.push([x + 2, y]);
 
-    if (!checkpoint && index > 1 && index % trial.enemyEvery === trial.id % trial.enemyEvery) {
-      const poolSize = trial.id < 4 ? 4 : ENEMY_TYPES.length;
-      const variant = ENEMY_TYPES[(trial.id + index * 2) % poolSize];
-      enemies.push({ x: x + Math.floor(length / 2), y, minX: x + 1, maxX: x + length - 1, variant });
+    // Enemy placement
+    const enemyInterval = trial.enemyEvery || 5;
+    if (!checkpoint && index > 1 && index % enemyInterval === trial.id % enemyInterval) {
+      const variant = pool[(trial.id + index * 2) % poolSize];
+      
+      // Determine affixes for this enemy
+      let affixes = [];
+      if (useForcedAffix) {
+        affixes = [pickAffix()];
+      } else if (Math.random() < affixChance) {
+        affixes = [pickAffix()];
+      }
+      
+      // Special handling for summoner max summons
+      let summonMax = undefined;
+      if (variant === "summoner" && trial.summonerMaxSummons) {
+        summonMax = trial.summonerMaxSummons;
+      }
+      
+      enemies.push({ 
+        x: x + Math.floor(length / 2), 
+        y, 
+        minX: x + 1, 
+        maxX: x + length - 1, 
+        variant,
+        affixes: affixes.length > 0 ? affixes : undefined,
+        summonMax,
+      });
     }
 
     if (!checkpoint && index > 2 && index % trial.hazardEvery === 0) {
@@ -116,6 +364,17 @@ export function getChallengeLevel(id) {
 
   const finalY = trial.heights[(trial.segments - 1) % trial.heights.length];
   platforms.push([x, finalY, 10, ROWS - finalY]);
+  
+  // Boss configuration
+  let bossConfig = null;
+  if (trial.boss) {
+    bossConfig = {
+      id: trial.boss,
+      phase: trial.bossPhase || 3,
+      ultimate: trial.ultimate || false,
+    };
+  }
+
   return {
     id: trial.id,
     name: trial.title,
@@ -137,8 +396,16 @@ export function getChallengeLevel(id) {
     accent: trial.accent,
     tutorials: [],
     challenge: true,
-    boss: null,
+    boss: bossConfig,
     secretOf: null,
     starOf: null,
+    // Pass through challenge modifiers
+    challengeModifiers: {
+      telegraphOnly: trial.telegraphOnly,
+      upperPathEnemyMult: trial.upperPathEnemyMult,
+      supportPriority: trial.supportPriority,
+      explosiveSpeedMult: trial.explosiveSpeedMult,
+      summonerMaxSummons: trial.summonerMaxSummons,
+    },
   };
 }

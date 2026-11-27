@@ -1,7 +1,8 @@
 /**
  * TOUCH CONTROLS — feeds the same virtual actions as the keyboard.
+ * Supports left/right-handed mode, haptics, and auto-hide with keyboard/gamepad.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,10 +10,18 @@ import {
   ArrowUp,
   Repeat2,
   X,
+  Smartphone,
+  Gamepad2,
+  Keyboard,
 } from "lucide-react";
 
-function PadButton({ engine, action, label, icon: Icon, className = "", onFirstInput }) {
-  const press = (down) => engine?.current?.input?.setVirtual(action, down);
+function PadButton({ engine, action, label, icon: Icon, className = "", onFirstInput, hapticsEnabled = false }) {
+  const press = (down) => {
+    engine?.current?.input?.setVirtual(action, down);
+    if (down && hapticsEnabled && navigator.vibrate) {
+      navigator.vibrate(action === "jump" || action === "dash" ? 30 : 15);
+    }
+  };
 
   return (
     <button
@@ -40,10 +49,11 @@ function PadButton({ engine, action, label, icon: Icon, className = "", onFirstI
   );
 }
 
-function AnalogStick({ engine, onFirstInput }) {
+function AnalogStick({ engine, onFirstInput, hapticsEnabled = false }) {
   const stickRef = useRef(null);
   const activePointer = useRef(null);
   const origin = useRef(null);
+  const lastHaptics = useRef({ x: 0, y: 0 });
   const [axis, setAxis] = useState({ x: 0, y: 0 });
 
   const release = () => {
@@ -61,8 +71,6 @@ function AnalogStick({ engine, onFirstInput }) {
     const dy = event.clientY - origin.current.y;
     const length = Math.hypot(dx, dy);
     const scale = length > radius ? radius / length : 1;
-    // Ignore small thumb movement to avoid direction flicker; begin tracking
-    // after a 7px drag and keep a 12% analog dead zone around the origin.
     const drag = Math.max(0, length - 7);
     const adjusted = Math.max(0, drag / Math.max(1, radius - 7));
     const x = adjusted < 0.12 ? 0 : (dx * scale / radius);
@@ -74,6 +82,15 @@ function AnalogStick({ engine, onFirstInput }) {
     input?.setVirtual("right", x > 0.32);
     input?.setVirtual("up", y < -0.4);
     input?.setVirtual("down", y > 0.4);
+
+    if (hapticsEnabled && navigator.vibrate) {
+      const hx = Math.round(x * 10);
+      const hy = Math.round(y * 10);
+      if (hx !== lastHaptics.current.x || hy !== lastHaptics.current.y) {
+        lastHaptics.current = { x: hx, y: hy };
+        navigator.vibrate(5);
+      }
+    }
   };
 
   return (
@@ -109,15 +126,63 @@ function AnalogStick({ engine, onFirstInput }) {
   );
 }
 
-function Dpad({ engine, onFirstInput }) {
+function Dpad({ engine, onFirstInput, hapticsEnabled = false }) {
+  const lastDir = useRef(null);
+
+  const press = (action, down) => {
+    engine?.current?.input?.setVirtual(action, down);
+    if (down && hapticsEnabled && navigator.vibrate) {
+      navigator.vibrate(15);
+    }
+  };
+
   return (
     <div className="pointer-events-auto grid grid-cols-3 grid-rows-3 gap-1">
       <span />
-      <PadButton engine={engine} action="up" label="UP" icon={ArrowUp} className="h-14 w-14 rounded-sm" onFirstInput={onFirstInput} />
+      <button
+        type="button"
+        aria-label="UP"
+        onPointerDown={(event) => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); onFirstInput?.(); press("up", true); }}
+        onPointerUp={(event) => { event.preventDefault(); press("up", false); }}
+        onPointerLeave={() => press("up", false)}
+        onPointerCancel={() => press("up", false)}
+        onLostPointerCapture={() => press("up", false)}
+        onContextMenu={(event) => event.preventDefault()}
+        className="pointer-events-auto relative flex touch-none select-none flex-col items-center justify-center gap-1 border border-white/25 bg-[#0a0d1c]/75 text-white backdrop-blur-sm active:border-[#4be3ff] active:bg-[#4be3ff]/25 h-14 w-14 rounded-sm"
+      >
+        <ArrowUp className="h-5 w-5" />
+        <span className="pa-pixel text-[6px] text-white/60">UP</span>
+      </button>
       <span />
-      <PadButton engine={engine} action="left" label="LEFT" icon={ChevronLeft} className="h-14 w-14 rounded-sm" onFirstInput={onFirstInput} />
+      <button
+        type="button"
+        aria-label="LEFT"
+        onPointerDown={(event) => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); onFirstInput?.(); press("left", true); }}
+        onPointerUp={(event) => { event.preventDefault(); press("left", false); }}
+        onPointerLeave={() => press("left", false)}
+        onPointerCancel={() => press("left", false)}
+        onLostPointerCapture={() => press("left", false)}
+        onContextMenu={(event) => event.preventDefault()}
+        className="pointer-events-auto relative flex touch-none select-none flex-col items-center justify-center gap-1 border border-white/25 bg-[#0a0d1c]/75 text-white backdrop-blur-sm active:border-[#4be3ff] active:bg-[#4be3ff]/25 h-14 w-14 rounded-sm"
+      >
+        <ChevronLeft className="h-5 w-5" />
+        <span className="pa-pixel text-[6px] text-white/60">LEFT</span>
+      </button>
       <span className="h-14 w-14 rounded-full border border-white/15 bg-[#0a0d1c]/40" />
-      <PadButton engine={engine} action="right" label="RIGHT" icon={ChevronRight} className="h-14 w-14 rounded-sm" onFirstInput={onFirstInput} />
+      <button
+        type="button"
+        aria-label="RIGHT"
+        onPointerDown={(event) => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); onFirstInput?.(); press("right", true); }}
+        onPointerUp={(event) => { event.preventDefault(); press("right", false); }}
+        onPointerLeave={() => press("right", false)}
+        onPointerCancel={() => press("right", false)}
+        onLostPointerCapture={() => press("right", false)}
+        onContextMenu={(event) => event.preventDefault()}
+        className="pointer-events-auto relative flex touch-none select-none flex-col items-center justify-center gap-1 border border-white/25 bg-[#0a0d1c]/75 text-white backdrop-blur-sm active:border-[#4be3ff] active:bg-[#4be3ff]/25 h-14 w-14 rounded-sm"
+      >
+        <ChevronRight className="h-5 w-5" />
+        <span className="pa-pixel text-[6px] text-white/60">RIGHT</span>
+      </button>
       <span />
       <span />
       <span />
@@ -129,18 +194,92 @@ export default function TouchControls({
   engine,
   enabled = true,
   controlMode = "joystick",
+  handedness = "right",
+  hapticsEnabled = false,
   onControlModeChange,
+  onHandednessChange,
+  onHapticsChange,
   onFirstInput,
+  onAutoHideChange,
+  autoHide = false,
 }) {
-  if (!enabled) return null;
+  const [showControls, setShowControls] = useState(true);
+  const [inputDetected, setInputDetected] = useState({ keyboard: false, gamepad: false });
+
+  useEffect(() => {
+    const onKeyDown = () => setInputDetected((prev) => ({ ...prev, keyboard: true }));
+    const onGamepadConnected = () => setInputDetected((prev) => ({ ...prev, gamepad: true }));
+    const onGamepadDisconnected = () => {
+      const gamepads = navigator.getGamepads();
+      const hasGamepad = Array.from(gamepads).some((gp) => gp !== null);
+      setInputDetected((prev) => ({ ...prev, gamepad: hasGamepad }));
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("gamepadconnected", onGamepadConnected);
+    window.addEventListener("gamepaddisconnected", onGamepadDisconnected);
+
+    const gamepads = navigator.getGamepads();
+    setInputDetected({
+      keyboard: false,
+      gamepad: Array.from(gamepads).some((gp) => gp !== null),
+    });
+
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("gamepadconnected", onGamepadConnected);
+      window.removeEventListener("gamepaddisconnected", onGamepadDisconnected);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (autoHide && (inputDetected.keyboard || inputDetected.gamepad)) {
+      setShowControls(false);
+    } else {
+      setShowControls(true);
+    }
+  }, [autoHide, inputDetected]);
+
+  if (!enabled || !showControls) {
+    return autoHide && !showControls ? (
+      <div className="pa-touch-only pointer-events-none absolute inset-0 z-20">
+        <div
+          className="absolute bottom-3 left-3 flex flex-col items-start gap-2"
+          style={{
+            bottom: "calc(env(safe-area-inset-bottom) + 12px)",
+            left: "calc(env(safe-area-inset-left) + 12px)",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => onAutoHideChange?.(false)}
+            className="pointer-events-auto min-h-12 touch-none border border-white/25 bg-[#0a0d1c]/80 px-3 text-left pa-pixel text-[7px] text-white/85"
+            aria-label="Show touch controls"
+          >
+            <Smartphone className="h-3 w-3 mr-1" /> SHOW CONTROLS
+          </button>
+        </div>
+      </div>
+    ) : null;
+  }
+
+  const isLeftHanded = handedness === "left";
+  const movementSide = isLeftHanded ? "left-3" : "right-3";
+  const movementSideStyle = isLeftHanded
+    ? { left: "calc(env(safe-area-inset-left) + 12px)", right: "auto" }
+    : { right: "calc(env(safe-area-inset-right) + 12px)", left: "auto" };
+  const actionSide = isLeftHanded ? "right-3" : "left-3";
+  const actionSideStyle = isLeftHanded
+    ? { right: "calc(env(safe-area-inset-right) + 12px)", left: "auto" }
+    : { left: "calc(env(safe-area-inset-left) + 12px)", right: "auto" };
 
   return (
     <div className="pa-touch-only pointer-events-none absolute inset-0 z-20">
       <div
-        className="absolute bottom-3 left-3 flex flex-col items-start gap-2"
+        className={`absolute bottom-3 ${movementSide} flex flex-col items-start gap-2 ${isLeftHanded ? "items-end" : ""}`}
         style={{
           bottom: "calc(env(safe-area-inset-bottom) + 12px)",
-          left: "calc(env(safe-area-inset-left) + 12px)",
+          ...movementSideStyle,
         }}
       >
         <button
@@ -152,25 +291,43 @@ export default function TouchControls({
           {controlMode === "joystick" ? "USE D-PAD" : "USE STICK"}
         </button>
         {controlMode === "joystick" ? (
-          <AnalogStick engine={engine} onFirstInput={onFirstInput} />
+          <AnalogStick engine={engine} onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
         ) : (
-          <Dpad engine={engine} onFirstInput={onFirstInput} />
+          <Dpad engine={engine} onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
         )}
       </div>
 
       <div
-        className="absolute bottom-3 right-3 flex items-end gap-2"
+        className={`absolute bottom-3 ${actionSide} flex items-end gap-2 ${isLeftHanded ? "flex-row-reverse" : ""}`}
         style={{
           bottom: "calc(env(safe-area-inset-bottom) + 12px)",
-          right: "calc(env(safe-area-inset-right) + 12px)",
+          ...actionSideStyle,
         }}
       >
         <div className="flex flex-col gap-2">
-          <PadButton engine={engine} action="swap" label="SWAP" icon={Repeat2} className="h-14 w-14 rounded-full" onFirstInput={onFirstInput} />
-          <PadButton engine={engine} action="dash" label="DASH · X" icon={X} className="h-14 w-14 rounded-full" onFirstInput={onFirstInput} />
+          <PadButton engine={engine} action="swap" label="SWAP" icon={Repeat2} className="h-14 w-14 rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
+          <PadButton engine={engine} action="dash" label="DASH" icon={X} className="h-14 w-14 rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
         </div>
-        <PadButton engine={engine} action="fire" label="FIRE · Z" icon={Crosshair} className="h-[clamp(56px,16vw,72px)] w-[clamp(56px,16vw,72px)] rounded-full" onFirstInput={onFirstInput} />
-        <PadButton engine={engine} action="jump" label="JUMP" icon={ArrowUp} className="h-[clamp(64px,18vw,80px)] w-[clamp(64px,18vw,80px)] rounded-full" onFirstInput={onFirstInput} />
+        <PadButton engine={engine} action="fire" label="FIRE" icon={Crosshair} className="h-[clamp(56px,16vw,72px)] w-[clamp(56px,16vw,72px)] rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
+        <PadButton engine={engine} action="jump" label="JUMP" icon={ArrowUp} className="h-[clamp(64px,18vw,80px)] w-[clamp(64px,18vw,80px)] rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
+      </div>
+
+      <div
+        className={`absolute top-3 ${isLeftHanded ? "left-3" : "right-3"} flex flex-col gap-2`}
+        style={{
+          top: "calc(env(safe-area-inset-top) + 12px)",
+          left: isLeftHanded ? "calc(env(safe-area-inset-left) + 12px)" : "auto",
+          right: isLeftHanded ? "auto" : "calc(env(safe-area-inset-right) + 12px)",
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => onHandednessChange?.(isLeftHanded ? "right" : "left")}
+          className="pointer-events-auto min-h-10 touch-none border border-white/25 bg-[#0a0d1c]/80 px-2 pa-pixel text-[6px] text-white/85"
+          aria-label={`Switch to ${isLeftHanded ? "right" : "left"}-handed mode`}
+        >
+          {isLeftHanded ? <Keyboard className="h-3 w-3" /> : <Gamepad2 className="h-3 w-3" />} {isLeftHanded ? "RIGHT" : "LEFT"} HAND
+        </button>
       </div>
     </div>
   );

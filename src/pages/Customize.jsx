@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowLeftRight, Gem, Play, ShoppingBag, Zap } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowLeft, Gem, Play, ShoppingBag, Zap } from "lucide-react";
 import { PixelBackdrop } from "@/components/game/GameUI";
 import {
   AbilitySelect,
   ARMOR_PALETTES,
   ArmorSwatches,
   CharacterSelect,
-  SpritePreview,
   WeaponSelect,
+  LoadoutTabs,
+  LoadoutDetails,
 } from "@/components/customize/CustomizePieces";
 import {
   ABILITIES,
@@ -27,11 +28,18 @@ import {
   writeSave,
 } from "@/game/core";
 
-const ROWS = ["character", "armor", "primary", "secondary", "abilities", "start"];
+const TABS = [
+  { id: "frame", label: "FRAME", icon: "character" },
+  { id: "armor", label: "ARMOR", icon: "armor" },
+  { id: "primary", label: "PRIMARY", icon: "primary" },
+  { id: "secondary", label: "SECONDARY", icon: "secondary" },
+  { id: "abilities", label: "ABILITIES", icon: "abilities" },
+];
 
 export default function Customize() {
   const navigate = useNavigate();
-  const isNew = new URLSearchParams(window.location.search).get("new") === "1";
+  const [searchParams] = useSearchParams();
+  const isNew = searchParams.get("new") === "1";
   const [initial] = useState(() => {
     const existing = isNew ? null : loadSave();
     return { save: existing || createDefaultSave(), existingSave: Boolean(existing) };
@@ -56,7 +64,7 @@ export default function Customize() {
       : normalizeAbilityLoadout(save.abilityLoadout, save.abilities)
   );
   const [abilityCursor, setAbilityCursor] = useState(0);
-  const [focus, setFocus] = useState(0);
+  const [activeTab, setActiveTab] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [notice, setNotice] = useState("");
 
@@ -131,23 +139,22 @@ export default function Customize() {
     };
 
     const cycle = (dir) => {
-      const row = ROWS[focus];
-      if (row === "character") {
+      if (TABS[activeTab].id === "frame") {
         if (isExistingSave) {
           setNotice("CHARACTER LOCKED ON THIS SAVE — START A NEW SAVE TO CHANGE FRAME");
           return;
         }
         chooseCharacter((character + dir + CHARACTERS.length) % CHARACTERS.length);
-      } else if (row === "armor") pickPalette(dir);
-      else if (row === "primary") pickWeapon(primary, setPrimary, dir);
-      else if (row === "secondary") pickWeapon(secondary, setSecondary, dir);
-      else if (row === "abilities" && abilityIds.length) {
+      } else if (TABS[activeTab].id === "armor") pickPalette(dir);
+      else if (TABS[activeTab].id === "primary") pickWeapon(primary, setPrimary, dir);
+      else if (TABS[activeTab].id === "secondary") pickWeapon(secondary, setSecondary, dir);
+      else if (TABS[activeTab].id === "abilities" && abilityIds.length) {
         setAbilityCursor((abilityCursor + dir + abilityIds.length) % abilityIds.length);
-      } else start();
+      }
     };
 
     const onKey = (event) => {
-      if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", " "].includes(event.key)) return;
+      if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", " ", "Tab"].includes(event.key)) return;
       if (
         (event.key === "Enter" || event.key === " ") &&
         event.target instanceof HTMLElement &&
@@ -156,10 +163,20 @@ export default function Customize() {
       event.preventDefault();
       if (event.key === "ArrowUp") {
         sfx("move");
-        setFocus((f) => (f - 1 + ROWS.length) % ROWS.length);
+        if (window.innerWidth >= 768) {
+          // Desktop: cycle up within current panel
+          cycle(-1);
+        } else {
+          // Mobile: switch to previous tab
+          setActiveTab((t) => (t - 1 + TABS.length) % TABS.length);
+        }
       } else if (event.key === "ArrowDown") {
         sfx("move");
-        setFocus((f) => (f + 1) % ROWS.length);
+        if (window.innerWidth >= 768) {
+          cycle(1);
+        } else {
+          setActiveTab((t) => (t + 1) % TABS.length);
+        }
       } else if (event.key === "ArrowLeft") {
         sfx("move");
         cycle(-1);
@@ -167,16 +184,21 @@ export default function Customize() {
         sfx("move");
         cycle(1);
       } else if (event.key === "Enter" || event.key === " ") {
-        if (ROWS[focus] === "start") start();
-        else if (ROWS[focus] === "abilities" && abilityIds.length) {
+        if (TABS[activeTab].id === "abilities" && abilityIds.length) {
           toggleAbility(abilityIds[abilityCursor % abilityIds.length]);
         }
-        else cycle(1);
+      } else if (event.key === "Tab") {
+        sfx("move");
+        if (event.shiftKey) {
+          setActiveTab((t) => (t - 1 + TABS.length) % TABS.length);
+        } else {
+          setActiveTab((t) => (t + 1) % TABS.length);
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [activeTab, abilityCursor, palettePick, primary, secondary]);
 
   const handleCharacter = (index) => {
     sfx("move");
@@ -205,187 +227,266 @@ export default function Customize() {
     ]);
   };
 
+  const handleAbilityToggle = (id) => {
+    sfx("move");
+    setAbilityLoadout((current) =>
+      current.some((entry) => entry.id === id)
+        ? current.filter((entry) => entry.id !== id)
+        : [...current, { id, rank: 1 }]
+    );
+  };
+
+  // Build tab content data
+  const tabData = {
+    frame: {
+      items: CHARACTERS.map((c, i) => ({
+        id: i,
+        label: c.name,
+        blurb: c.blurb,
+        locked: isExistingSave && i !== character,
+      })),
+      selected: character,
+    },
+    armor: {
+      items: palettes.map((p, i) => ({
+        id: i,
+        label: p.name,
+        body: p.body,
+        accent: p.accent,
+        glow: p.glow,
+      })),
+      selected: palettePick,
+    },
+    primary: {
+      items: WEAPON_ORDER.filter((id) => !SECRET_WEAPONS.includes(id) || isWeaponOwned(save, id)).map((id) => ({
+        id,
+        ...WEAPON_TYPES[id],
+        owned: isWeaponOwned(save, id),
+      })),
+      selected: primary,
+    },
+    secondary: {
+      items: WEAPON_ORDER.filter((id) => !SECRET_WEAPONS.includes(id) || isWeaponOwned(save, id)).map((id) => ({
+        id,
+        ...WEAPON_TYPES[id],
+        owned: isWeaponOwned(save, id),
+      })),
+      selected: secondary,
+    },
+    abilities: {
+      items: abilityIds.map((id) => ({
+        id,
+        ...ABILITIES[id],
+        unlockedRank: Number(unlockedAbilities[id]) || 1,
+        equippedRank: abilityLoadout.find((entry) => entry.id === id)?.rank,
+      })),
+      selected: abilityIds[abilityCursor % (abilityIds.length || 1)],
+    },
+  };
+
+  const currentTabId = TABS[activeTab].id;
+  const currentTabData = tabData[currentTabId];
+
   return (
-    <div className="pa-root relative min-h-screen overflow-x-hidden">
+    <div className="pa-root relative min-h-screen overflow-hidden">
       <PixelBackdrop variant="purple" />
-      <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-6xl flex-col px-4 py-4 sm:px-8">
-        <header className="flex items-center justify-between border-b border-white/[0.06] pb-3">
-          <div className="flex items-center gap-3">
+      <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-3 sm:px-6">
+        <header className="flex items-center justify-between border-b border-white/[0.06] pb-3 flex-shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => navigate("/")}
-              className="pa-pixel flex items-center gap-2 text-[8px] text-[#c6d2f2]/50 transition-colors hover:text-white"
+              className="pa-pixel flex items-center gap-2 text-[8px] text-[#c6d2f2]/50 transition-colors hover:text-white shrink-0"
             >
               <ArrowLeft className="h-3 w-3" /> TITLE
             </button>
             <button
               type="button"
               onClick={() => navigate("/shop")}
-              className="pa-pixel flex items-center gap-1.5 border border-[#ffd166]/40 px-2 py-1 text-[7px] text-[#ffd166] hover:border-[#ffd166]"
+              className="pa-pixel flex items-center gap-1.5 border border-[#ffd166]/40 px-2 py-1 text-[7px] text-[#ffd166] hover:border-[#ffd166] shrink-0"
             >
               <ShoppingBag className="h-3 w-3" /> SHOP
             </button>
-            <span className="pa-pixel flex items-center gap-1 text-[7px] text-[#ffd166]/60">
+            <span className="pa-pixel flex items-center gap-1 text-[7px] text-[#ffd166]/60 shrink-0">
               <Gem className="h-3 w-3" /> {save.orbs || 0}
             </span>
           </div>
-          <div className="text-right">
+          <div className="text-right shrink-0">
             <p className="pa-pixel text-[8px] text-[#4be3ff]/70">LOADOUT HUB</p>
             <h1 className="pa-pixel mt-1 text-[10px] text-white sm:text-[13px]">CHARACTER CUSTOMIZATION</h1>
           </div>
         </header>
 
-        <main className="grid flex-1 gap-4 py-5 lg:grid-cols-[360px_1fr]">
-          <section className="pa-panel p-4">
-            <div className="relative flex flex-col items-center border border-[#2a2f52] bg-[#070a18] py-4">
-              <div className="absolute inset-0 opacity-25 pa-bg-tile pa-bg-tile--purple" />
-              <SpritePreview character={frame.prefix} armor={armor} size={150} />
-              <div className="relative mt-2 h-2 w-24 bg-[#1b2140] shadow-[0_0_20px_rgba(75,227,255,0.4)]" />
+        <main className="grid flex-1 gap-3 py-3 min-h-0 lg:grid-cols-[280px_1fr_320px]">
+          {/* LEFT PANEL — Slot Selection (Desktop only) */}
+          <aside className="pa-panel flex flex-col p-3 min-h-0 lg:overflow-y-auto hidden lg:flex">
+            <div className="flex items-center justify-between mb-3">
+              <p className="pa-pixel text-[8px] text-[#4be3ff]/70">SLOTS</p>
+              <span className="pa-pixel text-[7px] text-[#c6d2f2]/40">SLOT {String(save.id || 1).padStart(2, "0")}</span>
             </div>
-            <div className="mt-3">
-              <p className="pa-pixel text-[12px] text-white">{frame.name}</p>
-              <p className="mt-2 text-sm leading-snug tracking-wide text-[#c6d2f2]/55">{frame.blurb}</p>
-            </div>
-            <div className="mt-3 space-y-2">
-              <CharacterSelect
-                characters={CHARACTERS}
-                index={character}
-                onSelect={handleCharacter}
-                active={ROWS[focus] === "character"}
-              />
-              <ArmorSwatches
-                palettes={palettes}
-                index={palettePick}
-                onSelect={handlePalette}
-                active={ROWS[focus] === "armor"}
-                armor={armor}
-                onColorChange={(key, value) => setArmor((current) => ({ ...current, [key]: value }))}
-              />
-            </div>
-          </section>
-
-          <section className="grid content-start gap-3 sm:grid-cols-2">
-            <WeaponSelect
-              title="PRIMARY WEAPON"
-              value={primary}
-              onChange={(id) => handleWeapon(id, setPrimary)}
-              active={ROWS[focus] === "primary"}
-              types={WEAPON_TYPES}
-              order={WEAPON_ORDER.filter((id) => !SECRET_WEAPONS.includes(id) || isWeaponOwned(save, id))}
-              lockedIds={WEAPON_ORDER.filter((id) => (!SECRET_WEAPONS.includes(id) || isWeaponOwned(save, id)) && !isWeaponOwned(save, id))}
-            />
-            <WeaponSelect
-              title="SECONDARY WEAPON"
-              value={secondary}
-              onChange={(id) => handleWeapon(id, setSecondary)}
-              active={ROWS[focus] === "secondary"}
-              types={WEAPON_TYPES}
-              order={WEAPON_ORDER.filter((id) => !SECRET_WEAPONS.includes(id) || isWeaponOwned(save, id))}
-              lockedIds={WEAPON_ORDER.filter((id) => (!SECRET_WEAPONS.includes(id) || isWeaponOwned(save, id)) && !isWeaponOwned(save, id))}
+            <LoadoutTabs
+              tabs={TABS}
+              activeIndex={activeTab}
+              onChange={setActiveTab}
+              isMobile={false}
             />
 
-            <div className="sm:col-span-2">
-              <AbilitySelect
-                unlocked={unlockedAbilities}
-                loadout={abilityLoadout}
-                onToggle={(id) =>
-                  setAbilityLoadout((current) =>
-                    current.some((entry) => entry.id === id)
-                      ? current.filter((entry) => entry.id !== id)
-                      : [...current, { id, rank: 1 }]
-                  )
-                }
-                onRankChange={handleAbilityRank}
-                active={ROWS[focus] === "abilities"}
-                focusedId={abilityIds[abilityCursor % (abilityIds.length || 1)]}
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <div className="pa-panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <p className="pa-pixel text-[8px] text-[#c6d2f2]/40">DEPLOYMENT</p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] tracking-wide text-[#c6d2f2]/65">
-                    <span className="border border-[#4be3ff]/40 px-2 py-1 text-[#4be3ff]">
-                      PRIMARY · {WEAPON_TYPES[primary]?.name}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sfx("move");
-                        setPrimary(secondary);
-                        setSecondary(primary);
-                      }}
-                      title="Swap weapon slots"
-                      className="pa-pixel flex items-center gap-1 border border-[#2a2f52] px-2 py-1 text-[6px] text-[#c6d2f2]/60 hover:border-[#4be3ff] hover:text-white"
-                    >
-                      <ArrowLeftRight className="h-3 w-3" /> SWAP
-                    </button>
-                    <span className="border border-[#ff3d8b]/40 px-2 py-1 text-[#ff3d8b]">
-                      SECONDARY · {WEAPON_TYPES[secondary]?.name}
-                    </span>
-                    <span className="pa-pixel text-[7px] text-[#7af6c8]">{maxHealth} HP</span>
-                  </div>
-                  {dual ? (
-                    <p className="pa-pixel mt-2 flex items-center gap-1.5 text-[7px] text-[#ffd166]">
-                      <Zap className="h-3 w-3" /> DUAL WIELD: 1.5× FIRE RATE · +20% DAMAGE · 65% AMMO · 900 HP
-                    </p>
-                  ) : (
-                    <p className="mt-2 text-[12px] tracking-wide text-[#c6d2f2]/50">
-                      Pick the same weapon in both slots for a dual-wield build, or mix ranges for flexibility.
-                    </p>
-                  )}
-                  {notice ? <p className="pa-pixel mt-2 text-[7px] text-[#ff3d8b]">{notice}</p> : null}
-                </div>
-                <button
-                  type="button"
-                  onClick={start}
-                  className={`pa-pixel flex shrink-0 items-center gap-2 px-5 py-3 text-[10px] transition-transform hover:scale-[1.02] ${
-                    ROWS[focus] === "start" ? "bg-[#ff3d8b] text-[#05060d]" : "bg-[#4be3ff] text-[#05060d]"
-                  }`}
-                >
-                  <Play className="h-3 w-3" /> {isExistingSave ? "SAVE LOADOUT" : "START MISSION"}
-                </button>
+            {/* Quick summary for desktop */}
+            <div className="mt-4 border-t border-[#2a2f52] pt-3 space-y-2 text-[10px]">
+              <div className="flex items-center gap-2 text-[#c6d2f2]/65">
+                <span className="border border-[#4be3ff]/40 px-2 py-1 text-[#4be3ff]">PRIMARY · {WEAPON_TYPES[primary]?.name}</span>
               </div>
+              <div className="flex items-center gap-2 text-[#c6d2f2]/65">
+                <span className="border border-[#ff3d8b]/40 px-2 py-1 text-[#ff3d8b]">SECONDARY · {WEAPON_TYPES[secondary]?.name}</span>
+              </div>
+              <span className="pa-pixel text-[7px] text-[#7af6c8]">{maxHealth} HP</span>
+              {dual && (
+                <p className="pa-pixel flex items-center gap-1.5 text-[7px] text-[#ffd166]">
+                  <Zap className="h-3 w-3" /> DUAL WIELD: 1.5× FIRE RATE · +20% DMG · 65% AMMO · 900 HP
+                </p>
+              )}
+            </div>
+          </aside>
+
+          {/* CENTER PANEL — Picker (always visible) */}
+          <section className="pa-panel flex flex-col p-3 min-h-0 overflow-hidden">
+            <div className="flex items-center justify-between mb-3">
+              <p className="pa-pixel text-[8px] text-[#4be3ff]/70">{TABS[activeTab].label}</p>
+              <span className="pa-pixel text-[7px] text-[#c6d2f2]/40">
+                {currentTabData.items.length} OPTIONS
+              </span>
+            </div>
+            <div className="flex-1 overflow-y-auto pr-1">
+              {currentTabId === "frame" && (
+                <CharacterSelect
+                  characters={CHARACTERS}
+                  index={character}
+                  onSelect={handleCharacter}
+                  active={true}
+                  lockedIndexes={isExistingSave ? CHARACTERS.map((_, i) => i).filter((i) => i !== character) : []}
+                />
+              )}
+              {currentTabId === "armor" && (
+                <ArmorSwatches
+                  palettes={palettes}
+                  index={palettePick}
+                  onSelect={handlePalette}
+                  active={true}
+                  armor={armor}
+                  onColorChange={(key, value) => setArmor((current) => ({ ...current, [key]: value }))}
+                />
+              )}
+              {(currentTabId === "primary" || currentTabId === "secondary") && (
+                <WeaponSelect
+                  title={currentTabId.toUpperCase()} WEAPON
+                  value={currentTabId === "primary" ? primary : secondary}
+                  onChange={(id) => handleWeapon(id, currentTabId === "primary" ? setPrimary : setSecondary)}
+                  active={true}
+                  types={WEAPON_TYPES}
+                  order={WEAPON_ORDER.filter((id) => !SECRET_WEAPONS.includes(id) || isWeaponOwned(save, id))}
+                  lockedIds={WEAPON_ORDER.filter((id) => (!SECRET_WEAPONS.includes(id) || isWeaponOwned(save, id)) && !isWeaponOwned(save, id))}
+                />
+              )}
+              {currentTabId === "abilities" && (
+                <AbilitySelect
+                  unlocked={unlockedAbilities}
+                  loadout={abilityLoadout}
+                  onToggle={handleAbilityToggle}
+                  onRankChange={handleAbilityRank}
+                  active={true}
+                  focusedId={abilityIds[abilityCursor % (abilityIds.length || 1)]}
+                />
+              )}
             </div>
           </section>
+
+          {/* RIGHT PANEL — Details / Preview (Desktop only) */}
+          <aside className="pa-panel flex flex-col p-3 min-h-0 lg:overflow-y-auto hidden lg:flex">
+            <div className="flex items-center justify-between mb-3">
+              <p className="pa-pixel text-[8px] text-[#4be3ff]/70">DETAILS</p>
+              <span className="pa-pixel text-[7px] text-[#c6d2f2]/40">PREVIEW</span>
+            </div>
+            <LoadoutDetails
+              tab={currentTabId}
+              frame={frame}
+              armor={armor}
+              primary={primary}
+              secondary={secondary}
+              abilityLoadout={abilityLoadout}
+              unlockedAbilities={unlockedAbilities}
+              abilityIds={abilityIds}
+              dual={dual}
+              maxHealth={maxHealth}
+              notice={notice}
+              WEAPON_TYPES={WEAPON_TYPES}
+              ABILITIES={ABILITIES}
+              CHARACTERS={CHARACTERS}
+            />
+          </aside>
         </main>
 
-        <footer className="border-t border-white/[0.06] pt-3">
-          <p className="pa-pixel text-[7px] text-[#c6d2f2]/25">
-            ↑↓ ROW · ←→ CYCLE · ENTER SELECT · CUSTOMIZE YOUR FRAME, COLORS, WEAPONS & ABILITIES
-          </p>
-        </footer>
-      </div>
-
-      {leaving ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#04050b] px-5 py-8">
-          <div className="pa-panel pa-fade-up w-full max-w-xl p-7 text-center sm:p-10">
-            <p className="pa-pixel text-[8px] tracking-[0.25em] text-[#7af6c8]">
-              {isExistingSave ? "LOADOUT UPDATED" : "MISSION INITIALIZED"}
-            </p>
-            <h2 className="pa-pixel mt-5 text-lg leading-relaxed text-white">
-              {isExistingSave ? "CONFIGURATION SAVED" : "STAGE 01 — RUSTLINE RIDGE"}
-            </h2>
-            {isExistingSave ? (
-              <>
-                <p className="mt-4 text-sm tracking-wide text-[#c6d2f2]/55">Your custom frame, palette, weapons, and abilities are ready.</p>
-                <div className="mt-6 grid gap-2 sm:grid-cols-2">
-                  <p className="pa-pixel border border-[#4be3ff]/35 bg-[#4be3ff]/[0.05] px-3 py-3 text-[7px] text-[#4be3ff]">
-                    PRIMARY · {WEAPON_TYPES[primary]?.name}
-                  </p>
-                  <p className="pa-pixel border border-[#ff3d8b]/35 bg-[#ff3d8b]/[0.05] px-3 py-3 text-[7px] text-[#ff3d8b]">
-                    SECONDARY · {WEAPON_TYPES[secondary]?.name}
-                  </p>
-                </div>
-                <p className="pa-pixel pa-blink mt-6 text-[7px] text-[#c6d2f2]/40">RETURNING TO WORLD MAP</p>
-              </>
-            ) : (
-              <p className="pa-pixel pa-blink mt-6 text-[7px] text-[#c6d2f2]/40">PREPARING STAGE</p>
-            )}
+        {/* MOBILE BOTTOM BAR — Always visible Equip/Start button + Tab navigation */}
+        <footer className="border-t border-white/[0.06] pt-3 pb-3 flex-shrink-0 lg:hidden">
+          <div className="flex items-center justify-between gap-3">
+            <LoadoutTabs
+              tabs={TABS}
+              activeIndex={activeTab}
+              onChange={setActiveTab}
+              isMobile={true}
+              compact={true}
+            />
+            <button
+              type="button"
+              onClick={start}
+              className="pa-pixel flex-1 items-center justify-center gap-2 px-4 py-3 text-[10px] bg-[#ff3d8b] text-[#05060d] transition-transform active:scale-[0.98]"
+            >
+              <Play className="h-3 w-3" /> {isExistingSave ? "SAVE LOADOUT" : "START MISSION"}
+            </button>
           </div>
-        </div>
-      ) : null}
+        </footer>
+
+        {/* DESKTOP BOTTOM BAR — Start button */}
+        <footer className="hidden border-t border-white/[0.06] pt-3 pb-3 flex-shrink-0 lg:flex">
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              onClick={start}
+              className="pa-pixel flex items-center gap-2 px-6 py-3 text-[10px] bg-[#ff3d8b] text-[#05060d] transition-transform hover:scale-[1.02] active:scale-[0.98]"
+            >
+              <Play className="h-3 w-3" /> {isExistingSave ? "SAVE LOADOUT" : "START MISSION"}
+            </button>
+          </div>
+        </footer>
+
+        {leaving ? (
+          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#04050b] px-5 py-8">
+            <div className="pa-panel pa-fade-up w-full max-w-xl p-7 text-center sm:p-10">
+              <p className="pa-pixel text-[8px] tracking-[0.25em] text-[#7af6c8]">
+                {isExistingSave ? "LOADOUT UPDATED" : "MISSION INITIALIZED"}
+              </p>
+              <h2 className="pa-pixel mt-5 text-lg leading-relaxed text-white">
+                {isExistingSave ? "CONFIGURATION SAVED" : "STAGE 01 — RUSTLINE RIDGE"}
+              </h2>
+              {isExistingSave ? (
+                <>
+                  <p className="mt-4 text-sm tracking-wide text-[#c6d2f2]/55">Your custom frame, palette, weapons, and abilities are ready.</p>
+                  <div className="mt-6 grid gap-2 sm:grid-cols-2">
+                    <p className="pa-pixel border border-[#4be3ff]/35 bg-[#4be3ff]/[0.05] px-3 py-3 text-[7px] text-[#4be3ff]">
+                      PRIMARY · {WEAPON_TYPES[primary]?.name}
+                    </p>
+                    <p className="pa-pixel border border-[#ff3d8b]/35 bg-[#ff3d8b]/[0.05] px-3 py-3 text-[7px] text-[#ff3d8b]">
+                      SECONDARY · {WEAPON_TYPES[secondary]?.name}
+                    </p>
+                  </div>
+                  <p className="pa-pixel pa-blink mt-6 text-[7px] text-[#c6d2f2]/40">RETURNING TO WORLD MAP</p>
+                </>
+              ) : (
+                <p className="pa-pixel pa-blink mt-6 text-[7px] text-[#c6d2f2]/40">PREPARING STAGE</p>
+              )}
+            </div>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

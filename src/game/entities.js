@@ -54,61 +54,111 @@ import {
   sfx,
 } from "./core";
 import { WEAPONS } from "./weapons";
-import { AIR_COMBO, COMBO, ENERGY, MELEE_FRAME_DATA, MELEE_LIFE, PARRY, PLAYER_FRAME_DATA } from "../data/balance";
+import { AIR_COMBO, COMBO, ENERGY, MELEE_FRAME_DATA, MELEE_LIFE, PARRY, PLAYER_FRAME_DATA, ENEMY_STATS } from "../data/balance";
+import { createBurst, createSlashTrail, createPickupGlint, createVignette, createShockRing, createSpark } from "./vfx";
+import { playSFX } from "./audio";
 
+/** Enemy variants derived from ENEMY_STATTS in balance.js.
+ *  Each variant has visual properties (body/accent colors) and gameplay stats from balance.
+ *  Telegraph = windup flash + sound cue >= 300ms before damaging attack (Normal difficulty). */
 export const ENEMY_VARIANTS = {
-  standard: {
+  rusher: {
     name: "Patroller",
     body: "#59616b",
     accent: "#c5b49b",
-    speed: 64,
-    maxHp: Math.round(110 * ENEMY_HEALTH_MULTIPLIER),
-    description: "A fast patrol bot with reinforced plating. Defeat it to recover ammo.",
+    speed: ENEMY_STATS.rusher.speed,
+    maxHp: Math.round(ENEMY_STATS.rusher.baseHp * ENEMY_HEALTH_MULTIPLIER),
+    contactDamage: ENEMY_STATS.rusher.contactDamage,
+    contactMult: ENEMY_STATS.rusher.contactMult,
+    telegraphMs: ENEMY_STATS.rusher.telegraphMs,
+    description: ENEMY_STATS.rusher.description,
   },
   shielded: {
     name: "Phase Guard",
     body: "#704624",
     accent: "#e9a85d",
-    speed: 58,
-    maxHp: Math.round(150 * ENEMY_HEALTH_MULTIPLIER),
-    contactMultiplier: 1.25,
-    description: "Cycles between vulnerable and invincible phases, and hits harder on contact.",
+    speed: ENEMY_STATS.shielded.speed,
+    maxHp: Math.round(ENEMY_STATS.shielded.baseHp * ENEMY_HEALTH_MULTIPLIER),
+    contactDamage: ENEMY_STATS.shielded.contactDamage,
+    contactMult: ENEMY_STATS.shielded.contactMult,
+    shieldHp: Math.round(ENEMY_STATS.shielded.shieldHp * ENEMY_HEALTH_MULTIPLIER),
+    telegraphMs: ENEMY_STATS.shielded.telegraphMs,
+    description: ENEMY_STATS.shielded.description,
   },
   flyer: {
     name: "Drifter",
     body: "#465263",
     accent: "#c4b99e",
-    speed: 68,
-    maxHp: Math.round(125 * ENEMY_HEALTH_MULTIPLIER),
-    description: "A fast, durable flyer that patrols the upper route.",
+    speed: ENEMY_STATS.flyer.speed,
+    maxHp: Math.round(ENEMY_STATS.flyer.baseHp * ENEMY_HEALTH_MULTIPLIER),
+    contactDamage: ENEMY_STATS.flyer.contactDamage,
+    contactMult: ENEMY_STATS.flyer.contactMult,
+    telegraphMs: ENEMY_STATS.flyer.telegraphMs,
+    description: ENEMY_STATS.flyer.description,
   },
-  armored: {
+  tank: {
     name: "Bulwark",
     body: "#713d32",
     accent: "#d99b69",
-    speed: 42,
-    maxHp: Math.round(240 * ENEMY_HEALTH_MULTIPLIER),
-    contactMultiplier: 2,
-    description: "A heavily armored tank with high health and double contact damage.",
+    speed: ENEMY_STATS.tank.speed,
+    maxHp: Math.round(ENEMY_STATS.tank.baseHp * ENEMY_HEALTH_MULTIPLIER),
+    contactDamage: ENEMY_STATS.tank.contactDamage,
+    contactMult: ENEMY_STATS.tank.contactMult,
+    telegraphMs: ENEMY_STATS.tank.telegraphMs,
+    description: ENEMY_STATS.tank.description,
   },
-  gunner: {
+  ranged: {
     name: "Marksman",
     body: "#596044",
     accent: "#c2b77b",
-    speed: 50,
-    maxHp: Math.round(150 * ENEMY_HEALTH_MULTIPLIER),
-    contactMultiplier: 1.25,
-    description: "Fires fast, high-damage aimed energy bolts from long range.",
+    speed: ENEMY_STATS.ranged.speed,
+    maxHp: Math.round(ENEMY_STATS.ranged.baseHp * ENEMY_HEALTH_MULTIPLIER),
+    contactDamage: ENEMY_STATS.ranged.contactDamage,
+    contactMult: ENEMY_STATS.ranged.contactMult,
+    projectileDamage: ENEMY_STATS.ranged.projectileDamage,
+    projectileSpeed: ENEMY_STATS.ranged.projectileSpeed,
+    fireInterval: ENEMY_STATS.ranged.fireInterval,
+    telegraphMs: ENEMY_STATS.ranged.telegraphMs,
+    description: ENEMY_STATS.ranged.description,
   },
-  exo: {
-    name: "Exo Guard",
-    body: "#244e62",
-    accent: "#51e5ff",
-    speed: 54,
-    maxHp: Math.round(200 * ENEMY_HEALTH_MULTIPLIER),
-    shieldHp: Math.round(160 * ENEMY_HEALTH_MULTIPLIER),
-    contactMultiplier: 1.5,
-    description: "An exo shield absorbs every hit until it breaks; only then can its health be damaged.",
+  support: {
+    name: "Medic",
+    body: "#4a6b5a",
+    accent: "#7af6c8",
+    speed: ENEMY_STATS.support.speed,
+    maxHp: Math.round(ENEMY_STATS.support.baseHp * ENEMY_HEALTH_MULTIPLIER),
+    contactDamage: ENEMY_STATS.support.contactDamage,
+    contactMult: ENEMY_STATS.support.contactMult,
+    healAmount: ENEMY_STATS.support.healAmount,
+    healInterval: ENEMY_STATS.support.healInterval,
+    telegraphMs: ENEMY_STATS.support.telegraphMs,
+    description: ENEMY_STATS.support.description,
+  },
+  explosive: {
+    name: "Suicide Bomber",
+    body: "#6b3a3a",
+    accent: "#ff5a6e",
+    speed: ENEMY_STATS.explosive.speed,
+    maxHp: Math.round(ENEMY_STATS.explosive.baseHp * ENEMY_HEALTH_MULTIPLIER),
+    contactDamage: ENEMY_STATS.explosive.contactDamage,
+    contactMult: ENEMY_STATS.explosive.contactMult,
+    explodeDamage: ENEMY_STATS.explosive.explodeDamage,
+    explodeRadius: ENEMY_STATS.explosive.explodeRadius,
+    telegraphMs: ENEMY_STATS.explosive.telegraphMs,
+    description: ENEMY_STATS.explosive.description,
+  },
+  summoner: {
+    name: "Conduit",
+    body: "#5a4a6b",
+    accent: "#c084fc",
+    speed: ENEMY_STATS.summoner.speed,
+    maxHp: Math.round(ENEMY_STATS.summoner.baseHp * ENEMY_HEALTH_MULTIPLIER),
+    contactDamage: ENEMY_STATS.summoner.contactDamage,
+    contactMult: ENEMY_STATS.summoner.contactMult,
+    summonInterval: ENEMY_STATS.summoner.summonInterval,
+    summonMax: ENEMY_STATS.summoner.summonMax,
+    telegraphMs: ENEMY_STATS.summoner.telegraphMs,
+    description: ENEMY_STATS.summoner.description,
   },
 };
 
@@ -116,6 +166,7 @@ export const ENEMY_VARIANTS = {
 //  1. WEAPONS
 //  COOLDOWN = seconds between shots (lower = faster).
 //  Damage/speed numbers are inside fireWeapon() below.
+//  Each weapon has a unique SIGNATURE mechanic (no two weapons share one).
 // ---------------------------------------------------------------------------
 
 export const COOLDOWN = Object.fromEntries(Object.values(WEAPONS).map((w) => [w.id, w.cooldown]));
@@ -124,6 +175,8 @@ export const COOLDOWN = Object.fromEntries(Object.values(WEAPONS).map((w) => [w.
  * Build one shot for a weapon.
  *  mult      → dual-wield damage bonus (1.3 when both slots match)
  *  overdrive → secret-stage ability, a flat +15%
+ *  Signature mechanics are attached as properties on the returned shot object
+ *  so the engine can process them during updateProjectiles().
  */
 export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
   const def = WEAPONS[type] || WEAPONS.buster;
@@ -133,11 +186,10 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
   const overdriveRank = Number(overdrive) || (overdrive ? 1 : 0);
   const boost = overdriveRank >= 2 ? 1.2 : overdriveRank ? 1.1 : 1;
   const damage = Math.round(def.damage * mult * boost);
+  const signature = def.signature || "none";
 
+  // Base melee swing — all melee weapons use this structure.
   if (def.category === "melee") {
-    // Melee reach is deliberately LONGER than before: blade/lance swipes clip
-    // enemies standing a couple of tiles away, but never as far as a mid-range
-    // projectile (plasma flies 200px, the widest blade reaches 92px).
     const reach = (def.reach || 68) + (player.character === "pm" ? 8 : 0);
     const hitbox = {
       x: facing > 0 ? player.x + player.w - 4 : player.x - reach + 4,
@@ -145,12 +197,10 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       w: reach,
       h: player.h + 22,
     };
-    return {
+    const blade = {
       kind: "blade",
       weapon: def.id,
       hitbox,
-      // Swing lifetime and phase windows come from balance so the damaging
-      // ACTIVE frames line up with the visible arc (active-frame hitboxes).
       life: MELEE_LIFE,
       max: MELEE_LIFE,
       windup: MELEE_FRAME_DATA.windup,
@@ -160,10 +210,31 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       originX,
       originY,
       color: def.color,
-      hits: new Set(), // each enemy is hit at most once per swing
+      hits: new Set(),
+      signature, // unique mechanic id for engine-side handling
     };
+    // Signature-specific payloads for melee weapons.
+    if (signature === "comboChain") {
+      blade.comboBonus = 2; // Blade: each hit adds +2 to combo instead of +1
+    } else if (signature === "extendedReach") {
+      blade.armorPierce = true; // Lance: ignores enemy shield/armor
+    } else if (signature === "quickCrescent") {
+      blade.critChance = 0; // Starfang: crit at full combo handled in engine
+      blade.durabilityCost = 1; // consumes 1 durability per swing
+    } else if (signature === "shockwaveSlam") {
+      blade.shockwave = true; // Sunhammer: emits ground shockwave on hit
+      blade.durabilityCost = 1;
+    } else if (signature === "voidMarkExecute") {
+      blade.voidMark = true; // Duskblade: marks targets
+      blade.executeMult = 2.0; // execute deals 2x damage
+      blade.durabilityCost = 1;
+    } else if (signature === "chargeShot") {
+      blade.isChargeShot = true; // Sunlance: charge mechanic handled by engine
+    }
+    return blade;
   }
 
+  // Cyclone: boomerang that returns and refunds ammo on catch.
   if (def.id === "cyclone") {
     return {
       kind: "boomerang",
@@ -185,9 +256,11 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       hits: new Set(),
       damage,
       color: def.color,
+      signature: "boomerangReturn",
     };
   }
 
+  // Seeker: homing missile that locks onto nearest enemy.
   if (def.id === "seeker") {
     return {
       kind: "seeker",
@@ -205,11 +278,13 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       facing,
       damage,
       color: def.color,
+      signature: "homing",
     };
   }
 
+  // Plasma and other mid-range: arcing bolt with impact explosion.
   if (def.category === "mid") {
-    return {
+    const shot = {
       kind: "plasma",
       weapon: def.id,
       x: originX,
@@ -223,9 +298,24 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       damage,
       color: def.color,
       detonate: true,
+      signature,
     };
+    if (signature === "impactExplosion") {
+      shot.explosionRadius = 36; // Plasma: explosion on impact
+    } else if (signature === "freezeBurst") {
+      shot.freeze = true; // Frostbell: freezes enemies in radius
+      shot.freezeRadius = 48;
+      shot.freezeDuration = 2.0;
+    } else if (signature === "orbitingBlades") {
+      shot.orbiting = true; // Astral Core: spawns orbiting blades
+      shot.orbitCount = 4;
+      shot.orbitRadius = 40;
+      shot.orbitDamage = Math.round(damage * 0.4);
+    }
+    return shot;
   }
 
+  // Rail: heavy piercing shot that breaks armor/shields.
   if (def.id === "rail") {
     return {
       kind: "buster",
@@ -239,12 +329,62 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       life: 1.2,
       facing,
       pierce: true,
+      armorBreak: true, // Rail: breaks shield/armor in one hit
       hits: new Set(),
       damage,
       color: def.color,
+      signature: "armorBreak",
     };
   }
 
+  // Thornbow: rapid piercing bolt that applies bleed.
+  if (def.id === "thornbow") {
+    return {
+      kind: "buster",
+      weapon: "thornbow",
+      x: player.x + (facing > 0 ? player.w : -20),
+      y: player.y + player.h * 0.42,
+      w: 20,
+      h: 6,
+      vx: facing * 580,
+      vy: 0,
+      life: 1.8,
+      facing,
+      pierce: true,
+      hits: new Set(),
+      damage,
+      color: def.color,
+      signature: "bleedOverTime",
+      bleedDps: 8, // damage per second
+      bleedDuration: 4.0,
+    };
+  }
+
+  // Stormfork: forked bolt that chains to nearby enemies.
+  if (def.id === "stormfork") {
+    return {
+      kind: "buster",
+      weapon: "stormfork",
+      x: originX,
+      y: originY,
+      w: 12,
+      h: 12,
+      vx: facing * 420,
+      vy: 0,
+      life: 1.4,
+      facing,
+      pierce: true,
+      hits: new Set(),
+      damage,
+      color: def.color,
+      signature: "chainLightning",
+      chainTargets: 3, // max extra targets
+      chainRange: 80,
+      chainDamageMult: 0.6,
+    };
+  }
+
+  // Default buster-type: fast piercing laser round.
   return {
     kind: "buster",
     weapon: def.id,
@@ -260,6 +400,7 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
     hits: new Set(),
     damage,
     color: def.color,
+    signature: def.signature || "piercing",
   };
 }
 
@@ -355,6 +496,29 @@ export function drawBullet(ctx, bullet, camX, camY) {
     ctx.fillRect(x - r * 2, y - r * 2, r * 4, r * 4);
     ctx.fillStyle = color;
     ctx.fillRect(x - r / 2, y - r / 2, r, r);
+  } else if (bullet.kind === "orbitingBlade") {
+    // Orbiting blades (Astral Core signature): rotating around center point.
+    const cx = bullet.centerX - camX;
+    const cy = bullet.centerY - camY;
+    const angle = bullet.angle + (bullet.max - bullet.life) * bullet.orbitSpeed;
+    const bx = cx + Math.cos(angle) * bullet.radius;
+    const by = cy + Math.sin(angle) * bullet.radius;
+    ctx.translate(bx, by);
+    ctx.rotate(angle + Math.PI / 2);
+    ctx.shadowColor = "#fff28a";
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = "#fff28a";
+    ctx.beginPath();
+    ctx.moveTo(-8, -4);
+    ctx.lineTo(0, -8);
+    ctx.lineTo(8, -4);
+    ctx.lineTo(4, 4);
+    ctx.lineTo(-4, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(-2, -3, 4, 3);
   } else {
     const w = bullet.w;
     const h = bullet.h;
@@ -465,6 +629,12 @@ export class Player {
     this.parryEvent = null;              // "perfect" | "block" | null, read by engine for VFX
     this.airCombo = 0;                    // consecutive hits landed while airborne
     this.airComboArmed = false;           // finisher is ready on the next air hit
+    // --- new ability state ---
+    this.extraAirDashes = this.abilityRank("airDash"); // airDash ability
+    this.dashStrikeActive = false;        // dashStrike: dash deals damage
+    this.resonantPulseReady = false;      // resonantShield: pulse on perfect parry
+    this.autoParryTimer = 0;              // perfectParry: auto-parry on fatal hit
+    this.resonanceBurstCd = 0;            // resonanceBurst cooldown
   }
 
   get tint() {
@@ -506,7 +676,14 @@ export class Player {
   /** Record a landed hit: grows the combo and arms air-combo finishers.
    *  airborne = the hit landed while the player was off the ground. */
   registerHit({ killed = false, airborne = false } = {}) {
-    this.combo = Math.min(COMBO.max, this.combo + 1); // grow combo
+    // criticalFocus: bonus combo on crit
+    let comboGain = 1;
+    if (this.abilityRank("criticalFocus") >= 1 && this.combo >= 20) {
+      if (Math.random() < (this.abilityRank("criticalFocus") >= 2 ? 0.5 : 0.25)) {
+        comboGain = 2; // crit adds double combo
+      }
+    }
+    this.combo = Math.min(COMBO.max, this.combo + comboGain); // grow combo
     this.comboTimer = COMBO.timeout; // reset the decay timer
     this.maxCombo = Math.max(this.maxCombo, this.combo); // remember the best
     if (killed) this.addEnergy(ENERGY.killBonus); // kills refund energy
@@ -553,6 +730,12 @@ export class Player {
     }
     this.animTime += dt;
 
+    // --- Ability timers ---
+    if (this.autoParryTimer > 0) this.autoParryTimer -= dt;
+    if (this.resonanceBurstCd > 0) this.resonanceBurstCd -= dt;
+    // quickReload: reduce reload cooldown (handled in engine via ability rank)
+    // energySiphon: handled on hit in engine
+
     const left = input.isDown("left");
     const right = input.isDown("right");
     const moveDir = (right ? 1 : 0) - (left ? 1 : 0);
@@ -573,14 +756,41 @@ export class Player {
         : 0;
     // Parry: tap the parry key to enter a short defensive stance (perfect window
     // at the front). Blocked while dashing or on cooldown.
+    // perfectParry rank 2: auto-parry on fatal hit
+    const perfectParryRank = this.abilityRank("perfectParry");
+    const parryStanceTime = perfectParryRank >= 1 ? PARRY.stanceTime + 0.05 : PARRY.stanceTime;
+    const parryCooldown = perfectParryRank >= 1 ? PARRY.stanceTime + PARRY.cooldown : PARRY.stanceTime + PARRY.cooldown;
     if (input.wasPressed("parry") && this.parryCd <= 0 && this.dashTime <= 0 && !this.challenge?.disableParry) {
-      this.parryTime = PARRY.stanceTime; // open the stance
-      this.parryCd = PARRY.stanceTime + PARRY.cooldown; // total lockout
+      this.parryTime = parryStanceTime; // open the stance
+      this.parryCd = parryCooldown; // total lockout
       this.parryPerfect = true; // the opening frames are the perfect window
       this.parryEvent = null; // clear any stale event
       sfx("guard"); // audible cue that the stance opened
+      // resonantShield rank 1: perfect parry creates pulse
+      if (this.abilityRank("resonantShield") >= 1) {
+        this.resonantPulseReady = true;
+      }
+    }
+    // perfectParry rank 2: auto-parry on fatal hit (once per 10s)
+    if (perfectParryRank >= 2 && this.autoParryTimer <= 0 && this.health <= this.maxHealth * 0.25 && this.invuln <= 0) {
+      this.parryTime = parryStanceTime;
+      this.parryCd = parryCooldown;
+      this.parryPerfect = true;
+      this.parryEvent = null;
+      this.autoParryTimer = 10.0;
+      playSFX("abilityActivate", "perfectParry");
+      createVignette(0.8, "#ffd166", 0.5);
+      createBurst(this.centerX, this.centerY, "#ffd166", 24, 250, 0.6, true);
+      createShockRing(this.centerX, this.centerY, "#ffd166", 80, 0.5);
+      sfx("guard");
+      if (engine?.effects) {
+        ring(engine.effects, this.centerX, this.centerY, 40, "#ffd166", 0.3);
+        addFlash(engine.effects, this.centerX, this.centerY, 40, "#ffd166");
+      }
     }
 
+    // Dash: airDash ability grants extra air dashes
+    const maxAirDashes = 1 + this.extraAirDashes;
     if (!this.challenge?.disableDash && input.wasPressed("dash") && this.dashCd <= 0 && this.dashTime <= 0 && (this.onGround || this.airDashes > 0)) {
       if (!this.onGround) this.airDashes -= 1;
       this.dashTime = DASH_TIME;
@@ -588,6 +798,10 @@ export class Player {
       this.dashCd = this.onGround ? DASH_COOLDOWN : AIR_DASH_COOLDOWN;
       this.dashVertical = verticalDash;
       this.dashDir = moveDir !== 0 ? moveDir : this.facing;
+      // dashStrike: dash deals damage
+      if (this.abilityRank("dashStrike") >= 1) {
+        this.dashStrikeActive = true;
+      }
       if (this.dashVertical) {
         this.vx = 0;
         this.vy = this.dashVertical * DASH_SPEED;
@@ -595,8 +809,20 @@ export class Player {
         this.facing = this.dashDir;
         this.vy = 0;
       }
-      sfx("dash");
+      playSFX("dash");
+      createBurst(this.centerX, this.centerY, this.dashVertical ? "#ff3d8b" : "#4be3ff", 12, 150, 0.3, true);
+      createSlashTrail(this.centerX, this.centerY, this.dashVertical ? -Math.PI/2 : (this.dashDir > 0 ? 0 : Math.PI), this.dashVertical ? "#ff3d8b" : "#4be3ff", 40, 0.15);
       if (engine?.effects) engine.effects.trail = 0.25;
+      // phaseDash visual effect
+      const phaseDashRank = this.abilityRank("phaseDash");
+      if (phaseDashRank >= 1) {
+        createVignette(0.4, phaseDashRank >= 2 ? "#a78bfa" : "#4be3ff", 0.3);
+        if (engine?.effects) engine.effects.phaseDash = { life: 0.3, rank: phaseDashRank };
+      }
+      // airDash extra visual
+      if (!this.onGround && this.abilityRank("airDash") >= 1) {
+        createBurst(this.centerX, this.centerY, "#a78bfa", 8, 120, 0.25, true);
+      }
     }
 
     if (this.dashTime > 0) {
@@ -610,8 +836,18 @@ export class Player {
       }
       // Everyone gets dash i-frames (not just the Phase ability): the dash is a
       // real defensive option with a fixed invulnerability window from balance.
-      this.invuln = Math.max(this.invuln, DASH_IFRAMES);
-      if (this.dashTime <= 0) this.dashVertical = 0;
+      // phaseDash rank 1: extended i-frames during dash
+      const phaseDashRank = this.abilityRank("phaseDash");
+      const dashIframes = phaseDashRank >= 1 ? DASH_IFRAMES * (phaseDashRank >= 2 ? 1.5 : 1.25) : DASH_IFRAMES;
+      this.invuln = Math.max(this.invuln, dashIframes);
+      // phaseDash trailing effect while dashing
+      if (phaseDashRank >= 1 && engine?.effects && Math.random() < 0.4) {
+        engine.effects.afterimage = { x: this.x, y: this.y, facing: this.facing, life: 0.18, color: phaseDashRank >= 2 ? "#a78bfa" : "#4be3ff" };
+      }
+      if (this.dashTime <= 0) {
+        this.dashVertical = 0;
+        this.dashStrikeActive = false;
+      }
     } else {
       if (this.lockTime <= 0) {
         const turning = moveDir !== 0 && Math.sign(this.vx) === -moveDir;
@@ -654,7 +890,8 @@ export class Player {
         this.jumpBuffer = 0;
         this.extraJumps = this.maxExtraJumps;
         this.extraJumpActive = false;
-        sfx("jump");
+        playSFX("jump");
+        createBurst(this.centerX, this.y + this.h, "#4be3ff", 8, 100, 0.2, false);
       } else if (this.wallDir !== 0) {
         this.vy = WALL_JUMP_VY;
         this.vx = -this.wallDir * WALL_JUMP_VX;
@@ -663,14 +900,19 @@ export class Player {
         this.jumpBuffer = 0;
         this.extraJumps = this.maxExtraJumps;
         this.extraJumpActive = false;
-        sfx("walljump");
+        playSFX("jump");
+        createBurst(this.centerX, this.centerY, "#4be3ff", 10, 120, 0.25, false);
+        createSlashTrail(this.centerX, this.centerY, this.wallDir > 0 ? Math.PI : 0, "#4be3ff", 30, 0.15);
         if (engine?.effects) engine.effects.wallKick = 0.2;
       } else if (this.abilities.leap && this.extraJumps > 0) {
         this.extraJumps -= 1;
         this.vy = JUMP_V * 0.92;
         this.jumpBuffer = 0;
         this.extraJumpActive = true;
-        sfx("walljump");
+        playSFX("jump");
+        createBurst(this.centerX, this.y + this.h, "#7af6c8", 10, 130, 0.3, true);
+        playSFX("abilityActivate", "leap");
+        createSlashTrail(this.centerX, this.y + this.h, -Math.PI/2, "#7af6c8", 35, 0.2);
         if (engine?.effects) {
           engine.effects.wallKick = 0.16;
           if (engine.sparkAt) engine.sparkAt(this.centerX, this.y + this.h, 0, "#4be3ff");
@@ -685,11 +927,19 @@ export class Player {
         const wallClingRank = this.abilityRank("wallcling");
         this.vy = Math.min(this.vy, wallClingRank >= 2 ? 0 : wallClingRank ? WALL_SLIDE_SPEED * 0.35 : WALL_SLIDE_SPEED);
         this.wallSliding = true;
+        // wallcling visual effect
+        if (wallClingRank >= 1 && engine?.effects && Math.random() < 0.3) {
+          engine.effects.wallCling = { x: this.x + (this.wallDir > 0 ? -2 : this.w + 2), y: this.y, life: 0.1, rank: wallClingRank };
+        }
       } else if (this.abilities.glide && jumpHeld && this.vy > (Number(this.abilities.glide) >= 2 ? 8 : GLIDE_SPEED)) {
         this.glideTime += dt;
         const glideSpeed = Number(this.abilities.glide) >= 2 ? Math.min(GLIDE_SPEED, 8 + this.glideTime * 24) : GLIDE_SPEED;
         this.vy = Math.min(this.vy, glideSpeed);
         this.gliding = true;
+        // glide visual effect
+        if (engine?.effects && Math.random() < 0.2) {
+          engine.effects.glideTrail = { x: this.centerX, y: this.centerY, life: 0.15 };
+        }
       }
     }
     if (!this.gliding) this.glideTime = 0;
@@ -700,7 +950,28 @@ export class Player {
 
     const hitX = moveActorX(this, this.vx * dt, world);
     if (hitX) {
-      if (this.dashTime > 0) {
+// resonanceBurst: press burst key to unleash an energy blast (costs energy, has cooldown)
+    const resonanceBurstRank = this.abilityRank("resonanceBurst");
+    if (resonanceBurstRank >= 1 && input.wasPressed("burst") && this.resonanceBurstCd <= 0 && !this.challenge?.disableAbilities) {
+      const energyCost = resonanceBurstRank >= 2 ? 30 : 40;
+      if (this.spendEnergy(energyCost)) {
+        this.resonanceBurstCd = resonanceBurstRank >= 2 ? 4.0 : 6.0;
+        this.dashTime = 0; // cancel any dash
+        this.dashVertical = 0;
+        this.vx = 0;
+        this.vy = 0;
+        // The actual burst effect is created in engine.resolveParryEvent or we need to emit an event
+        // We'll set a flag for the engine to create the burst effect
+        this.resonanceBurstReady = true;
+        sfx("plasma");
+        if (engine?.effects) {
+          ring(engine.effects, this.centerX, this.centerY, resonanceBurstRank >= 2 ? 72 : 56, "#4be3ff", 0.5);
+          addFlash(engine.effects, this.centerX, this.centerY, resonanceBurstRank >= 2 ? 64 : 48, "#4be3ff");
+        }
+      }
+    }
+
+    if (this.dashTime > 0) {
         this.dashTime = 0;
         this.dashVertical = 0;
       }
@@ -720,6 +991,7 @@ export class Player {
       this.onGround = true;
       this.coyote = COYOTE;
       this.airDashes = 1;
+      this.extraAirDashes = this.abilityRank("airDash"); // reset extra air dashes
       this.extraJumps = this.maxExtraJumps;
       this.extraJumpActive = false;
       this.airCombo = 0; // landing ends the air-combo chain
@@ -731,6 +1003,7 @@ export class Player {
     if (this.onGround) {
       this.coyote = COYOTE;
       this.airDashes = 1;
+      this.extraAirDashes = this.abilityRank("airDash"); // reset extra air dashes
     }
 
     this.chooseAnim();
@@ -783,6 +1056,10 @@ export class Player {
     this.vx = dir * 150;
     this.vy = -190;
     this.dashTime = 0;
+    playSFX("damage");
+    createVignette(0.5, "#ff3d8b", 0.25);
+    createBurst(this.centerX, this.centerY, "#ff6b6b", 16, 200, 0.4, true);
+    createShockRing(this.centerX, this.centerY, "#ff3d8b", 50, 0.3);
     sfx("hurt");
     if (this.health <= 0) this.dead = true;
     return true;
@@ -826,7 +1103,14 @@ export class Player {
   }
 
   heal(amount) {
+    const oldHealth = this.health;
     this.health = clamp(this.health + amount, 0, this.maxHealth);
+    const actualHeal = this.health - oldHealth;
+    if (actualHeal > 0) {
+      playSFX("pickup");
+      createPickupGlint(this.centerX, this.centerY, "#7af6c8", 0.6);
+      createBurst(this.centerX, this.centerY, "#7af6c8", Math.min(12, Math.ceil(actualHeal / 10)), 100, 0.4, false);
+    }
   }
 
   respawn(tx, ty, fullHealth = true) {
@@ -850,12 +1134,12 @@ export class Player {
 
 // ---------------------------------------------------------------------------
 //  3. ENEMY — variant stats and abilities for every stage adversary.
-//  TUNE: variant values in ENEMY_VARIANTS and behavior in Enemy.update().
+//  TUNE: variant values in ENEMY_VARIANTS (from balance.js ENEMY_STATS) and behavior in Enemy.update().
 // ---------------------------------------------------------------------------
 
 export class Enemy {
-  constructor(tx, groundRow, minX, maxX, variant = "standard") {
-    this.variant = ENEMY_VARIANTS[variant] ? variant : "standard";
+  constructor(tx, groundRow, minX, maxX, variant = "rusher") {
+    this.variant = ENEMY_VARIANTS[variant] ? variant : "rusher";
     this.variantStyle = ENEMY_VARIANTS[this.variant];
     this.w = 22;
     this.h = 24;
@@ -877,7 +1161,21 @@ export class Enemy {
     this.flyPhase = Math.random() * Math.PI * 2;
     this.phaseTime = Math.random() * 3.4;
     this.invulnerable = false;
-    this.shotCooldown = 0.9 + Math.random() * 0.7;
+    // Telegraph system: windup before attack (>= 300ms on Normal)
+    this.telegraphTimer = 0;
+    this.telegraphActive = false;
+    this.telegraphMs = this.variantStyle.telegraphMs || 0;
+    // Ranged attack properties
+    this.shotCooldown = this.variantStyle.fireInterval ? this.variantStyle.fireInterval * 0.5 + Math.random() * this.variantStyle.fireInterval * 0.5 : 0.9 + Math.random() * 0.7;
+    // Support/healer properties
+    this.healCooldown = this.variantStyle.healInterval ? this.variantStyle.healInterval * 0.5 + Math.random() * this.variantStyle.healInterval * 0.5 : 0;
+    // Summoner properties
+    this.summonCooldown = this.variantStyle.summonInterval ? this.variantStyle.summonInterval * 0.5 + Math.random() * this.variantStyle.summonInterval * 0.5 : 0;
+    this.summons = 0;
+    this.maxSummons = this.variantStyle.summonMax || 0;
+    // Explosive properties
+    this.chargeTimer = 0;
+    this.charging = false;
     this.flash = 0;
     this.hitStun = 0;
     this.hitDir = 0;
@@ -886,22 +1184,117 @@ export class Enemy {
     this.animTime = Math.random() * 4;
     this.remove = false;
     this.onGround = false;
+    // Elite affixes (for challenge mode)
+    this.affixes = [];
+    // Difficulty scaling
+    this.difficultyMult = 1.0;
   }
 
   get alive() {
     return !this.dying && !this.remove;
   }
 
+  /** Apply elite affixes for challenge mode. */
+  applyAffixes(affixList) {
+    this.affixes = affixList || [];
+    for (const affix of this.affixes) {
+      switch (affix) {
+        case "armored":
+          this.maxHp = Math.ceil(this.maxHp * 1.5);
+          this.hp = this.maxHp;
+          this.shieldHp = Math.ceil((this.shieldHp || 0) + this.maxHp * 0.3);
+          this.maxShieldHp = this.shieldHp;
+          break;
+        case "regenerating":
+          this.regenRate = 5; // HP per second
+          break;
+        case "explosive":
+          this.explodeOnDeath = true;
+          break;
+        case "shielded":
+          this.shieldHp = Math.ceil((this.shieldHp || 0) + this.maxHp * 0.5);
+          this.maxShieldHp = this.shieldHp;
+          break;
+        case "swift":
+          this.speed *= 1.3;
+          break;
+        case "berserk":
+          this.damageMult = 1.5;
+          break;
+      }
+    }
+  }
+
   update(dt, world, player) {
     this.animTime += dt;
     if (this.flash > 0) this.flash -= dt;
 
+    // --- Regeneration affix ---
+    if (this.regenRate && this.hp < this.maxHp && !this.dying) {
+      this.hp = Math.min(this.maxHp, this.hp + this.regenRate * dt);
+    }
+
+    // --- Status effects: bleed, freeze, void mark ---
+    if (this.bleed && this.bleed > 0) {
+      const bleedDamage = this.bleedDps * dt;
+      this.hp -= bleedDamage;
+      this.bleed -= bleedDamage;
+      this.flash = Math.max(this.flash, 0.1);
+      if (this.hp <= 0) {
+        this.dying = true;
+        this.deathTimer = 0;
+        return null;
+      }
+    }
+    if (this.frozen) {
+      this.freezeTimer -= dt;
+      if (this.freezeTimer <= 0) {
+        this.frozen = false;
+        this.freezeTimer = 0;
+      } else {
+        this.vx = 0;
+        this.vy = 0;
+        // Frozen enemies don't move or attack.
+        return null;
+      }
+    }
+    if (this.voidMarked) {
+      this.voidMarkTime -= dt;
+      if (this.voidMarkTime <= 0) {
+        this.voidMarked = false;
+        this.voidMarkTime = 0;
+      }
+    }
+
     if (this.dying) {
       this.deathTimer += dt;
       if (this.deathTimer > 0.7) this.remove = true;
-      return;
+      // Explode on death if affix
+      if (this.explodeOnDeath && this.deathTimer > 0.35 && !this.exploded) {
+        this.exploded = true;
+        return {
+          kind: "explosion",
+          x: this.x + this.w / 2,
+          y: this.y + this.h / 2,
+          radius: 48,
+          damage: 120,
+          color: "#ff5a6e",
+        };
+      }
+      return null;
     }
 
+    // --- Telegraph system: windup before attack ---
+    if (this.telegraphActive) {
+      this.telegraphTimer -= dt;
+      if (this.telegraphTimer <= 0) {
+        this.telegraphActive = false;
+        // Telegraph ended, attack executes (handled in variant-specific code below)
+      }
+    }
+
+    // --- Movement (shared) ---
+    // Prevent jittering: only recalculate direction when needed
     const aheadX = this.dir > 0 ? this.x + this.w + 3 : this.x - 3;
     const wallAhead = world.solidPx(aheadX, this.y + this.h / 2);
     if (this.flyer) {
@@ -929,44 +1322,146 @@ export class Enemy {
       }
     }
 
+    // --- Variant-specific behavior ---
+    let shot = null;
+
+    // Shielded: cycles vulnerable/invulnerable
     if (this.variant === "shielded") {
       this.phaseTime = (this.phaseTime + dt) % 3;
       this.invulnerable = this.phaseTime < 1.7;
     }
 
-    let shot = null;
-    if (this.variant === "gunner" && player && !player.dead) {
+    // Ranged (Marksman): fires aimed projectiles with telegraph
+    if (this.variant === "ranged" && player && !player.dead) {
       this.shotCooldown -= dt;
       const dx = player.centerX - (this.x + this.w / 2);
       const dy = player.centerY - (this.y + this.h / 2);
-      if (this.shotCooldown <= 0 && Math.hypot(dx, dy) < 460) {
+      const dist = Math.hypot(dx, dy);
+      // Start telegraph when player in range and cooldown ready
+      if (this.shotCooldown <= 0 && dist < 500 && !this.telegraphActive) {
+        if (this.telegraphMs > 0) {
+          this.telegraphActive = true;
+          this.telegraphTimer = this.telegraphMs / 1000;
+          sfx("guard"); // telegraph sound cue
+        } else {
+          // No telegraph (Easy difficulty or no telegraph variant)
+          this.telegraphActive = false;
+        }
+      }
+      // Execute shot after telegraph
+      if (this.telegraphActive && this.telegraphTimer <= 0) {
         const angle = Math.atan2(dy, dx);
         shot = {
           kind: "enemy",
           x: this.x + this.w / 2,
           y: this.y + this.h / 2,
-          vx: Math.cos(angle) * 300,
-          vy: Math.sin(angle) * 300,
+          vx: Math.cos(angle) * (this.variantStyle.projectileSpeed || 300),
+          vy: Math.sin(angle) * (this.variantStyle.projectileSpeed || 300),
           r: 5,
           life: 3,
-          damage: Math.round(65 * ENEMY_HEALTH_MULTIPLIER * (this.challengeDamageMultiplier || 1)),
+          damage: Math.round((this.variantStyle.projectileDamage || 39) * ENEMY_DAMAGE_MULTIPLIER * (this.challengeDamageMultiplier || 1) * (this.damageMult || 1)),
           color: this.variantStyle.accent,
         };
-        this.shotCooldown = 1.7;
+        this.shotCooldown = this.variantStyle.fireInterval || 1.7;
       }
     }
 
-    if (player && !player.dead && overlaps(this, player) && player.invuln <= 0) {
-      const damage = Math.round(ENEMY_DAMAGE * (this.variantStyle.contactMultiplier || 1) * (this.challengeDamageMultiplier || 1));
-      const dealt = player.hurt(damage, this.x + this.w / 2);
-      if (player.parryEvent === "perfect") {
-        // A perfect parry staggers the attacker instead of hurting the player.
-        this.hitStun = PARRY.staggerTime;
-        this.hitDir = Math.sign(this.x + this.w / 2 - player.centerX) || 1;
-      } else if (dealt) {
-        sfx("hit");
+    // Support (Medic): heals nearby allies with telegraph
+    if (this.variant === "support" && !this.frozen) {
+      this.healCooldown -= dt;
+      if (this.healCooldown <= 0 && !this.telegraphActive) {
+        if (this.telegraphMs > 0) {
+          this.telegraphActive = true;
+          this.telegraphTimer = this.telegraphMs / 1000;
+          sfx("checkpoint"); // telegraph sound
+        } else {
+          this.telegraphActive = false;
+        }
+      }
+      if (this.telegraphActive && this.telegraphTimer <= 0) {
+        // Heal nearby enemies
+        // This will be processed by engine (enemies don't have access to other enemies)
+        // Signal via a special shot type
+        shot = {
+          kind: "healPulse",
+          x: this.x + this.w / 2,
+          y: this.y + this.h / 2,
+          radius: 120,
+          healAmount: this.variantStyle.healAmount || 40,
+          color: "#7af6c8",
+        };
+        this.healCooldown = this.variantStyle.healInterval || 3.0;
       }
     }
+
+    // Explosive (Suicide Bomber): charges player, explodes on contact or after timeout
+    if (this.variant === "explosive" && player && !player.dead) {
+      const dx = player.centerX - (this.x + this.w / 2);
+      const dy = player.centerY - (this.y + this.h / 2);
+      const dist = Math.hypot(dx, dy);
+      if (dist < 300 && !this.charging) {
+        this.charging = true;
+        this.chargeTimer = 0;
+        if (this.telegraphMs > 0) {
+          this.telegraphActive = true;
+          this.telegraphTimer = this.telegraphMs / 1000;
+          sfx("back"); // charging beep
+        }
+      }
+      if (this.charging) {
+        this.chargeTimer += dt;
+        // Move faster toward player
+        this.vx = Math.sign(dx) * this.speed * 1.8;
+        // Flash faster as explosion approaches
+        this.flash = Math.min(1, this.chargeTimer * 2);
+        if (this.telegraphActive && this.telegraphTimer <= 0) {
+          this.telegraphActive = false;
+        }
+        // Explode on contact or after 3 seconds
+        if (dist < 24 || this.chargeTimer > 3) {
+          this.dying = true;
+          this.deathTimer = 0;
+          return {
+            kind: "explosion",
+            x: this.x + this.w / 2,
+            y: this.y + this.h / 2,
+            radius: this.variantStyle.explodeRadius || 40,
+            damage: Math.round((this.variantStyle.explodeDamage || 100) * ENEMY_DAMAGE_MULTIPLIER * (this.challengeDamageMultiplier || 1)),
+            color: "#ff5a6e",
+          };
+        }
+      }
+    }
+
+    // Summoner (Conduit): summons minions with telegraph
+    if (this.variant === "summoner" && !this.frozen) {
+      this.summonCooldown -= dt;
+      if (this.summonCooldown <= 0 && this.summons < this.maxSummons && !this.telegraphActive) {
+        if (this.telegraphMs > 0) {
+          this.telegraphActive = true;
+          this.telegraphTimer = this.telegraphMs / 1000;
+          sfx("door"); // rune telegraph sound
+        } else {
+          this.telegraphActive = false;
+        }
+      }
+      if (this.telegraphActive && this.telegraphTimer <= 0) {
+        shot = {
+          kind: "summon",
+          x: this.x + this.w / 2,
+          y: this.y + this.h / 2,
+          variant: "rusher", // summon basic rushers
+          count: 1,
+          color: "#c084fc",
+        };
+        this.summons++;
+        this.summonCooldown = this.variantStyle.summonInterval || 5.0;
+      }
+    }
+
+    // Rushers, tanks, flyers: contact damage only (no telegraph needed for contact)
+    // Contact damage handled in engine after overlaps check
+
     return shot;
   }
 
@@ -980,7 +1475,14 @@ export class Enemy {
       this.hitDir = Math.sign(this.x + this.w / 2 - fromX) || 1;
       return false;
     }
-    this.hp -= amount;
+    // Void mark execute: if marked, take double damage and consume mark.
+    let finalAmount = amount;
+    if (this.voidMarked) {
+      finalAmount = amount * 2.0;
+      this.voidMarked = false;
+      this.voidMarkTime = 0;
+    }
+    this.hp -= finalAmount;
     this.flash = 0.28;
     this.hitStun = 0.12;
     this.hitDir = Math.sign(this.x + this.w / 2 - fromX) || 1;
@@ -1002,6 +1504,32 @@ const ATTACKS = ["dash", "spread", "leap"];
 /** Second phase adds three attacks and shortens every recovery window. */
 const ATTACKS_P2 = ["dash", "spread", "leap", "teleport", "rain", "sweep"];
 const ATTACKS_P3 = ["teleport", "rain", "sweep", "void-sweep", "gravity-well"];
+
+/** Boss phase dialogue hooks for narrative integration. */
+const PHASE_DIALOGUE = {
+  intro: [
+    "System: Void Core detected. Resonance unstable.",
+    "Operator: Engage with caution. Phase shift imminent.",
+  ],
+  phase2: [
+    "System: Phase transition. Core integrity compromised.",
+    "Operator: Adapt. The pattern has changed.",
+  ],
+  phase3: [
+    "System: Critical threshold reached. Final protocol active.",
+    "Operator: This is it. No more holding back.",
+  ],
+  defeat: [
+    "System: Void Core neutralized. Resonance stabilized.",
+    "Operator: Mission complete. Extraction authorized.",
+  ],
+};
+
+/** Helper to get random dialogue for a phase. */
+function getPhaseDialogue(phaseKey) {
+  const lines = PHASE_DIALOGUE[phaseKey] || [];
+  return lines[Math.floor(Math.random() * lines.length)] || "";
+}
 
 export class Boss {
   constructor(tx, groundRow, arena) {
@@ -1042,6 +1570,20 @@ export class Boss {
     this.rainTick = 0;
     this.sweepShots = 0;
     this.tpDone = false;
+    // Telegraph system for boss attacks (>= 300ms windup on Normal)
+    this.telegraphTimer = 0;
+    this.telegraphActive = false;
+    this.telegraphAttack = null;
+    this.telegraphMs = 500; // Base telegraph time in ms
+    // Phase health segments for phase-marked health bar
+    this.phaseThresholds = {
+      phase1: 1.0,   // 100% - 66%
+      phase2: 0.66,  // 66% - 33%
+      phase3: 0.33,  // 33% - 0%
+    };
+    // Dialogue state
+    this.lastDialogue = null;
+    this.dialogueCooldown = 0;
   }
 
   get phase() {
@@ -1060,11 +1602,36 @@ export class Boss {
     return !["dormant", "intro", "dead"].includes(this.state);
   }
 
+  /** Get current health percentage for phase-marked bar. */
+  get healthPercent() {
+    return this.maxHp > 0 ? this.hp / this.maxHp : 0;
+  }
+
+  /** Get current phase based on health (for phase-marked bar). */
+  get healthPhase() {
+    const pct = this.healthPercent;
+    if (pct > this.phaseThresholds.phase2) return 1;
+    if (pct > this.phaseThresholds.phase3) return 2;
+    return 3;
+  }
+
+  /** Fire dialogue hook for narrative integration. */
+  fireDialogue(phaseKey, engine) {
+    if (this.dialogueCooldown > 0) return;
+    const line = getPhaseDialogue(phaseKey);
+    if (line) {
+      this.lastDialogue = line;
+      this.dialogueCooldown = 4.0; // Prevent dialogue spam
+      engine?.onBossDialogue?.(line, phaseKey);
+    }
+  }
+
   activate(immediate = false) {
     if (this.state !== "dormant") return;
     this.state = immediate ? "idle" : "intro";
     this.introTimer = immediate ? 0 : 0.8;
     if (immediate) this.timer = 0.35;
+    this.fireDialogue("intro", null); // Fire intro dialogue
     sfx("door");
   }
 
@@ -1082,6 +1649,28 @@ export class Boss {
     this.animTime += dt;
     if (this.flash > 0) this.flash -= dt;
     if (this.hitReact > 0) this.hitReact = Math.max(0, this.hitReact - dt);
+    if (this.dialogueCooldown > 0) this.dialogueCooldown -= dt;
+
+    // --- Status effects: freeze, void mark ---
+    if (this.frozen) {
+      this.freezeTimer -= dt;
+      if (this.freezeTimer <= 0) {
+        this.frozen = false;
+        this.freezeTimer = 0;
+      } else {
+        this.vx = 0;
+        this.vy = 0;
+        // Frozen boss doesn't act.
+        return;
+      }
+    }
+    if (this.voidMarked) {
+      this.voidMarkTime -= dt;
+      if (this.voidMarkTime <= 0) {
+        this.voidMarked = false;
+        this.voidMarkTime = 0;
+      }
+    }
 
     if (this.state === "dormant") return;
     if (this.state === "dead") return;
@@ -1105,6 +1694,9 @@ export class Boss {
         this.invulnerable = false;
         this.state = "idle";
         this.timer = 1.1;
+        // Fire phase transition dialogue
+        if (this.phase === 2) this.fireDialogue("phase2", engine);
+        else if (this.phase === 3) this.fireDialogue("phase3", engine);
       }
       return;
     }
@@ -1126,14 +1718,22 @@ export class Boss {
       this.applyGravity(dt);
       if (this.timer <= 0) {
         this.next = this.chooseAttack();
+        // Start telegraph for boss attack
+        this.telegraphAttack = this.next;
+        this.telegraphActive = true;
+        this.telegraphTimer = this.telegraphMs / 1000;
         this.state = "telegraph";
-        this.timer = 0.55;
+        this.timer = this.telegraphMs / 1000;
       }
     } else if (this.state === "telegraph") {
       this.timer -= dt;
+      this.telegraphTimer -= dt;
       this.vx = 0;
       this.applyGravity(dt);
-      if (this.timer <= 0) this.beginAttack(player, engine);
+      if (this.timer <= 0) {
+        this.telegraphActive = false;
+        this.beginAttack(player, engine);
+      }
     } else if (this.state === "dash") {
       this.timer -= dt;
       this.vx = this.facing * (this.phase === 3 ? 520 : this.phase === 2 ? 440 : 360);
@@ -1243,8 +1843,13 @@ export class Boss {
     }
 
     if (this.state === "dash" && overlaps(this, player) && player.invuln <= 0) {
-      if (engine?.bossHitPlayer) engine.bossHitPlayer(BOSS_DAMAGE, this.x + this.w / 2);
-      else player.hurt(BOSS_DAMAGE, this.x + this.w / 2);
+      // phaseDash: player can pass through boss while dashing
+      const phaseDashRank = player.abilityRank("phaseDash");
+      const isPhaseDashing = phaseDashRank >= 1 && player.dashTime > 0;
+      if (!isPhaseDashing) {
+        if (engine?.bossHitPlayer) engine.bossHitPlayer(BOSS_DAMAGE, this.x + this.w / 2);
+        else player.hurt(BOSS_DAMAGE, this.x + this.w / 2);
+      }
     }
 
     this.x = clamp(this.x, this.minX, this.maxX - this.w);
@@ -1340,7 +1945,14 @@ export class Boss {
 
   damage(amount, engine) {
     if (!this.vulnerable) return false;
-    const dealt = Math.max(1, amount * (1 - this.defense));
+    let finalAmount = amount;
+    // Void mark execute: if marked, take double damage and consume mark.
+    if (this.voidMarked) {
+      finalAmount = amount * 2.0;
+      this.voidMarked = false;
+      this.voidMarkTime = 0;
+    }
+    const dealt = Math.max(1, finalAmount * (1 - this.defense));
     this.hp = Math.max(0, this.hp - dealt);
     this.flash = 0.14;
     this.hitReact = 0.16;

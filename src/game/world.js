@@ -16,11 +16,15 @@
  *  Math.round calls is what makes sprites shimmer.
  * ============================================================================
  */
-import { COINS_PER_CHALLENGE_STAGE, ROWS, RUN_SPEED, TILE, VIEW_H, VIEW_W, clamp } from "./core";
+import { COINS_PER_CHALLENGE_STAGE, ROWS, RUN_SPEED, TILE, VIEW_H, VIEW_W, clamp, WORLD_THEMES, QUALITY_PRESETS } from "./core";
 import { CLOUD_URLS, THEME_CLOUDS } from "./clouds";
 import { TUTORIALS } from "./dialogue";
 import { WEAPONS } from "./weapons";
 import { drawBlade, drawBullet, drawExplosion } from "./entities";
+import { getChallengeLevel, CHALLENGES } from "./challenges";
+
+// Re-export challenge functions for external use
+export { getChallengeLevel, CHALLENGES };
 
 // ---------------------------------------------------------------------------
 //  1. ASSETS — files are served from /public/game/... (so "/game/chars/x.png"
@@ -109,15 +113,24 @@ function loadImage(src) {
   });
 }
 
-export function loadAssets() {
-  if (assetCache) return Promise.resolve(assetCache);
+export function loadAssets(onProgress) {
+  if (assetCache) {
+    onProgress?.(1, 1);
+    return Promise.resolve(assetCache);
+  }
   const keys = Object.keys(MANIFEST);
-  return Promise.all(keys.map((key) => loadImage(MANIFEST[key]))).then((images) => {
+  let loaded = 0;
+  return Promise.all(keys.map((key) => loadImage(MANIFEST[key]).then((img) => {
+    loaded++;
+    onProgress?.(loaded, keys.length);
+    return img;
+  }))).then((images) => {
     const assets = {};
     keys.forEach((key, i) => {
       assets[key] = images[i];
     });
     assetCache = assets;
+    onProgress?.(keys.length, keys.length);
     return assets;
   });
 }
@@ -1088,81 +1101,262 @@ function drawBackdropMotif(ctx, engine, pal) {
   ctx.restore();
 }
 
+function drawParallaxLayer(ctx, layer, camera, time, quality) {
+  const layersToRender = quality?.parallaxLayers || 3;
+  const layerIndex = layer._index || 0;
+  if (layerIndex >= layersToRender) return;
+
+  const depth = layer.speed || 0.1;
+  const camX = camera.x * depth;
+  const camY = camera.y * depth;
+
+  switch (layer.type) {
+    case "color":
+      ctx.fillStyle = layer.color;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      break;
+
+    case "stars":
+      for (let i = 0; i < VIEW_W * VIEW_H * (layer.density || 0.001); i++) {
+        const seed = i * 12345 + layerIndex * 1000;
+        const x = ((hash(seed) * VIEW_W) - camX) % VIEW_W;
+        const y = ((hash(seed + 1) * VIEW_H) - camY) % VIEW_H;
+        const twinkle = layer.twinkle ? (0.5 + Math.sin(time * 3 + seed) * 0.5) : 1;
+        ctx.globalAlpha = twinkle * 0.8;
+        ctx.fillStyle = layer.color;
+        const size = (layer.size || 1) * (0.5 + hash(seed + 2) * 0.5);
+        ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, size), Math.max(1, size));
+      }
+      ctx.globalAlpha = 1;
+      break;
+
+    case "voidStars":
+      for (let i = 0; i < VIEW_W * VIEW_H * (layer.density || 0.001); i++) {
+        const seed = i * 12345 + layerIndex * 1000;
+        const x = ((hash(seed) * VIEW_W) - camX) % VIEW_W;
+        const y = ((hash(seed + 1) * VIEW_H) - camY) % VIEW_H;
+        const pulse = layer.pulse ? (0.3 + Math.sin(time * 2 + seed) * 0.7) : 1;
+        ctx.globalAlpha = pulse * 0.6;
+        ctx.fillStyle = layer.color;
+        const size = (layer.size || 2) * pulse;
+        ctx.beginPath();
+        ctx.arc(Math.round(x), Math.round(y), Math.max(1, size), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      break;
+
+    case "nebula":
+    case "riftMist":
+    case "caveWalls":
+    case "gravityLens":
+    case "ruinedStructures":
+    case "dunes": {
+      const scale = layer.scale || 1.0;
+      const w = VIEW_W * scale;
+      const h = VIEW_H * scale;
+      const spanX = w + VIEW_W;
+      const spanY = h + VIEW_H;
+      const offsetX = ((layerIndex * 1000 - camX) % spanX + spanX) % spanX - w;
+      const offsetY = ((layerIndex * 500 - camY) % spanY + spanY) % spanY - h;
+
+      const grad = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, 0, VIEW_W / 2, VIEW_H / 2, Math.max(w, h));
+      grad.addColorStop(0, layer.color + "00");
+      grad.addColorStop(0.5, layer.color + Math.round((layer.alpha || 0.2) * 255).toString(16).padStart(2, "0"));
+      grad.addColorStop(1, layer.color + "00");
+      ctx.globalAlpha = layer.alpha || 0.3;
+      ctx.fillStyle = grad;
+      ctx.fillRect(offsetX, offsetY, w, h);
+      if (layer.layers) {
+        for (let l = 1; l < layer.layers; l++) {
+          const grad2 = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, 0, VIEW_W / 2, VIEW_H / 2, Math.max(w, h) * (1 - l * 0.2));
+          grad2.addColorStop(0, layer.color + "00");
+          grad2.addColorStop(0.5, layer.color + Math.round((layer.alpha || 0.15) * 255).toString(16).padStart(2, "0"));
+          grad2.addColorStop(1, layer.color + "00");
+          ctx.globalAlpha = (layer.alpha || 0.2) * (1 - l * 0.2);
+          ctx.fillStyle = grad2;
+          ctx.fillRect(offsetX * (1 + l * 0.1), offsetY * (1 + l * 0.1), w * (1 - l * 0.15), h * (1 - l * 0.15));
+        }
+      }
+      ctx.globalAlpha = 1;
+      break;
+    }
+
+    case "debris":
+    case "energyRibbons":
+    case "particleRing":
+    case "crystalShine":
+    case "bioluminescence":
+    case "emberGlow":
+    case "ash":
+    case "dust": {
+      const count = typeof layer.density === "number" && layer.density > 1 ? layer.density : VIEW_W * VIEW_H * (layer.density || 0.001);
+      for (let i = 0; i < count; i++) {
+        const seed = i * 7891 + layerIndex * 2000;
+        let x, y;
+        if (layer.type === "energyRibbons") {
+          x = ((hash(seed) * VIEW_W) - camX * 0.5) % VIEW_W;
+          y = ((hash(seed + 1) * VIEW_H) - camY * 0.5 + time * 20) % VIEW_H;
+          ctx.globalAlpha = 0.4 + Math.sin(time + seed) * 0.3;
+          ctx.strokeStyle = layer.color;
+          ctx.lineWidth = layer.width || 2;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + Math.sin(time * 2 + seed) * 50, y + 100);
+          ctx.stroke();
+        } else if (layer.type === "particleRing") {
+          const angle = (time * 0.5 + i / count * Math.PI * 2) % (Math.PI * 2);
+          const r = layer.radius + Math.sin(time + seed) * 20;
+          x = VIEW_W / 2 + Math.cos(angle) * r - camX * 0.1;
+          y = VIEW_H / 2 + Math.sin(angle) * r - camY * 0.1;
+          ctx.globalAlpha = 0.3 + Math.sin(time * 3 + seed) * 0.2;
+          ctx.fillStyle = layer.color;
+          ctx.beginPath();
+          ctx.arc(Math.round(x), Math.round(y), Math.max(1, layer.size || 2), 0, Math.PI * 2);
+          ctx.fill();
+        } else if (layer.type === "crystalShine") {
+          x = ((hash(seed) * VIEW_W) - camX * 0.3) % VIEW_W;
+          y = ((hash(seed + 1) * VIEW_H) - camY * 0.3) % VIEW_H;
+          const refract = layer.refract ? Math.sin(time * 4 + seed) * 0.5 + 0.5 : 1;
+          ctx.globalAlpha = refract * 0.5;
+          ctx.fillStyle = layer.color;
+          ctx.beginPath();
+          ctx.arc(Math.round(x), Math.round(y), Math.max(1, (layer.size || 2) * refract), 0, Math.PI * 2);
+          ctx.fill();
+        } else if (layer.type === "bioluminescence" || layer.type === "emberGlow") {
+          x = ((hash(seed) * VIEW_W) - camX * 0.2) % VIEW_W;
+          y = ((hash(seed + 1) * VIEW_H) - camY * 0.2) % VIEW_H;
+          const pulse = layer.pulse ? (0.4 + Math.sin(time * 1.5 + seed) * 0.6) : 1;
+          ctx.globalAlpha = pulse * 0.4;
+          ctx.fillStyle = layer.color;
+          ctx.beginPath();
+          ctx.arc(Math.round(x), Math.round(y), Math.max(1, (layer.size || 2) * pulse), 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          x = ((hash(seed) * VIEW_W) - camX) % VIEW_W;
+          y = ((hash(seed + 1) * VIEW_H) - camY * 0.5) % VIEW_H;
+          ctx.globalAlpha = 0.3 + Math.sin(time + seed) * 0.2;
+          ctx.fillStyle = layer.color;
+          ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, layer.size || 1), Math.max(1, layer.size || 1));
+        }
+      }
+      ctx.globalAlpha = 1;
+      break;
+    }
+
+    case "sunGlow": {
+      const x = VIEW_W * 0.8 - camX * 0.01;
+      const y = VIEW_H * 0.15 - camY * 0.01;
+      const grad = ctx.createRadialGradient(x, y, 0, x, y, layer.radius || 150);
+      grad.addColorStop(0, layer.color + Math.round((layer.alpha || 0.2) * 255).toString(16).padStart(2, "0"));
+      grad.addColorStop(1, layer.color + "00");
+      ctx.globalAlpha = layer.alpha || 0.2;
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      ctx.globalAlpha = 1;
+      break;
+    }
+
+    case "eventHorizon": {
+      for (let i = 0; i < VIEW_W * VIEW_H * (layer.density || 0.001); i++) {
+        const seed = i * 13579 + layerIndex * 3000;
+        const angle = (time * layer.speed + i / (VIEW_W * VIEW_H * layer.density) * Math.PI * 4) % (Math.PI * 2);
+        const r = 50 + hash(seed) * VIEW_W * 0.6;
+        const x = VIEW_W / 2 + Math.cos(angle) * r - camX * 0.05;
+        const y = VIEW_H / 2 + Math.sin(angle) * r - camY * 0.05;
+        const pulse = layer.pulse ? Math.abs(Math.sin(time * 2 + seed)) : 1;
+        if (layer.spiral) {
+          ctx.globalAlpha = pulse * 0.3;
+          ctx.fillStyle = layer.color;
+          ctx.beginPath();
+          ctx.arc(Math.round(x), Math.round(y), Math.max(1, (layer.size || 2) * pulse), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      break;
+    }
+
+    case "horizon": {
+      const y = VIEW_H - (layer.height || 80) - camera.y * depth;
+      ctx.fillStyle = layer.color;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      for (let i = 0; i <= 20; i++) {
+        const px = (i / 20) * VIEW_W;
+        const peak = y - 10 - hash(i * 5.3 + layerIndex * 100) * 30;
+        ctx.lineTo(px, peak);
+        ctx.lineTo(px + VIEW_W / 40, y);
+      }
+      ctx.lineTo(VIEW_W, VIEW_H);
+      ctx.lineTo(0, VIEW_H);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+  }
+}
+
 export function drawBackground(ctx, engine) {
-  const { camera, time, level } = engine;
+  const { camera, time, level, settings } = engine;
+  const quality = settings?.quality ? QUALITY_PRESETS[settings.quality] : QUALITY_PRESETS.medium;
+  const themeName = WORLD_THEMES[level.worldTheme] ? level.worldTheme : (level.theme === "blue" ? "orbital" : level.theme === "purple" ? "void" : level.theme === "brown" ? "eclipse" : level.theme === "cyan" ? "crystal" : level.theme === "violet" ? "singularity" : "orbital");
+  const theme = WORLD_THEMES[themeName] || WORLD_THEMES.orbital;
   const pal = palette(level.theme);
 
-  const sky = ctx.createLinearGradient(0, 0, 0, VIEW_H);
-  sky.addColorStop(0, pal.sky[0]);
-  sky.addColorStop(0.45, pal.sky[1]);
-  sky.addColorStop(0.78, pal.sky[2]);
-  sky.addColorStop(1, pal.sky[3]);
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  ctx.save();
 
-  const glowX = VIEW_W * 0.72 - ((camera.x * 0.04) % VIEW_W);
-  const glow = ctx.createRadialGradient(glowX, 54, 4, glowX, 54, 140);
-  glow.addColorStop(0, "rgba(255,255,255,0.22)");
-  glow.addColorStop(0.45, pal.accent);
-  glow.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.globalAlpha = 0.18;
-  ctx.fillStyle = glow;
-  ctx.fillRect(glowX - 150, -80, 300, 260);
-  ctx.globalAlpha = 1;
-
-  for (let i = 0; i < 26; i += 1) {
-    const sx = ((i * 137 + 41) % VIEW_W) - camera.x * 0.03;
-    const wrapped = ((sx % VIEW_W) + VIEW_W) % VIEW_W;
-    const sy = 12 + ((i * 53) % 120);
-    ctx.globalAlpha = 0.5 + Math.sin(time * 2 + i) * 0.25;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(Math.round(wrapped), sy, 1, 1);
+  if (theme.layers) {
+    theme.layers.forEach((layer, i) => {
+      layer._index = i;
+      drawParallaxLayer(ctx, layer, camera, time, quality);
+    });
+  } else {
+    const sky = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+    sky.addColorStop(0, pal.sky[0]);
+    sky.addColorStop(0.45, pal.sky[1]);
+    sky.addColorStop(0.78, pal.sky[2]);
+    sky.addColorStop(1, pal.sky[3]);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
-  ctx.globalAlpha = 1;
 
-  // distant mountain range
-  const rangeY = 172;
-  ctx.globalAlpha = 0.5;
-  ctx.fillStyle = pal.far;
-  ctx.beginPath();
-  ctx.moveTo(0, rangeY);
-  for (let i = 0; i <= 26; i += 1) {
-    const px = (i / 26) * VIEW_W;
-    const peak = rangeY - 24 - hash(i * 3.7) * 46;
-    ctx.lineTo(px, peak);
-    ctx.lineTo(px + VIEW_W / 52, rangeY);
+  if (quality.enableScanlines) {
+    ctx.globalAlpha = 0.03;
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1;
+    for (let y = 0; y < VIEW_H; y += 2) {
+      ctx.beginPath();
+      ctx.moveTo(0, y + (time * 50) % 2);
+      ctx.lineTo(VIEW_W, y + (time * 50) % 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   }
-  ctx.lineTo(VIEW_W, rangeY + 80);
-  ctx.lineTo(0, rangeY + 80);
-  ctx.closePath();
-  ctx.fill();
-  ctx.globalAlpha = 1;
 
-  // drifting cloud sprites (Cloudy Pack art, three parallax depths)
-  const cloudSet = THEME_CLOUDS[level.theme] || "pale";
-  for (let i = 0; i < 7; i += 1) {
-    const img = engine.assets?.[`cloud_${cloudSet}_${i % 2}`];
-    if (!img || !img.width) continue;
-    const depth = 0.04 + (i % 3) * 0.035;
-    const scale = 1.4 + (i % 3) * 0.6;
-    const w = Math.round(img.width * scale);
-    const h = Math.round(img.height * scale);
-    const span = VIEW_W + w;
-    const drift = (((i * 197 - camera.x * depth + time * (6 + (i % 3) * 4)) % span) + span) % span;
-    const cx = Math.round(drift - w);
-    const cy = Math.round(8 + ((i * 37) % 118) - camera.y * depth);
-    ctx.globalAlpha = 0.34 + (i % 3) * 0.12;
-    ctx.drawImage(img, cx, cy, w, h);
+  if (quality.enableVignette) {
+    const vignette = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, 0, VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.8);
+    vignette.addColorStop(0, "rgba(0,0,0,0)");
+    vignette.addColorStop(0.7, "rgba(0,0,0,0)");
+    vignette.addColorStop(1, "rgba(0,0,0,0.4)");
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
-  ctx.globalAlpha = 1;
 
   drawBackdropMotif(ctx, engine, pal);
 
-  drawSilhouetteLayer(ctx, pal.silhouette, pal.far, camera.x, 0.12, 196, 96, 82);
-  ctx.globalAlpha = 0.9;
-  drawSilhouetteLayer(ctx, pal.silhouette, pal.mid, camera.x, 0.26, 222, 66, 62);
-  ctx.globalAlpha = 1;
-  drawSilhouetteLayer(ctx, pal.silhouette, pal.near, camera.x, 0.44, 250, 46, 44);
+  if (theme.layers?.length >= 3) {
+    drawSilhouetteLayer(ctx, pal.silhouette, theme.ambientColor, camera.x, 0.15, 200, 80, 70);
+    ctx.globalAlpha = 0.8;
+    drawSilhouetteLayer(ctx, pal.silhouette, theme.fogColor, camera.x, 0.3, 230, 50, 50);
+    ctx.globalAlpha = 1;
+  } else {
+    drawSilhouetteLayer(ctx, pal.silhouette, pal.far, camera.x, 0.12, 196, 96, 82);
+    ctx.globalAlpha = 0.9;
+    drawSilhouetteLayer(ctx, pal.silhouette, pal.mid, camera.x, 0.26, 222, 66, 62);
+    ctx.globalAlpha = 1;
+    drawSilhouetteLayer(ctx, pal.silhouette, pal.near, camera.x, 0.44, 250, 46, 44);
+  }
 
   const haze = ctx.createLinearGradient(0, 150, 0, VIEW_H);
   haze.addColorStop(0, "rgba(0,0,0,0)");
@@ -1170,36 +1364,6 @@ export function drawBackground(ctx, engine) {
   ctx.fillStyle = haze;
   ctx.fillRect(0, 150, VIEW_W, VIEW_H - 150);
 
-  for (let i = 0; i < 22; i += 1) {
-    const speed = 8 + (i % 5) * 4;
-    const px = ((i * 91 + time * speed) % (VIEW_W + 30)) - 15;
-    const py = ((i * 47 + Math.sin(time * 0.8 + i) * 14 + time * speed * 0.4) % (VIEW_H + 20)) - 10;
-    ctx.globalAlpha = 0.35;
-    ctx.fillStyle = pal.mote;
-    ctx.fillRect(Math.round(px), Math.round(py), 1, 2);
-  }
-  ctx.globalAlpha = 1;
-
-  // Eclipse Console atmosphere: faint instrument rings and a scan horizon sit
-  // behind level geometry, adding depth without covering platforms or hazards.
-  ctx.save();
-  ctx.globalAlpha = 0.105;
-  ctx.strokeStyle = "#8eece2";
-  ctx.lineWidth = 0.65;
-  const ringX = VIEW_W * 0.78 - ((camera.x * 0.025) % 96);
-  const ringY = VIEW_H * 0.24 - camera.y * 0.018;
-  for (let ring = 0; ring < 3; ring += 1) {
-    ctx.beginPath();
-    ctx.ellipse(ringX, ringY, 34 + ring * 19, 13 + ring * 8, -0.22, 0.12, Math.PI * 1.72);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 0.055;
-  ctx.beginPath();
-  ctx.moveTo(0, 108);
-  ctx.lineTo(VIEW_W, 108);
-  ctx.moveTo(0, 112);
-  ctx.lineTo(VIEW_W, 112);
-  ctx.stroke();
   ctx.restore();
 }
 

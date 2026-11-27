@@ -693,3 +693,101 @@ html:has(.pa-game-root), html:has(.pa-game-root) body, html:has(.pa-game-root) #
     animation: none;
   }
 }
+
+/* Reduced motion (manual setting) */
+.pa-reduced-motion .pa-bg-tile,
+.pa-reduced-motion .pa-backdrop-orbit,
+.pa-reduced-motion .pa-cameo,
+.pa-reduced-motion .pa-blink,
+.pa-reduced-motion .pa-marquee,
+.pa-reduced-motion .pa-fade-up,
+.pa-reduced-motion .pa-gameover-glitch,
+.pa-reduced-motion .pa-shard-pop,
+.pa-reduced-motion .pa-flawless-shard,
+.pa-reduced-motion .pa-flawless-rays,
+.pa-reduced-motion .pa-challenge-result::after,
+.pa-reduced-motion .pa-challenge-result-bar,
+.pa-reduced-motion .new-world-map__signal-path {
+  animation: none;
+}
+
+/* Reduced flash - disable bright flashes and vignettes */
+.pa-reduced-flash .pa-vignette,
+.pa-reduced-flash .pa-flawless-rays,
+.pa-reduced-motion .pa-gameover-glitch {
+  display: none;
+}
+
+/* Colorblind modes - apply filters and shape indicators */
+[data-colorblind="protanopia"] {
+  filter: url(#protanopia-filter);
+}
+[data-colorblind="deuteranopia"] {
+  filter: url(#deuteranopia-filter);
+}
+[data-colorblind="tritanopia"] {
+  filter: url(#tritanopia-filter);
+}
+
+/* Text size scaling */
+[data-text-size="small"] {
+  --pa-text-scale: 0.85;
+}
+[data-text-size="medium"] {
+  --pa-text-scale: 1;
+}
+[data-text-size="large"] {
+  --pa-text-scale: 1.2;
+}
+[data-text-size="xlarge"] {
+  --pa-text-scale: 1.4;
+}
+
+.pa-pixel,
+.pa-pixel * {
+  font-size: calc(var(--pa-text-scale, 1) * 1em);
+}
+
+/* Hold dash/parry indicators */
+.pa-hold-dash .pa-hud-dash::after {
+  content: "HOLD";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 6px;
+  color: var(--pa-gold);
+  opacity: 0.7;
+}
+
+.pa-hold-parry .pa-hud-parry::after {
+  content: "HOLD";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 6px;
+  color: var(--pa-gold);
+  opacity: 0.7;
+}
+
+/* SVG filters for colorblind simulation */
+@supports (filter: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'><filter id='protanopia-filter'><feColorMatrix type='matrix' values='0.567 0.433 0 0 0 0.558 0.442 0 0 0 0 0.242 0.758 0 0 0 0 0 1 0'/></filter></svg>")) {
+  [data-colorblind="protanopia"] {
+    filter: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'><filter id='protanopia-filter'><feColorMatrix type='matrix' values='0.567 0.433 0 0 0 0.558 0.442 0 0 0 0 0.242 0.758 0 0 0 0 0 1 0'/></filter></svg>#protanopia-filter");
+  }
+}
+
+@supports (filter: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'><filter id='deuteranopia-filter'><feColorMatrix type='matrix' values='0.625 0.375 0 0 0 0.7 0.3 0 0 0 0 0.3 0.7 0 0 0 0 0 1 0'/></filter></svg>")) {
+  [data-colorblind="deuteranopia"] {
+    filter: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'><filter id='deuteranopia-filter'><feColorMatrix type='matrix' values='0.625 0.375 0 0 0 0.7 0.3 0 0 0 0 0.3 0.7 0 0 0 0 0 1 0'/></filter></svg>#deuteranopia-filter");
+  }
+}
+
+@supports (filter: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'><filter id='tritanopia-filter'><feColorMatrix type='matrix' values='0.95 0.05 0 0 0 0 0.433 0.567 0 0 0 0.475 0.525 0 0 0 0 0 1 0'/></filter></svg>")) {
+  [data-colorblind="tritanopia"] {
+    filter: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'><filter id='tritanopia-filter'><feColorMatrix type='matrix' values='0.95 0.05 0 0 0 0 0.433 0.567 0 0 0 0.475 0.525 0 0 0 0 0 1 0'/></filter></svg>#tritanopia-filter");
+  }
+}

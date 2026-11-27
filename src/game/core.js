@@ -19,8 +19,10 @@
  */
 import { CHALLENGE_WEAPONS, SECRET_WEAPON_REWARDS, SECRET_WEAPONS, WEAPONS } from "./weapons";
 import { LOCKED_CHARACTERS, LOCKED_PALETTES } from "./palettes";
-import { BALANCE_VERSION, FEEL_TUNING, PLAYER_STATS } from "../data/balance";
+import { BALANCE_VERSION, FEEL_TUNING, PLAYER_STATS, ARCADE_BALANCE, ARCADE_MODES, ARCADE_REWARDS, TIME_TRIAL_BALANCE, TRAINING_BALANCE, WEEKLY_CHALLENGE_BALANCE, MUTATOR_BALANCE, STAGE_PAR_TIMES, QUALITY_PRESETS, DEFAULT_QUALITY, WORLD_THEMES } from "../data/balance";
 import { migrateSave } from "../data/saveMigration";
+
+export { QUALITY_PRESETS, DEFAULT_QUALITY, WORLD_THEMES } from "../data/balance";
 
 // ---------------------------------------------------------------------------
 //  1. TUNING
@@ -146,9 +148,39 @@ export const STARS_COLLECTIBLE = 5;
 /** 5 placed stars + 1 hidden "no-death" star = 6 per stage. */
 export const STARS_TOTAL = 6;
 
-/** Global enemy tuning: reduce all enemy health and damage by 40%. */
-export const ENEMY_HEALTH_MULTIPLIER = 0.6;
-export const ENEMY_DAMAGE_MULTIPLIER = 0.6;
+/** Global enemy tuning: 1.0 = use raw balance.js values (no hidden nerf). */
+export const ENEMY_HEALTH_MULTIPLIER = 1.0;
+export const ENEMY_DAMAGE_MULTIPLIER = 1.0;
+
+/** Difficulty settings — compatibility layer for engine.js.
+ *  Maps balance.js DIFFICULTIES (enemyHpMult, enemyDmgMult, playerDmgTakenMult, 
+ *  playerDmgDealtMult, rewardMult, parTimeMult) to the old format
+ *  (enemyHealthMult, enemyDamageMult, enemySpeedMult, telegraphMult, 
+ *  playerDamageMult, playerHealthMult) that engine.js expects. */
+import { DIFFICULTIES } from "../data/balance";
+
+const mapDifficulty = (key, diff) => {
+  // enemySpeedMult and telegraphMult don't exist in new format; use sensible defaults
+  const enemySpeedMult = 1.0;
+  const telegraphMult = key === "easy" ? 1.25 : key === "hard" ? 0.85 : key === "nightmare" ? 0.7 : 1.0;
+  return {
+    name: diff.name,
+    enemyHealthMult: diff.enemyHpMult,
+    enemyDamageMult: diff.enemyDmgMult,
+    enemySpeedMult,
+    telegraphMult,
+    playerDamageMult: diff.playerDmgDealtMult,
+    playerHealthMult: 1 / diff.playerDmgTakenMult, // inverse: higher takenMult = lower healthMult
+    description: diff.description,
+  };
+};
+
+export const DIFFICULTY_SETTINGS = {
+  easy: mapDifficulty("easy", DIFFICULTIES.easy),
+  normal: mapDifficulty("normal", DIFFICULTIES.normal),
+  hard: mapDifficulty("hard", DIFFICULTIES.hard),
+  nightmare: mapDifficulty("nightmare", DIFFICULTIES.nightmare),
+};
 
 /** Damage a normal enemy contact deals. */
 export const ENEMY_DAMAGE = Math.round(120 * ENEMY_DAMAGE_MULTIPLIER);
@@ -165,8 +197,8 @@ export const SPIKE_DAMAGE = 110;
  *  unit: boolean; safe range: true/false; default: false. */
 export const DEBUG_HITBOXES = false;
 
-// ---------------------------------------------------------------------------
-//  2. PHYSICS — tile collision + platform (mover) collision.
+  // ---------------------------------------------------------------------------
+  //  2. PHYSICS — tile collision + platform (mover) collision.
 //  createWorld() turns a level into a fast lookup grid; moveActorX/Y sweep the
 //  actor in small steps so it can never tunnel through a wall at high speed.
 // ---------------------------------------------------------------------------
@@ -356,6 +388,7 @@ export const DEFAULT_CONTROLS = {
   parry: "KeyV",
   swap: "KeyC",
   reload: "KeyR",
+  burst: "KeyB",
 };
 
 export const CONTROL_ROWS = [
@@ -369,6 +402,7 @@ export const CONTROL_ROWS = [
   { key: "parry", label: "PARRY" },
   { key: "swap", label: "SWAP WEAPON" },
   { key: "reload", label: "RELOAD / HEAL" },
+  { key: "burst", label: "RESONANCE BURST" },
 ];
 
 const FIXED = {
@@ -429,6 +463,29 @@ export class Input {
     this.map = buildMap(controls);
     this.down = new Set();
     this.just = new Set();
+    this.gamepadIndex = -1;
+    this.gamepadMapping = {
+      // Standard gamepad layout
+      0: "fire",       // A / Cross
+      1: "dash",       // B / Circle
+      2: "jump",       // X / Square
+      3: "parry",      // Y / Triangle
+      4: "swap",       // LB / L1
+      5: "reload",     // RB / R1
+      6: "burst",      // LT / L2
+      7: "start",      // RT / R2
+      8: "select",     // Select / Share
+      9: "start",      // Start / Options
+      10: "left",      // Left stick press
+      11: "right",     // Right stick press
+      12: "up",        // D-pad up
+      13: "down",      // D-pad down
+      14: "left",      // D-pad left
+      15: "right",     // D-pad right
+    };
+    this.prevGamepadButtons = [];
+    this.prevGamepadAxes = [0, 0];
+
     this.onKeyDown = (event) => {
       const action = this.map[event.code];
       if (!action || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -443,18 +500,30 @@ export class Input {
       this.down.delete(action);
     };
     this.onBlur = () => this.down.clear();
+    this.onGamepadConnected = (event) => {
+      this.gamepadIndex = event.gamepad.index;
+    };
+    this.onGamepadDisconnected = (event) => {
+      if (this.gamepadIndex === event.gamepad.index) {
+        this.gamepadIndex = -1;
+      }
+    };
   }
 
   attach() {
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", this.onBlur);
+    window.addEventListener("gamepadconnected", this.onGamepadConnected);
+    window.addEventListener("gamepaddisconnected", this.onGamepadDisconnected);
   }
 
   detach() {
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.onBlur);
+    window.removeEventListener("gamepadconnected", this.onGamepadConnected);
+    window.removeEventListener("gamepaddisconnected", this.onGamepadDisconnected);
   }
 
   /** Touch controls use this instead of real key events. */
@@ -464,6 +533,39 @@ export class Input {
       this.down.add(action);
     } else {
       this.down.delete(action);
+    }
+  }
+
+  /** Poll gamepad state - call once per frame */
+  pollGamepad() {
+    if (this.gamepadIndex < 0) return;
+    const gamepad = navigator.getGamepads()[this.gamepadIndex];
+    if (!gamepad) return;
+
+    const deadzone = 0.3;
+    const axes = gamepad.axes;
+
+    // Left stick / D-pad for movement
+    const x = axes[0] || 0;
+    const y = axes[1] || 0;
+
+    this.setVirtual("left", x < -deadzone);
+    this.setVirtual("right", x > deadzone);
+    this.setVirtual("up", y < -deadzone);
+    this.setVirtual("down", y > deadzone);
+
+    // Buttons
+    const buttons = gamepad.buttons;
+    for (let i = 0; i < buttons.length; i++) {
+      const pressed = buttons[i].pressed;
+      const action = this.gamepadMapping[i];
+      if (action) {
+        if (pressed && !this.prevGamepadButtons[i]) {
+          this.just.add(action);
+        }
+        this.setVirtual(action, pressed);
+      }
+      this.prevGamepadButtons[i] = pressed;
     }
   }
 
@@ -477,6 +579,28 @@ export class Input {
 
   endFrame() {
     this.just.clear();
+  }
+
+  /** Check if a gamepad is currently connected */
+  hasGamepad() {
+    if (this.gamepadIndex >= 0) {
+      const gamepad = navigator.getGamepads()[this.gamepadIndex];
+      return !!gamepad;
+    }
+    return navigator.getGamepads().some((gp) => gp !== null);
+  }
+
+  /** Get the connected gamepad's ID string for display */
+  getGamepadId() {
+    if (this.gamepadIndex >= 0) {
+      const gamepad = navigator.getGamepads()[this.gamepadIndex];
+      if (gamepad) return gamepad.id;
+    }
+    const gamepads = navigator.getGamepads();
+    for (const gp of gamepads) {
+      if (gp) return gp.id;
+    }
+    return null;
   }
 }
 
@@ -788,7 +912,7 @@ export function shakeOffset(effects) {
 
 export const SAVE_KEY = "pixel-adventure-save-v2";
 export const SAVE_SCHEMA_VERSION = 3;
-export const SAVE_SLOT_COUNT = 5;
+export const SAVE_SLOT_COUNT = 3;
 export const ACTIVE_SAVE_SLOT_KEY = "pixel-adventure-active-save-slot-v1";
 export const MAIN_STAGES = 10;
 export const ORBS_PER_STAGE = 50;
@@ -827,12 +951,29 @@ export {
 } from "./weapons";
 
 export const ABILITIES = {
+  // --- Original movement abilities (retuned) ---
   leap: { id: "leap", name: "Aerial Leap", blurb: "Gain a mid-air jump; rank 2 grants a triple jump.", glyph: "II" },
   phase: { id: "phase", name: "Phase Dash", blurb: "Dash through danger; rank 2 adds vertical dashes.", glyph: "><" },
   glide: { id: "glide", name: "Featherfall", blurb: "Glide while falling; rank 2 adds a horizontal float.", glyph: "~~" },
   magnet: { id: "magnet", name: "Shard Chaser", blurb: "Attract nearby pickups; rank 2 greatly extends its reach.", glyph: "**" },
   overdrive: { id: "overdrive", name: "Overdrive", blurb: "Increase weapon damage by 10%; rank 2 increases it by 20%.", glyph: "!!" },
   wallcling: { id: "wallcling", name: "Wall Cling", blurb: "Grip walls while holding toward them; rank 2 stops your fall completely.", glyph: "||" },
+
+  // --- New Resonance base abilities (always available) ---
+  resonantShield: { id: "resonantShield", name: "Resonant Shield", blurb: "Perfect parry creates a damaging pulse; rank 2 reflects projectiles.", glyph: "[]" },
+  dashStrike: { id: "dashStrike", name: "Dash Strike", blurb: "Dashing through enemies deals damage; rank 2 adds a shockwave.", glyph: ">>" },
+  energySiphon: { id: "energySiphon", name: "Energy Siphon", blurb: "Melee hits steal 5 energy; rank 2 steals 12 and heals 2 HP.", glyph: "<>" },
+  quickReload: { id: "quickReload", name: "Quick Reload", blurb: "Reload cooldown reduced by 30%; rank 2 reduces by 50%.", glyph: "R>" },
+  perfectParry: { id: "perfectParry", name: "Perfect Parry Mastery", blurb: "Perfect parry window +50 ms; rank 2 adds auto-parry on fatal hit.", glyph: "VV" },
+  airDash: { id: "airDash", name: "Air Dash", blurb: "Gain an extra air dash; rank 2 grants two extra air dashes.", glyph: "^^" },
+
+  // --- New unlockable combat abilities ---
+  gravityWell: { id: "gravityWell", name: "Gravity Well", blurb: "Create a vortex pulling enemies; rank 2 increases radius and duration.", glyph: "@@" },
+  chainPulse: { id: "chainPulse", name: "Chain Pulse", blurb: "Chain lightning jumps +1 target; rank 2 increases chain damage to 80%.", glyph: "~~" },
+  voidBlink: { id: "voidBlink", name: "Void Blink", blurb: "Blink to marked target; rank 2 executes on arrival.", glyph: "><" },
+  pulseWave: { id: "pulseWave", name: "Pulse Wave", blurb: "Release a radial wave on perfect parry; rank 2 doubles radius.", glyph: "()" },
+  criticalFocus: { id: "criticalFocus", name: "Critical Focus", blurb: "Combo > 20 grants 25% crit chance; rank 2 grants 50% at combo > 40.", glyph: "!!" },
+  resonanceBurst: { id: "resonanceBurst", name: "Resonance Burst", blurb: "Spend 50 energy for a screen-clearing blast; rank 2 reduces cost to 35.", glyph: "##" },
 };
 
 export const SECRET_ABILITIES = { 11: "leap", 12: "phase", 13: "glide", 14: "magnet", 15: "overdrive" };
@@ -856,7 +997,7 @@ const emptyStars = () => {
 };
 
 export const createDefaultSave = () => ({
-  version: 2,
+  version: 3,
   character: 0,
   armor: {
     body: "#4be3ff",
@@ -881,6 +1022,8 @@ export const createDefaultSave = () => ({
   challengeEmblems: [],
   challengeVersion: 2,
   arcadeEmblem: false,
+  cheatFlags: [],
+  weeklyEmblems: [],
   checkpoint: null,
   settings: {
     master: 1,
@@ -894,6 +1037,9 @@ export const createDefaultSave = () => ({
     backgrounds: { menu: "blue", map: "purple", shop: "purple" },
     hud: { scale: "standard", accent: "cyan", opacity: 0.92 },
     controls: { ...DEFAULT_CONTROLS },
+    quality: "medium",
+    difficulty: "normal",
+    targetFPS: 0,
   },
   savedAt: null,
 });
@@ -964,6 +1110,8 @@ function normalize(parsed) {
   save.settings.backgrounds = { ...base.settings.backgrounds, ...(parsed.settings?.backgrounds || {}) };
   save.settings.hud = { ...base.settings.hud, ...(parsed.settings?.hud || {}) };
   save.arcadeEmblem = Boolean(parsed.arcadeEmblem);
+  save.cheatFlags = Array.isArray(parsed.cheatFlags) ? [...new Set(parsed.cheatFlags.filter((c) => typeof c === "string"))] : [];
+  save.weeklyEmblems = Array.isArray(parsed.weeklyEmblems) ? [...new Set(parsed.weeklyEmblems.filter((c) => typeof c === "string"))] : [];
   save.settings.controls = { ...DEFAULT_CONTROLS, ...((parsed.settings || {}).controls || {}) };
   save.abilities = addCharacterStarterAbility(Object.fromEntries(
     Object.entries(parsed.abilities || {}).map(([id, rank]) => [id, Math.max(0, Math.min(MAX_ABILITY_RANK, rank === true ? 1 : Number(rank) || 0))])
@@ -1036,6 +1184,17 @@ export function normalizeAbilityLoadout(loadout, unlockedAbilities) {
 export function writeSave(patch) {
   const current = loadSave() || createDefaultSave();
   const next = { ...current, ...patch, savedAt: new Date().toISOString() };
+  if (patch?.cheatCode) {
+    const code = patch.cheatCode;
+    const flags = [...(current.cheatFlags || [])];
+    if (code === "RESET") {
+      next.cheatFlags = [];
+    } else if (flags.includes(code)) {
+      next.cheatFlags = flags.filter((c) => c !== code);
+    } else {
+      next.cheatFlags = [...flags, code];
+    }
+  }
   if (patch?.stars) next.stars = { ...current.stars, ...patch.stars };
   if (patch?.armor) next.armor = { ...current.armor, ...patch.armor };
   if (patch?.settings) {
@@ -1265,6 +1424,9 @@ export function isPaletteOwned(save, name) {
   return (save?.unlockedPalettes || []).includes(name);
 }
 
+// Re-export arcade balance for UI pages
+export { ARCADE_BALANCE, ARCADE_MODES, ARCADE_REWARDS, TIME_TRIAL_BALANCE, TRAINING_BALANCE, WEEKLY_CHALLENGE_BALANCE, MUTATOR_BALANCE, STAGE_PAR_TIMES };
+
 export function saveSummary(save) {
   if (!save) return null;
   return clone({
@@ -1274,3 +1436,117 @@ export function saveSummary(save) {
     savedAt: save.savedAt,
   });
 }
+
+// =============================================================================
+//  PERFORMANCE UTILITIES (Phase 6)
+// =============================================================================
+
+/** Simple entity cap to prevent runaway object counts. */
+export const entityCap = {
+  maxEnemies: 60,
+  maxBullets: 120,
+  maxEnemyBullets: 180,
+  maxEffects: 300,
+  maxPickups: 30,
+  reset() {
+    this.activeEnemies = 0;
+    this.activeBullets = 0;
+    this.activeEnemyBullets = 0;
+    this.activeEffects = 0;
+    this.activePickups = 0;
+  },
+  canSpawnEnemy() { return this.activeEnemies < this.maxEnemies; },
+  canSpawnBullet() { return this.activeBullets < this.maxBullets; },
+  canSpawnEnemyBullet() { return this.activeEnemyBullets < this.maxEnemyBullets; },
+  canSpawnEffect() { return this.activeEffects < this.maxEffects; },
+  canSpawnPickup() { return this.activePickups < this.maxPickups; },
+  registerEnemy() { this.activeEnemies++; },
+  unregisterEnemy() { this.activeEnemies = Math.max(0, this.activeEnemies - 1); },
+  registerBullet() { this.activeBullets++; },
+  unregisterBullet() { this.activeBullets = Math.max(0, this.activeBullets - 1); },
+  registerEnemyBullet() { this.activeEnemyBullets++; },
+  unregisterEnemyBullet() { this.activeEnemyBullets = Math.max(0, this.activeEnemyBullets - 1); },
+  registerEffect() { this.activeEffects++; },
+  unregisterEffect() { this.activeEffects = Math.max(0, this.activeEffects - 1); },
+  registerPickup() { this.activePickups++; },
+  unregisterPickup() { this.activePickups = Math.max(0, this.activePickups - 1); },
+};
+
+/** Spatial hash grid for collision broadphase (Phase 6). */
+export const collisionGrid = {
+  cellSize: 64,
+  grid: new Map(),
+  clear() { this.grid.clear(); },
+  _key(x, y) { return `${Math.floor(x / this.cellSize)},${Math.floor(y / this.cellSize)}`; },
+  insert(entity) {
+    const minX = Math.floor((entity.x - (entity.radius || 0)) / this.cellSize);
+    const maxX = Math.floor((entity.x + entity.w + (entity.radius || 0)) / this.cellSize);
+    const minY = Math.floor((entity.y - (entity.radius || 0)) / this.cellSize);
+    const maxY = Math.floor((entity.y + entity.h + (entity.radius || 0)) / this.cellSize);
+    for (let gx = minX; gx <= maxX; gx++) {
+      for (let gy = minY; gy <= maxY; gy++) {
+        const key = `${gx},${gy}`;
+        if (!this.grid.has(key)) this.grid.set(key, []);
+        this.grid.get(key).push(entity);
+      }
+    }
+  },
+  query(x, y, radius = 0) {
+    const minX = Math.floor((x - radius) / this.cellSize);
+    const maxX = Math.floor((x + radius) / this.cellSize);
+    const minY = Math.floor((y - radius) / this.cellSize);
+    const maxY = Math.floor((y + radius) / this.cellSize);
+    const results = new Set();
+    for (let gx = minX; gx <= maxX; gx++) {
+      for (let gy = minY; gy <= maxY; gy++) {
+        const cell = this.grid.get(`${gx},${gy}`);
+        if (cell) cell.forEach((e) => results.add(e));
+      }
+    }
+    return [...results];
+  },
+};
+
+/** Lightweight FPS monitor with optional cap (Phase 6). */
+export const perfMonitor = {
+  frames: [],
+  maxFrames: 60,
+  targetFPS: 0,
+  lastFrameTime: 0,
+  frameStart: 0,
+  setTargetFPS(fps) { this.targetFPS = fps || 0; },
+  beginFrame() { this.frameStart = performance.now(); },
+  endFrame() {
+    const now = performance.now();
+    const frameTime = now - this.frameStart;
+    this.frames.push(frameTime);
+    if (this.frames.length > this.maxFrames) this.frames.shift();
+    this.lastFrameTime = frameTime;
+    // Optional FPS cap via busy-wait (coarse)
+    if (this.targetFPS > 0) {
+      const targetFrameTime = 1000 / this.targetFPS;
+      const elapsed = performance.now() - this.frameStart;
+      if (elapsed < targetFrameTime) {
+        // Spin wait (coarse - for tighter cap would need requestAnimationFrame scheduling)
+        while (performance.now() - this.frameStart < targetFrameTime) { /* spin */ }
+      }
+    }
+  },
+  getFPS() {
+    if (this.frames.length < 2) return 0;
+    const avg = this.frames.reduce((a, b) => a + b, 0) / this.frames.length;
+    return Math.round(1000 / avg);
+  },
+  getAvgFrameTime() {
+    if (this.frames.length === 0) return 0;
+    return this.frames.reduce((a, b) => a + b, 0) / this.frames.length;
+  },
+  getReport() {
+    return {
+      fps: this.getFPS(),
+      avgFrameTime: this.getAvgFrameTime(),
+      lastFrameTime: this.lastFrameTime,
+      targetFPS: this.targetFPS,
+    };
+  },
+};

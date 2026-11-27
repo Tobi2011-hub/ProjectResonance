@@ -19,6 +19,7 @@ import {
   setSfxVolume,
   sfx,
   writeSave,
+  perfMonitor,
 } from "@/game/core";
 import GameEngine from "@/game/engine";
 import GameHud from "@/components/game/GameHud";
@@ -61,6 +62,30 @@ export function NarrativeBox({ narrative, onClose }) {
           <span className="pa-pixel pa-blink text-[7px] text-[#4be3ff]">TAP / ENTER</span>
         </div>
       </button>
+    </div>
+  );
+}
+
+export function LoadingScreen({ progress = 0, message = "LOADING ASSETS" }) {
+  const percent = Math.round(progress * 100);
+  return (
+    <div className="pa-root flex min-h-screen items-center justify-center bg-[#05060d] overflow-hidden">
+      <div className="pointer-events-none absolute inset-0 pa-scanlines opacity-50" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(75,227,255,0.12),transparent_65%)]" />
+      <div className="pa-panel pa-fade-up relative w-full max-w-md p-8 text-center">
+        <div className="flex items-center justify-center gap-3 mb-6">
+          <div className="h-8 w-8 rounded-full border-2 border-[#4be3ff]/30 border-t-[#4be3ff] animate-spin" />
+          <p className="pa-pixel text-[10px] tracking-widest text-[#4be3ff]">{message}</p>
+        </div>
+        <div className="h-3 w-full bg-[#0a0d1c] rounded-full overflow-hidden border border-[#2a2f52]">
+          <div
+            className="h-full bg-gradient-to-r from-[#4be3ff] to-[#ff3d8b] transition-all duration-300 ease-out"
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+        <p className="pa-pixel mt-4 text-[8px] text-[#c6d2f2]/70">{percent}%</p>
+        <p className="pa-pixel mt-2 text-[7px] text-[#c6d2f2]/40">DON'T TURN OFF YOUR CONSOLE</p>
+      </div>
     </div>
   );
 }
@@ -304,6 +329,8 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
   const [showSettings, setShowSettings] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [displayNotice, setDisplayNotice] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadProgress, setLoadProgress] = useState(0);
   const [settings, setSettings] = useState(() => ({
     master: 1,
     music: 0.45,
@@ -311,8 +338,22 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
     shake: true,
     touchControls: true,
     touchControlMode: "joystick",
+    touchHandedness: "right",
+    touchHaptics: false,
+    touchAutoHide: false,
     mobileOrientation: "landscape",
+    reducedMotion: false,
+    reducedFlash: false,
+    holdDash: false,
+    holdParry: false,
+    colorblindMode: "off",
+    textSize: "medium",
+    gamepadEnabled: true,
+    gamepadVibration: false,
+    gamepadName: "",
+    cheatFlags: [],
     ...(save?.settings || {}),
+    cheatFlags: save?.cheatFlags || [],
   }));
 
   propsRef.current = { save, onComplete, onOutOfLives, onScore, onPauseChange };
@@ -323,9 +364,21 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
     const currentSave = propsRef.current.save;
     setSfxVolume((currentSave?.settings?.sfx ?? 0.7) * (currentSave?.settings?.master ?? 1));
     document.documentElement.classList.toggle("pa-high-contrast", Boolean(currentSave?.settings?.highContrast));
+    document.documentElement.classList.toggle("pa-reduced-motion", Boolean(currentSave?.settings?.reducedMotion));
+    document.documentElement.classList.toggle("pa-reduced-flash", Boolean(currentSave?.settings?.reducedFlash));
+    document.documentElement.classList.toggle("pa-hold-dash", Boolean(currentSave?.settings?.holdDash));
+    document.documentElement.classList.toggle("pa-hold-parry", Boolean(currentSave?.settings?.holdParry));
+    document.documentElement.setAttribute("data-colorblind", currentSave?.settings?.colorblindMode || "off");
+    document.documentElement.setAttribute("data-text-size", currentSave?.settings?.textSize || "medium");
 
-    loadAssets().then((assets) => {
+    loadAssets((loaded, total) => {
+      if (!disposed) {
+        setLoadProgress(total > 0 ? loaded / total : 1);
+      }
+    }).then((assets) => {
       if (disposed) return;
+      setLoading(false);
+      const currentDifficulty = currentSave?.settings?.difficulty || "normal";
       const engine = new GameEngine({
         canvas,
         level,
@@ -334,6 +387,7 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
         challenge,
         arcade,
         arcadeState,
+        difficulty: currentDifficulty,
         hooks: {
           onHud: setHud,
           onNarrative: setNarrative,
@@ -439,8 +493,39 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
     };
   }, []);
 
+  // Gamepad detection
+  useEffect(() => {
+    const updateGamepadName = () => {
+      const gamepads = navigator.getGamepads();
+      for (const gp of gamepads) {
+        if (gp) {
+          setSettings((prev) => ({ ...prev, gamepadName: gp.id }));
+          return;
+        }
+      }
+      setSettings((prev) => ({ ...prev, gamepadName: "" }));
+    };
+
+    const onGamepadConnected = () => updateGamepadName();
+    const onGamepadDisconnected = () => updateGamepadName();
+
+    window.addEventListener("gamepadconnected", onGamepadConnected);
+    window.addEventListener("gamepaddisconnected", onGamepadDisconnected);
+    updateGamepadName();
+
+    return () => {
+      window.removeEventListener("gamepadconnected", onGamepadConnected);
+      window.removeEventListener("gamepaddisconnected", onGamepadDisconnected);
+    };
+  }, []);
+
   const applySettings = useCallback(
     (patch) => {
+      if (patch.cheatCode) {
+        writeSave({ cheatCode: patch.cheatCode });
+        setSettings((prev) => ({ ...prev, cheatFlags: loadSave()?.cheatFlags || [] }));
+        return;
+      }
       const merged = {
         ...settings,
         ...patch,
@@ -449,9 +534,18 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
       setSettings(merged);
       setSfxVolume((merged.sfx ?? 0.7) * (merged.master ?? 1));
       document.documentElement.classList.toggle("pa-high-contrast", Boolean(merged.highContrast));
+      document.documentElement.classList.toggle("pa-reduced-motion", Boolean(merged.reducedMotion));
+      document.documentElement.classList.toggle("pa-reduced-flash", Boolean(merged.reducedFlash));
+      document.documentElement.classList.toggle("pa-hold-dash", Boolean(merged.holdDash));
+      document.documentElement.classList.toggle("pa-hold-parry", Boolean(merged.holdParry));
+      document.documentElement.setAttribute("data-colorblind", merged.colorblindMode || "off");
+      document.documentElement.setAttribute("data-text-size", merged.textSize || "medium");
       if (engineRef.current) engineRef.current.settings = merged;
+      if (engineRef.current && patch.targetFPS !== undefined) {
+        perfMonitor.setTargetFPS(patch.targetFPS);
+      }
       writeSave({ settings: merged });
-      if (patch.mobileOrientation && document.fullscreenElement === document.documentElement) {
+      if (patch.mobileOrientation && document.fullscreenElement === document.fullscreenElement) {
         try {
           window.screen?.orientation?.lock?.(patch.mobileOrientation).catch(() => {
             setDisplayNotice("Saved orientation preference; this browser could not apply it.");
@@ -504,7 +598,9 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
             height={VIEW_H}
             className="pa-canvas absolute inset-0 h-full w-full"
             style={{ touchAction: "none" }}
+            onContextMenu={(e) => e.preventDefault()}
           />
+          {loading && <LoadingScreen progress={loadProgress} />}
           <GameHud hud={hud} onReload={() => engineRef.current?.useReload()} timer={timer} score={score} retryGems={retryGems} arcade={arcade} challengeMode={Boolean(challenge)} hudSettings={settings.hud} />
 
           <button
@@ -529,7 +625,13 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
             engine={engineRef}
             enabled={settings.touchControls !== false}
             controlMode={settings.touchControlMode}
+            handedness={settings.touchHandedness}
+            hapticsEnabled={settings.touchHaptics}
+            autoHide={settings.touchAutoHide}
             onControlModeChange={(touchControlMode) => applySettings({ touchControlMode })}
+            onHandednessChange={(touchHandedness) => applySettings({ touchHandedness })}
+            onHapticsChange={(touchHaptics) => applySettings({ touchHaptics })}
+            onAutoHideChange={(touchAutoHide) => applySettings({ touchAutoHide })}
             onFirstInput={enterFullscreen}
           />
           {displayNotice ? (

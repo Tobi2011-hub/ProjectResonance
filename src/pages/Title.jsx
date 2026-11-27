@@ -1,14 +1,30 @@
+/**
+ * TITLE SCREEN — main menu with 6 buttons: Main, Arcade, Challenge, Extras, Settings, Exit.
+ * Data-driven from /data/menu.js. Panels for Main Mode, Extras, Save Slots, Settings, Emblems, Exit.
+ */
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowUpDown, Award, CircleDot, Keyboard } from "lucide-react";
+import { ArrowUpDown, CircleDot, Keyboard } from "lucide-react";
 import { PixelBackdrop } from "@/components/game/GameUI";
 import {
   ConfirmPanel,
+  EmblemViewer,
   ExitOverlay,
+  MainModePanel,
+  ExtrasPanel,
+  ExtraModesGrid,
+  ExitConfirmPanel,
   MenuList,
   SaveSlotsPanel,
   SettingsPanel,
   TitleLogo,
+  ProfilePanel,
+  LeaderboardsPanel,
+  AchievementsPanel,
+  CodexPanel,
+  CheatsPanel,
+  ManualPanel,
+  CreditsPanel,
 } from "@/components/title/TitlePanels";
 import {
   CHARACTERS,
@@ -16,9 +32,9 @@ import {
   SAVE_SLOT_COUNT,
   clearSave,
   getActiveSaveSlot,
-  listSaveSlots,
   isLevelSelectUnlocked,
   keyLabel,
+  listSaveSlots,
   loadSave,
   setActiveSaveSlot as activateSaveSlot,
   setSfxVolume,
@@ -27,6 +43,8 @@ import {
   visibleStoryMaxStars,
   writeSave,
 } from "@/game/core";
+import { TITLE_MENU, MAIN_MODE_PANEL, EXTRAS_TABS, getUnlockedMenu } from "@/data/menu";
+import { getUnlockedExtraModes as getExtraModes } from "@/data/modes";
 
 const buildKeyHints = (controls) => {
   const keys = { ...DEFAULT_CONTROLS, ...(controls || {}) };
@@ -44,12 +62,20 @@ export default function Title() {
   const [activeSlot, setActiveSlot] = useState(() => getActiveSaveSlot());
   const [slots, setSlots] = useState(() => listSaveSlots());
   const [index, setIndex] = useState(0);
-  const [panel, setPanel] = useState(null);
+  const [panel, setPanel] = useState(null); // null | "main" | "extras" | "load" | "new" | "settings" | "emblems" | "extraModes" | "confirm" | "exitConfirm" | "profile" | "leaderboards" | "achievements" | "codex" | "cheats" | "manual" | "credits"
   const [pendingSlot, setPendingSlot] = useState(null);
   const [notice, setNotice] = useState("");
   const [exited, setExited] = useState(false);
   const keyHints = buildKeyHints(save?.settings?.controls);
   const levelSelectUnlocked = isLevelSelectUnlocked(save);
+
+  const getWeekNumber = () => {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), 0, 1);
+    const diff = now - start;
+    const oneWeek = 7 * 24 * 60 * 60 * 1000;
+    return Math.ceil((now.getDay() + 1 + diff / oneWeek) / 7);
+  };
 
   useEffect(() => {
     setSfxVolume((save?.settings?.sfx ?? 0.7) * (save?.settings?.master ?? 1));
@@ -62,23 +88,114 @@ export default function Title() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const items = useMemo(
-    () => [
-      { id: "new", label: "New Game" },
-      { id: "continue", label: "Continue", meta: save ? `STAGE ${save.highestStage}` : "" },
-      { id: "customize", label: "Customization", meta: save ? "" : "NO SAVE", disabled: !save },
-      {
-        id: "level-select",
-        label: "Challenge Mode",
-        meta: levelSelectUnlocked ? "6 TRIALS" : "LOCKED",
-      },
-      { id: "load", label: "Load Game", meta: `${slots.filter((slot) => slot.save).length}/${SAVE_SLOT_COUNT} SLOTS` },
-      { id: "arcade", label: "Arcade Mode", meta: save?.arcadeEmblem ? "ARCADE EMBLEM" : "ONE LIFE" },
-      { id: "settings", label: "Settings" },
-      { id: "exit", label: "Exit" },
-    ],
+  // Build main menu items from data file
+  const mainMenuItems = useMemo(
+    () => getUnlockedMenu(TITLE_MENU, save).map((item, i) => ({
+      ...item,
+      // Add meta text for each button
+      meta: getMetaText(item.id, save),
+    })),
     [save, slots, levelSelectUnlocked]
   );
+
+  // Build Main Mode panel items
+  const mainModeItems = useMemo(
+    () => getUnlockedMenu(MAIN_MODE_PANEL, save).map((item) => ({
+      ...item,
+      meta: getMainModeMeta(item.id, save),
+    })),
+    [save, slots]
+  );
+
+  // Build Extras panel items
+  const extrasItems = useMemo(
+    () => getUnlockedMenu(EXTRAS_TABS, save).map((item) => ({
+      ...item,
+      meta: getExtrasMeta(item.id, save),
+    })),
+    [save]
+  );
+
+  // Build Extra Modes grid items
+  const extraModeItems = useMemo(
+    () => getExtraModes(save).map((mode) => ({
+      id: mode.id,
+      label: mode.name,
+      meta: mode.unlocked ? (mode.rank ? `RANK ${mode.rank}` : mode.bestScore ? `BEST ${mode.bestScore(save)}` : "") : "LOCKED",
+      disabled: !mode.unlocked,
+      icon: mode.icon,
+      description: mode.description,
+      route: mode.route,
+      isNew: mode.isNew,
+    })),
+    [save]
+  );
+
+  // Get meta text for main menu buttons
+  function getMetaText(id, save) {
+    switch (id) {
+      case "main":
+        return save ? `STAGE ${save.highestStage} / 10` : "NEW SAVE";
+      case "arcade":
+        return save?.arcadeEmblem ? "5 MODES" : "NEEDS SAVE";
+      case "challenge":
+        return levelSelectUnlocked ? "24 TRIALS" : "LOCKED";
+      case "extras":
+        return save ? "11 CATEGORIES" : "NEEDS SAVE";
+      case "settings":
+        return "SYSTEM CONFIG";
+      case "exit":
+        return "QUIT GAME";
+      default:
+        return "";
+    }
+  }
+
+  // Get meta text for Main Mode panel
+  function getMainModeMeta(id, save) {
+    switch (id) {
+      case "newGame":
+        return `${slots.filter((s) => !s.save).length} EMPTY`;
+      case "continueGame":
+        return save ? `SLOT ${String(activeSlot).padStart(2, "0")}` : "NO SAVE";
+      case "loadGame":
+        return `${slots.filter((s) => s.save).length}/${SAVE_SLOT_COUNT} USED`;
+      default:
+        return "";
+    }
+  }
+
+  // Get meta text for Extras panel
+  function getExtrasMeta(id, save) {
+    switch (id) {
+      case "extraModes":
+        const modes = getExtraModes(save);
+        return `${modes.filter((m) => m.unlocked).length}/${modes.length} UNLOCKED`;
+      case "shop":
+        return `${save?.orbs || 0} ORBS`;
+      case "loadout":
+        return save ? `${save.primary?.toUpperCase()} / ${save.secondary?.toUpperCase()}` : "NEEDS SAVE";
+      case "customization":
+        return save ? `${Object.keys(save.unlockedFrames || {}).length || 1} FRAMES` : "NEEDS SAVE";
+      case "profile":
+        return save ? "VIEW STATS" : "NEEDS SAVE";
+      case "leaderboards":
+        return "PER-MODE RECORDS";
+      case "achievements":
+        const emblems = save?.challengeEmblems?.length || 0;
+        return `${emblems}/12 EMBLEMS`;
+      case "codex":
+        return "ENEMIES, BOSSES, WEAPONS";
+      case "cheats":
+        return save?.cheatFlags?.length ? `${save.cheatFlags.length} ACTIVE` : "NONE";
+      case "manual":
+        return "CONTROLS & RULES";
+      case "credits":
+        return "TEAM & THANKS";
+      default:
+        return "";
+    }
+  }
 
   const openSlots = (mode) => {
     setSlots(listSaveSlots());
@@ -87,26 +204,9 @@ export default function Title() {
 
   const select = (id) => {
     sfx("select");
-    if (id === "new") {
-      openSlots("new");
-      return;
-    }
-    if (id === "continue") {
-      if (save) navigate("/world");
-      else setNotice("NO SAVE DATA — START A NEW GAME");
-      return;
-    }
-    if (id === "customize") {
-      if (save) navigate("/customize");
-      else setNotice("START A SAVE BEFORE CUSTOMIZING");
-      return;
-    }
-    if (id === "level-select") {
-      if (!levelSelectUnlocked) {
-        setNotice("LOCKED — BEAT ALL 10 MAIN STAGES");
-        return;
-      }
-      navigate("/level-select-map");
+    // Main menu actions
+    if (id === "main") {
+      setPanel("main");
       return;
     }
     if (id === "arcade") {
@@ -114,8 +214,17 @@ export default function Title() {
       else navigate("/arcade");
       return;
     }
-    if (id === "load") {
-      openSlots("load");
+    if (id === "challenge") {
+      if (!levelSelectUnlocked) {
+        setNotice("LOCKED — BEAT ALL 10 MAIN STAGES");
+        return;
+      }
+      navigate("/level-select-map");
+      return;
+    }
+    if (id === "extras") {
+      if (!save) setNotice("START A SAVE TO ACCESS EXTRAS");
+      else setPanel("extras");
       return;
     }
     if (id === "settings") {
@@ -123,13 +232,65 @@ export default function Title() {
       return;
     }
     if (id === "exit") {
-      setExited(true);
-      try {
-        window.close();
-      } catch {
-        /* browsers block closing a tab that was not opened by script */
-      }
+      setPanel("exitConfirm");
+      return;
     }
+    // Main Mode panel actions
+    if (id === "newGame") {
+      openSlots("new");
+      return;
+    }
+    if (id === "continueGame") {
+      if (save) navigate("/world");
+      else setNotice("NO SAVE DATA — START A NEW GAME");
+      return;
+    }
+    if (id === "loadGame") {
+      openSlots("load");
+      return;
+    }
+    // Extras panel actions
+    if (id === "extraModes") {
+      setPanel("extraModes");
+      return;
+    }
+    if (id === "shop") {
+      navigate("/shop");
+      return;
+    }
+    if (id === "loadout" || id === "customization") {
+      navigate("/customize");
+      return;
+    }
+    if (id === "profile") {
+      setPanel("profile");
+      return;
+    }
+    if (id === "leaderboards") {
+      setPanel("leaderboards");
+      return;
+    }
+    if (id === "achievements") {
+      setPanel("achievements");
+      return;
+    }
+    if (id === "codex") {
+      setPanel("codex");
+      return;
+    }
+    if (id === "cheats") {
+      setPanel("cheats");
+      return;
+    }
+    if (id === "manual") {
+      setPanel("manual");
+      return;
+    }
+    if (id === "credits") {
+      setPanel("credits");
+      return;
+    }
+    // Extra Modes grid - handled by ExtraModesGrid component via onSelect
   };
 
   useEffect(() => {
@@ -137,7 +298,15 @@ export default function Title() {
       if (panel) {
         if (event.key === "Escape") {
           sfx("back");
-          setPanel(null);
+          // Navigate back through panel hierarchy
+          if (panel === "main" || panel === "extras" || panel === "extraModes" || panel === "settings" || panel === "emblems" || panel === "profile" || panel === "leaderboards" || panel === "achievements" || panel === "codex" || panel === "cheats" || panel === "manual" || panel === "credits" || panel === "exitConfirm") {
+            setPanel(null);
+          } else if (panel === "load" || panel === "new") {
+            setPanel("main");
+          } else if (panel === "confirm") {
+            setPendingSlot(null);
+            openSlots("new");
+          }
         }
         return;
       }
@@ -146,20 +315,26 @@ export default function Title() {
       }
       if (event.key === "ArrowUp" || event.key === "w" || event.key === "W") {
         sfx("move");
-        setIndex((i) => (i - 1 + items.length) % items.length);
+        setIndex((i) => (i - 1 + mainMenuItems.length) % mainMenuItems.length);
       } else if (event.key === "ArrowDown" || event.key === "s" || event.key === "S") {
         sfx("move");
-        setIndex((i) => (i + 1) % items.length);
+        setIndex((i) => (i + 1) % mainMenuItems.length);
       } else if (event.key === "Enter" || event.key === " ") {
-        const item = items[index];
-        if (item) select(item.id);
+        const item = mainMenuItems[index];
+        if (item && !item.disabled) select(item.id);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [panel, index, mainMenuItems]);
 
   const updateSettings = (patch) => {
+    if (patch.cheatCode) {
+      const next = writeSave({ cheatCode: patch.cheatCode });
+      setSave(next);
+      setSlots(listSaveSlots());
+      return;
+    }
     const next = writeSave({ settings: { ...(save?.settings || {}), ...patch } });
     setSave(next);
     document.documentElement.classList.toggle("pa-high-contrast", Boolean(next.settings?.highContrast));
@@ -192,6 +367,19 @@ export default function Title() {
     if (slot === activeSlot) setSave(null);
   };
 
+  const handleExitConfirm = (confirmed) => {
+    if (confirmed) {
+      // Save current state
+      if (save) writeSave(save);
+      // Stop audio
+      try { window.__PA__?.stop?.(); } catch {}
+      // Show exit overlay
+      setExited(true);
+    } else {
+      setPanel(null);
+    }
+  };
+
   if (exited) return <ExitOverlay onReturn={() => setExited(false)} />;
 
   return (
@@ -199,7 +387,7 @@ export default function Title() {
       <PixelBackdrop theme={save?.settings?.backgrounds?.menu} />
 
       <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-6xl flex-col px-5 py-5 sm:px-8">
-        <header className="flex items-center justify-between border-b border-white/[0.06] pb-4">
+        <header className="flex items-center justify-between border-b border-white/[0.06] pb-2 lg:pb-3">
           <div className="flex items-center gap-3">
             <span className="grid h-8 w-8 place-items-center border border-[#4be3ff]/50 bg-[#4be3ff]/10">
               <span className="pa-pixel text-[10px] text-[#4be3ff]">PX</span>
@@ -212,12 +400,17 @@ export default function Title() {
           </div>
         </header>
 
-        <main className="grid flex-1 items-center gap-10 py-8 lg:grid-cols-[1.05fr_0.95fr]">
+        <main className="grid flex-1 items-center gap-4 lg:gap-6 lg:py-3 lg:grid-cols-[1.05fr_0.95fr]">
           <section>
             <TitleLogo />
-            {save?.arcadeEmblem ? <div className="pa-fade-up mt-5 inline-flex items-center gap-2 border border-[#ffd166]/40 bg-[#ffd166]/10 px-3 py-2"><Award className="h-4 w-4 text-[#ffd166]"/><span className="pa-pixel text-[7px] tracking-widest text-[#ffd166]">ARCADE GAUNTLET EMBLEM</span></div> : null}
-            <MenuList items={items} index={index} onFocus={(i) => { setIndex(i); sfx("move"); }} onSelect={select} />
-            <div className="mt-4 h-4">
+            {save?.arcadeEmblem ? <div className="pa-fade-up mt-3 inline-flex items-center gap-2 border border-[#ffd166]/40 bg-[#ffd166]/10 px-3 py-2"><span className="pa-pixel text-[7px] tracking-widest text-[#ffd166]">ARCADE GAUNTLET EMBLEM</span></div> : null}
+            <MenuList
+              items={mainMenuItems}
+              index={index}
+              onFocus={(i) => { setIndex(i); sfx("move"); }}
+              onSelect={select}
+            />
+            <div className="mt-3 h-4">
               {notice ? <p className="pa-pixel text-[8px] text-[#ffd166]">{notice}</p> : null}
             </div>
             <p className="mt-1 flex items-center gap-2 text-[10px] uppercase tracking-[0.22em] text-[#c6d2f2]/35">
@@ -256,7 +449,6 @@ export default function Title() {
                 <div className="flex justify-between">
                   <dt className="text-[#c6d2f2]/40">Stage reached</dt>
                   <dd className="text-white">{save ? `${save.highestStage} / 10` : "—"}</dd>
-
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-[#c6d2f2]/40">Resonance shards</dt>
@@ -275,7 +467,7 @@ export default function Title() {
           </section>
         </main>
 
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-4">
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-2 lg:pt-3">
           <p className="flex items-center gap-2 text-[10px] uppercase tracking-[0.22em] text-[#c6d2f2]/30">
             <Keyboard className="h-3 w-3" /> Keyboard navigation enabled
           </p>
@@ -285,6 +477,37 @@ export default function Title() {
 
       {panel ? (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#04050b]/80 px-5 backdrop-blur-sm">
+          {/* Main Mode Panel */}
+          {panel === "main" && (
+            <MainModePanel
+              items={mainModeItems}
+              onSelect={select}
+              onBack={() => setPanel(null)}
+            />
+          )}
+
+          {/* Extras Panel */}
+          {panel === "extras" && (
+            <ExtrasPanel
+              items={extrasItems}
+              onSelect={select}
+              onBack={() => setPanel(null)}
+            />
+          )}
+
+          {/* Extra Modes Grid */}
+          {panel === "extraModes" && (
+            <ExtraModesGrid
+              modes={extraModeItems}
+              onSelect={(modeId) => {
+                const mode = extraModeItems.find((m) => m.id === modeId);
+                if (mode?.route) navigate(mode.route);
+              }}
+              onBack={() => setPanel("extras")}
+            />
+          )}
+
+          {/* Save Slots Panel (Load/New Game) */}
           {(panel === "load" || panel === "new") && (
             <SaveSlotsPanel
               slots={slots}
@@ -292,9 +515,11 @@ export default function Title() {
               mode={panel}
               onSelect={chooseSlot}
               onErase={eraseSave}
-              onBack={() => setPanel(null)}
+              onBack={() => setPanel("main")}
             />
           )}
+
+          {/* Settings Panel */}
           {panel === "settings" && (
             <SettingsPanel
               settings={save?.settings || {
@@ -311,6 +536,16 @@ export default function Title() {
               onBack={() => setPanel(null)}
             />
           )}
+
+          {/* Emblem Viewer */}
+          {panel === "emblems" && (
+            <EmblemViewer
+              save={save}
+              onBack={() => setPanel("extras")}
+            />
+          )}
+
+          {/* Confirm Overwrite Panel */}
           {panel === "confirm" && (
             <ConfirmPanel
               title={`Overwrite Slot ${String(pendingSlot || 1).padStart(2, "0")}?`}
@@ -323,6 +558,27 @@ export default function Title() {
               }}
             />
           )}
+
+          {/* Exit Confirm Panel */}
+          {panel === "exitConfirm" && (
+            <ExitConfirmPanel
+              onConfirm={handleExitConfirm}
+              onBack={() => setPanel(null)}
+            />
+          )}
+
+          {/* Extras sub-panels (replacing placeholders) */}
+          {panel === "profile" && <ProfilePanel save={save} onBack={() => setPanel("extras")} />}
+          {panel === "leaderboards" && <LeaderboardsPanel save={save} onBack={() => setPanel("extras")} />}
+          {panel === "achievements" && <AchievementsPanel save={save} onBack={() => setPanel("extras")} />}
+          {panel === "codex" && <CodexPanel save={save} onBack={() => setPanel("extras")} />}
+          {panel === "cheats" && <CheatsPanel save={save} onChange={(patch) => {
+            const next = writeSave({ settings: { ...(save?.settings || {}), ...patch } });
+            setSave(next);
+            setSlots(listSaveSlots());
+          }} onBack={() => setPanel("extras")} />}
+          {panel === "manual" && <ManualPanel save={save} onBack={() => setPanel("extras")} />}
+          {panel === "credits" && <CreditsPanel save={save} onBack={() => setPanel("extras")} />}
         </div>
       ) : null}
     </div>

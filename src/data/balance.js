@@ -728,7 +728,376 @@ export const CHEAT_BALANCE_CHANGELOG = [
 ];
 
 // ============================================================================
-// 13. DIALOGUE KEYS (placeholder structure; full lines in dialogue.js)
+// 13. ARCADE MODE BALANCE
+// ============================================================================
+
+/** Arcade mode configuration and progression.
+ *  unit: mixed per field. */
+export const ARCADE_BALANCE = {
+  /** Base lives for arcade run. unit: count; range: 1-5. */
+  baseLives: 3,
+  /** Lives gained per stage clear. unit: count; range: 0-1. */
+  livesPerClear: 0,
+  /** Max lives cap. unit: count; range: 3-9. */
+  maxLives: 3,
+  /** Health restored per stage clear (percent of max). unit: 0-1. */
+  healthRestorePerClear: 0.25,
+  /** Ammo restored per stage clear (percent of max). unit: 0-1. */
+  ammoRestorePerClear: 0.5,
+  /** Score per enemy kill. unit: points; range: 10-200. */
+  scorePerKill: 100,
+  /** Score per stage clear. unit: points; range: 500-5000. */
+  scorePerClear: 2000,
+  /** Score for no-damage stage clear. unit: points; range: 500-5000. */
+  scoreNoDamage: 1500,
+  /** Score per second under par time. unit: points/s; range: 10-100. */
+  scoreTimeBonus: 50,
+  /** Retry gem threshold. unit: score; range: 1000-10000. */
+  retryGemThreshold: 3000,
+  /** Score multiplier per stage (compounding). unit: multiplier; range: 1.0-1.5. */
+  stageScoreMult: 1.05,
+  /** Enemy HP multiplier per stage. unit: multiplier; range: 1.0-2.0. */
+  stageEnemyHpMult: 1.08,
+  /** Enemy damage multiplier per stage. unit: multiplier; range: 1.0-2.0. */
+  stageEnemyDmgMult: 1.05,
+  /** Enemy speed multiplier per stage. unit: multiplier; range: 1.0-1.5. */
+  stageEnemySpeedMult: 1.02,
+  /** Boss spawns on stage. unit: stage index; 10 = final. */
+  bossStage: 10,
+  /** Double jump unlocks at this stage. unit: stage index (1-based). */
+  leapUnlockStage: 4,
+  /** Weapon pick restriction: must pick 2 different weapons. unit: boolean. */
+  requireTwoWeapons: true,
+};
+
+/** Arcade mode variants (for future expansion). */
+export const ARCADE_MODES = {
+  classic: {
+    id: "classic", name: "Classic Gauntlet",
+    description: "10 stages, 3 lives, no checkpoints. Double jump at stage 4.",
+    stages: 10, lives: 3, continues: 0,
+    modifiers: {},
+    unlock: "default",
+  },
+  endless: {
+    id: "endless", name: "Endless Onslaught",
+    description: "Infinite procedural stages. Enemies scale infinitely. High score chase.",
+    stages: 999, lives: 3, continues: 0,
+    modifiers: { procedural: true, scaling: true },
+    unlock: "classicClear",
+  },
+  daily: {
+    id: "daily", name: "Daily Run",
+    description: "Same seed for everyone. One attempt per day. Global leaderboard.",
+    stages: 15, lives: 3, continues: 0,
+    modifiers: { fixedSeed: true, dailySeed: true, noContinues: true },
+    unlock: "classicClear",
+  },
+  bossRush: {
+    id: "bossRush", name: "Boss Rush",
+    description: "All bosses back-to-back. No regular enemies. Pure skill test.",
+    stages: 3, lives: 3, continues: 0,
+    modifiers: { bossesOnly: true, bossList: ["voidCore", "eclipseHeart"] },
+    unlock: "voidCoreDefeat",
+  },
+  gauntlet: {
+    id: "gauntlet", name: "Resonance Gauntlet",
+    description: "Harder classic with elite enemies, faster scaling. SS rank required.",
+    stages: 12, lives: 2, continues: 0,
+    modifiers: { eliteChance: 0.4, scalingMult: 1.5, noDamageRequiredForSS: true },
+    unlock: "S_rank_all_stages",
+  },
+};
+
+/** Arcade rewards (emblems, titles, cosmetics). */
+export const ARCADE_REWARDS = {
+  classicClear: { type: "emblem", id: "arcade_classic", name: "Arcade Emblem", code: "ARCADE-01", description: "Cleared Classic Gauntlet." },
+  endlessHighScore: { type: "title", id: "endless_survivor", name: "Endless Survivor", thresholds: [50000, 100000, 250000, 500000, 1000000] },
+  dailyTop100: { type: "emblem", id: "daily_champion", name: "Daily Champion", code: "DAILY-01", description: "Reached top 100 on a daily run." },
+  bossRushClear: { type: "emblem", id: "boss_rush", name: "Boss Rush Emblem", code: "BOSS-01", description: "Defeated all bosses in sequence." },
+  gauntletClear: { type: "emblem", id: "gauntlet_master", name: "Gauntlet Master", code: "GAUNT-01", description: "Completed Resonance Gauntlet." },
+  perfectRun: { type: "title", id: "flawless", name: "Flawless", description: "Zero damage, zero deaths, under par time on Classic." },
+};
+
+// --- Arcade balance changelog ---
+export const ARCADE_BALANCE_CHANGELOG = [
+  { field: "arcade.baseLives", old: 3, new: 3, reason: "Standard 3-life arcade format." },
+  { field: "arcade.modes", old: "single mode", new: "5 modes (classic, endless, daily, bossRush, gauntlet)", reason: "Phase 3D: Arcade overhaul with mode variety." },
+];
+
+// ============================================================================
+// 13b. EXTRA MODES (Time Trial, Training, Weekly)
+// ============================================================================
+
+/** Time Trial / Speedrun mode configuration.
+ *  Focused on pure speed with ghost data, split times, and par enforcement.
+ *  unit: mixed per field. */
+export const TIME_TRIAL_BALANCE = {
+  /** Lives for time trial. unit: count; range: 1-3. */
+  lives: 1,
+  /** Infinite continues but time continues on death. unit: boolean. */
+  continuesOnDeath: true,
+  /** Time penalty per death. unit: seconds; range: 5-60. */
+  deathPenalty: 10,
+  /** Show ghost of best run. unit: boolean. */
+  showGhost: true,
+  /** Ghost data source: "personalBest" | "worldRecord" | "friend". unit: string. */
+  ghostSource: "personalBest",
+  /** Split points per stage (auto at checkpoints + boss). unit: boolean. */
+  autoSplits: true,
+  /** Minimum par time to unlock time trial for a stage. unit: multiplier of par. */
+  unlockParMult: 1.5,
+  /** Score = par time / actual time * 10000 (higher = faster). unit: formula. */
+  scoreFormula: "parMs / actualMs * 10000",
+  /** Time trial stages available. unit: array of stage IDs. */
+  availableStages: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26],
+  /** Leaderboard tiers. unit: thresholds in ms. */
+  leaderboardTiers: {
+    bronze: 1.2,   // 120% of par
+    silver: 1.0,   // 100% of par
+    gold: 0.85,    // 85% of par
+    platinum: 0.7, // 70% of par
+    worldRecord: 0.5, // 50% of par
+  },
+};
+
+/** Training Grounds / Dojo mode configuration.
+ *  Practice arena with spawn controls, frame data, and invincibility options.
+ *  unit: mixed per field. */
+export const TRAINING_BALANCE = {
+  /** Infinite health. unit: boolean. */
+  infiniteHealth: true,
+  /** Infinite energy. unit: boolean. */
+  infiniteEnergy: true,
+  /** Infinite ammo. unit: boolean. */
+  infiniteAmmo: true,
+  /** No cooldowns. unit: boolean. */
+  noCooldowns: false,
+  /** Show hitboxes/hurtboxes. unit: boolean. */
+  showHitboxes: true,
+  /** Show frame data overlay. unit: boolean. */
+  showFrameData: true,
+  /** Enemy spawn controls. unit: object. */
+  spawnControls: {
+    /** Max simultaneous enemies. unit: count; range: 1-20. */
+    maxEnemies: 10,
+    /** Available enemy types. unit: array of variant IDs. */
+    availableTypes: ["rusher", "shielded", "flyer", "tank", "ranged", "support", "explosive", "summoner"],
+    /** Available affixes. unit: array of affix IDs. */
+    availableAffixes: ["armored", "regenerating", "explosive", "shielded", "swift", "berserk"],
+    /** Spawn positions. unit: array of {x, y}. */
+    spawnPoints: [
+      { x: 10, y: 10 }, { x: 20, y: 10 }, { x: 30, y: 10 },
+      { x: 10, y: 5 }, { x: 20, y: 5 }, { x: 30, y: 5 },
+    ],
+  },
+  /** Boss practice. unit: object. */
+  bossPractice: {
+    /** Available bosses. unit: array of boss IDs. */
+    availableBosses: ["voidCore", "eclipseHeart"],
+    /** Phase select. unit: boolean. */
+    phaseSelect: true,
+    /** Attack select. unit: boolean. */
+    attackSelect: true,
+    /** Invincible boss. unit: boolean. */
+    invincibleBoss: false,
+  },
+  /** Dummy settings for combo practice. unit: object. */
+  dummy: {
+    /** Dummy HP (0 = infinite). unit: HP. */
+    hp: 0,
+    /** Dummy behavior: "static" | "moving" | "fighting". unit: string. */
+    behavior: "static",
+    /** Counterattack after N hits. unit: count. */
+    counterAfter: 0,
+  },
+  /** Recording/playback. unit: object. */
+  recording: {
+    /** Max recording length. unit: seconds. */
+    maxLength: 60,
+    /** Auto-save best combo. unit: boolean. */
+    autoSaveBest: true,
+  },
+};
+
+/** Weekly Challenge configuration.
+ *  Rotating weekly modifier challenge with global leaderboard.
+ *  unit: mixed per field. */
+export const WEEKLY_CHALLENGE_BALANCE = {
+  /** Challenge rotates weekly (Monday reset). unit: boolean. */
+  weeklyRotation: true,
+  /** Seed derived from ISO week number. unit: boolean. */
+  seededFromWeek: true,
+  /** Number of stages. unit: count; range: 3-10. */
+  stages: 5,
+  /** Lives. unit: count; range: 1-3. */
+  lives: 2,
+  /** Continues. unit: count; range: 0-2. */
+  continues: 1,
+  /** Modifiers pool (1-3 applied per weekly). unit: array. */
+  modifierPool: [
+    { id: "lowHealth", name: "Fragile", desc: "Player HP ×0.5", playerHpMult: 0.5 },
+    { id: "noDash", name: "Grounded", desc: "Dash disabled", disableDash: true },
+    { id: "noAbilities", name: "Baseline", desc: "Abilities disabled", noAbilities: true },
+    { id: "lowAmmo", name: "Scarcity", desc: "Ammo ×0.3, no reload", ammoMult: 0.3, disableReload: true },
+    { id: "enemySpeed", name: "Haste", desc: "Enemy speed ×1.5", enemySpeedMult: 1.5 },
+    { id: "enemyHp", name: "Tanky", desc: "Enemy HP ×2.0", enemyHpMult: 2.0 },
+    { id: "eliteOnly", name: "Elite Corps", desc: "All enemies have affix", forcedAffix: true },
+    { id: "oneHit", name: "Glass Cannon", desc: "Player dies in 1 hit, damage ×3", playerHpMult: 0.1, playerDmgMult: 3.0 },
+    { id: "noHeal", name: "No Mercy", desc: "No health drops", disableHealing: true },
+    { id: "reverse", name: "Mirror", desc: "Stages mirrored horizontally", mirrorStage: true },
+    { id: "bossOnly", name: "Boss Gauntlet", desc: "Only boss fights", bossesOnly: true },
+    { id: "comboRequired", name: "Chain", desc: "Damage scales with combo (min 10)", comboDamageFloor: 10 },
+  ],
+  /** Score weights for weekly leaderboard. unit: object. */
+  scoreWeights: {
+    time: 0.3,
+    damageTaken: 0.2,
+    kills: 0.2,
+    combo: 0.15,
+    parries: 0.15,
+  },
+  /** Rewards for weekly placement. unit: object. */
+  rewards: {
+    participation: { orbs: 50, xp: 100 },
+    top100: { orbs: 500, xp: 1000, title: "Weekly Contender" },
+    top10: { orbs: 2000, xp: 5000, title: "Weekly Champion", emblem: "weekly_top10" },
+    top1: { orbs: 10000, xp: 25000, title: "Weekly Victor", emblem: "weekly_victor", cosmetic: "victor_skin" },
+  },
+};
+// ============================================================================
+// 12b. MUTATOR MODE BALANCE
+// ============================================================================
+
+/** Mutator Run configuration.
+ *  Custom modifier combinations with score multipliers.
+ *  unit: mixed per field. */
+export const MUTATOR_BALANCE = {
+  /** Available mutators. Each adds a score multiplier.
+   *  category: "player" | "enemy" | "world" | "misc"
+   *  scoreMult: additional multiplier (e.g. 0.25 = +25% score)
+   *  unit: mixed per field. */
+  mutatorPool: [
+    // Player modifiers (make run harder, increase score)
+    { id: "lowHealth", name: "FRAGILE", desc: "Player HP ×0.5", category: "player", playerHpMult: 0.5, scoreMult: 0.25 },
+    { id: "oneHit", name: "ONE-HIT", desc: "Player dies in 1 hit, damage ×2", category: "player", playerHpMult: 0.1, playerDmgMult: 2.0, scoreMult: 0.75 },
+    { id: "noDash", name: "GROUNDED", desc: "Dash disabled", category: "player", disableDash: true, scoreMult: 0.3 },
+    { id: "noAbilities", name: "BASELINE", desc: "All abilities disabled", category: "player", noAbilities: true, scoreMult: 0.4 },
+    { id: "lowAmmo", name: "SCARCITY", desc: "Ammo ×0.3, no reload", category: "player", ammoMult: 0.3, disableReload: true, scoreMult: 0.25 },
+    { id: "weakDamage", name: "WEAKENED", desc: "Player damage ×0.5", category: "player", playerDmgMult: 0.5, scoreMult: 0.2 },
+    { id: "noHeal", name: "NO MERCY", desc: "All healing disabled", category: "player", disableHealing: true, scoreMult: 0.3 },
+
+    // Enemy modifiers (make enemies stronger)
+    { id: "enemyHp", name: "TANKY ENEMIES", desc: "Enemy HP ×2.0", category: "enemy", enemyHpMult: 2.0, scoreMult: 0.25 },
+    { id: "enemySpeed", name: "HASTE", desc: "Enemy speed ×1.5", category: "enemy", enemySpeedMult: 1.5, scoreMult: 0.2 },
+    { id: "enemyDmg", name: "HIT HARDER", desc: "Enemy damage ×1.5", category: "enemy", enemyDmgMult: 1.5, scoreMult: 0.25 },
+    { id: "eliteOnly", name: "ELITE CORPS", desc: "All enemies have an affix", category: "enemy", forcedAffix: true, scoreMult: 0.35 },
+    { id: "moreEnemies", name: "HORDE", desc: "Double enemy spawns", category: "enemy", enemyCountMult: 2.0, scoreMult: 0.3 },
+
+    // World modifiers (change level structure)
+    { id: "mirrorStage", name: "MIRROR WORLD", desc: "Stages flipped horizontally", category: "world", mirrorStage: true, scoreMult: 0.15 },
+    { id: "bossesOnly", name: "BOSS GAUNTLET", desc: "No regular enemies, only bosses", category: "world", bossesOnly: true, scoreMult: 0.5 },
+    { id: "noCheckpoints", name: "NO SAFETY NET", desc: "Checkpoints disabled", category: "world", noCheckpoints: true, scoreMult: 0.3 },
+
+    // Misc modifiers
+    { id: "comboRequired", name: "CHAIN MASTER", desc: "Damage scales with combo (min 10)", category: "misc", comboDamageFloor: 10, scoreMult: 0.2 },
+    { id: "speedrun", name: "SPEED DEMON", desc: "Timer counts 2× faster", category: "misc", timerMult: 2.0, scoreMult: 0.15 },
+    { id: "lowGravity", name: "LOW GRAVITY", desc: "Jump height ×1.5, fall slower", category: "misc", gravityMult: 0.6, scoreMult: 0.1 },
+  ],
+
+  /** Score weights for mutator leaderboard. unit: object. */
+  scoreWeights: {
+    time: 0.3,
+    damageTaken: 0.2,
+    kills: 0.2,
+    combo: 0.15,
+    parryDodge: 0.15,
+  },
+
+  /** Show ghost replay of best run. unit: boolean. */
+  showGhost: true,
+};
+
+// --- Extra modes balance changelog ---
+export const EXTRA_MODES_BALANCE_CHANGELOG = [
+  { mode: "timeTrial", change: "added: ghost system, splits, par enforcement", reason: "Phase 3E: Dedicated speedrun mode." },
+  { mode: "training", change: "added: spawn controls, frame data, boss practice", reason: "Phase 3E: Practice/learning mode." },
+  { mode: "weekly", change: "added: rotating modifiers, weekly leaderboard", reason: "Phase 3E: Fresh weekly content." },
+];
+
+// ============================================================================
+// 14. ABILITY UPGRADES (per-rank effects and unlock costs)
+// ============================================================================
+
+/** Ability upgrade definitions. Each ability has 2 ranks with specific effects.
+ *  unit: mixed per field; cost in orbs. */
+export const ABILITY_UPGRADES = {
+  leap: { 1: { effect: "extraJumps=1", cost: 0 }, 2: { effect: "extraJumps=2", cost: 100 } },
+  phase: { 1: { effect: "dashIframes=0.20", cost: 0 }, 2: { effect: "verticalDash=true", cost: 150 } },
+  glide: { 1: { effect: "glideSpeed=54", cost: 0 }, 2: { effect: "horizontalFloat=true, glideSpeed=48", cost: 120 } },
+  magnet: { 1: { effect: "radius=128, speed=190", cost: 0 }, 2: { effect: "radius=220, speed=280", cost: 100 } },
+  overdrive: { 1: { effect: "damageMult=1.10", cost: 0 }, 2: { effect: "damageMult=1.20", cost: 200 } },
+  wallcling: { 1: { effect: "slideSpeed=0.35x", cost: 0 }, 2: { effect: "slideSpeed=0 (stop)", cost: 120 } },
+  resonantShield: { 1: { effect: "perfectParryPulse=true", cost: 80 }, 2: { effect: "reflectProjectiles=true", cost: 200 } },
+  dashStrike: { 1: { effect: "dashDamage=30, pierce=true", cost: 100 }, 2: { effect: "dashDamage=50, shockwave=true", cost: 250 } },
+  energySiphon: { 1: { effect: "stealEnergy=5", cost: 80 }, 2: { effect: "stealEnergy=12, healHP=2", cost: 200 } },
+  quickReload: { 1: { effect: "reloadCdMult=0.7", cost: 80 }, 2: { effect: "reloadCdMult=0.5", cost: 180 } },
+  perfectParry: { 1: { effect: "perfectWindow+=0.05", cost: 100 }, 2: { effect: "autoParryFatal=true", cost: 300 } },
+  airDash: { 1: { effect: "extraAirDashes=1", cost: 120 }, 2: { effect: "extraAirDashes=2", cost: 280 } },
+  gravityWell: { 1: { effect: "radius=120, duration=2.0", cost: 150 }, 2: { effect: "radius=180, duration=3.0", cost: 300 } },
+  chainPulse: { 1: { effect: "extraChain=1, chainMult=0.6", cost: 120 }, 2: { effect: "extraChain=2, chainMult=0.8", cost: 280 } },
+  voidBlink: { 1: { effect: "blinkToMarked=true", cost: 150 }, 2: { effect: "executeOnBlink=true", cost: 300 } },
+  pulseWave: { 1: { effect: "radius=80, damage=40", cost: 100 }, 2: { effect: "radius=160, damage=60", cost: 250 } },
+  criticalFocus: { 1: { effect: "critChance=0.25 at combo>20", cost: 150 }, 2: { effect: "critChance=0.50 at combo>40", cost: 300 } },
+  resonanceBurst: { 1: { effect: "energyCost=50, radius=400", cost: 200 }, 2: { effect: "energyCost=35, radius=500", cost: 400 } },
+};
+
+/** Ability unlock sources and base costs (orbs). */
+export const ABILITY_UNLOCKS = {
+  leap: { source: "secretStage11", cost: 0 },
+  phase: { source: "secretStage12", cost: 0 },
+  glide: { source: "secretStage13", cost: 0 },
+  magnet: { source: "secretStage14", cost: 0 },
+  overdrive: { source: "secretStage15", cost: 0 },
+  wallcling: { source: "abilityUpgrade", cost: 50 },
+  resonantShield: { source: "shop", cost: 150 },
+  dashStrike: { source: "shop", cost: 180 },
+  energySiphon: { source: "shop", cost: 120 },
+  quickReload: { source: "shop", cost: 100 },
+  perfectParry: { source: "shop", cost: 200 },
+  airDash: { source: "secretStage16", cost: 0 },
+  gravityWell: { source: "shop", cost: 250 },
+  chainPulse: { source: "shop", cost: 220 },
+  voidBlink: { source: "shop", cost: 250 },
+  pulseWave: { source: "shop", cost: 180 },
+  criticalFocus: { source: "challengeReward", cost: 0 },
+  resonanceBurst: { source: "postgameReward", cost: 0 },
+};
+
+// ============================================================================
+// 13c. ABILITY BALANCE CHANGELOG
+// ============================================================================
+
+export const ABILITY_BALANCE_CHANGELOG = [
+  { ability: "leap", change: "retuned: rank 2 now triple jump", reason: "More consistent with other movement abilities." },
+  { ability: "phase", change: "retuned: dash i-frames for all, vertical dash at rank 2", reason: "Phase dash now a real defensive tool for everyone." },
+  { ability: "overdrive", change: "retuned: 10%/20% damage (was 15%/30%)", reason: "Toned down to leave room for other damage abilities." },
+  { ability: "resonantShield", change: "new: perfect parry pulse + reflect", reason: "Core defensive ability synergizing with parry system." },
+  { ability: "dashStrike", change: "new: dash deals damage + shockwave", reason: "Rewards aggressive dash usage." },
+  { ability: "energySiphon", change: "new: melee steals energy/HP", reason: "Supports melee builds and energy-heavy weapons." },
+  { ability: "quickReload", change: "new: reload cooldown reduction", reason: "Quality of life for ammo-heavy weapons." },
+  { ability: "perfectParry", change: "new: larger window + auto-parry", reason: "High-skill ceiling defensive option." },
+  { ability: "airDash", change: "new: extra air dashes", reason: "Pure mobility; enables aerial combat chains." },
+  { ability: "gravityWell", change: "new: pulls enemies", reason: "Area control; synergizes with Frostbell." },
+  { ability: "chainPulse", change: "new: extra chain targets", reason: "Synergizes with Stormfork and Seeker." },
+  { ability: "voidBlink", change: "new: blink to marked target", reason: "Synergizes with Duskblade void marks." },
+  { ability: "pulseWave", change: "new: radial wave on perfect parry", reason: "Rewards perfect parry timing; synergizes with Starfang." },
+  { ability: "criticalFocus", change: "new: combo-based crit chance", reason: "Rewards high combo maintenance." },
+  { ability: "resonanceBurst", change: "new: screen-clear ult", reason: "Ultimate ability for energy-rich builds." },
+];
+
+// ============================================================================
+// 15. DIALOGUE KEYS (placeholder structure; full lines in dialogue.js)
 // ============================================================================
 
 /** Dialogue event keys. All dialogue text lives in a data file keyed by stage/event.
@@ -747,7 +1116,7 @@ export const DIALOGUE_KEYS = {
 };
 
 // ============================================================================
-// 14. STAGE DEFINITIONS (par times, unlock conditions)
+// 16. STAGE DEFINITIONS (par times, unlock conditions)
 // ============================================================================
 
 /** Stage metadata used by select screens and ranking. unit: mixed. */
@@ -771,3 +1140,161 @@ export const STAGE_META = {
   25: { name: "Solar Rupture", world: 3, parTime: 220, secretHint: "Reach the sun before it sets." },
   26: { name: "Eclipse Heart", world: 3, parTime: 240, secretHint: "The heart beats once per phase." },
 };
+
+// ============================================================================
+// 17. VISUAL QUALITY PRESETS
+// ============================================================================
+
+/** Quality presets for particles, parallax, filters. Adjusted in Settings.
+ *  unit: mixed per field. */
+export const QUALITY_PRESETS = {
+  low: {
+    name: "Low",
+    particleMult: 0.3,
+    trailMult: 0.2,
+    enableRings: false,
+    enableGlow: false,
+    enableDistortion: false,
+    enableMusic: true,
+    maxParticles: 64,
+    parallaxLayers: 2,
+    enableScanlines: false,
+    enableVignette: false,
+    description: "Maximum performance. Minimal effects.",
+  },
+  medium: {
+    name: "Medium",
+    particleMult: 0.7,
+    trailMult: 0.5,
+    enableRings: true,
+    enableGlow: true,
+    enableDistortion: false,
+    enableMusic: true,
+    maxParticles: 192,
+    parallaxLayers: 3,
+    enableScanlines: true,
+    enableVignette: true,
+    description: "Balanced visuals and performance.",
+  },
+  high: {
+    name: "High",
+    particleMult: 1.0,
+    trailMult: 1.0,
+    enableRings: true,
+    enableGlow: true,
+    enableDistortion: true,
+    enableMusic: true,
+    maxParticles: 512,
+    parallaxLayers: 5,
+    enableScanlines: true,
+    enableVignette: true,
+    description: "Full visual fidelity. Best on desktop.",
+  },
+};
+
+/** Default quality preset. */
+export const DEFAULT_QUALITY = "medium";
+
+// --- Quality changelog ---
+export const QUALITY_CHANGELOG = [
+  { field: "quality.presets", old: "none", new: "low/medium/high with particle/parallax/filter scaling", reason: "Phase 5C: Quality presets for performance scaling." },
+];
+
+// ============================================================================
+// 18. WORLD THEMES & BACKGROUND LAYERS (Phase 5A)
+// ============================================================================
+
+/** World theme definitions with parallax layer configs.
+ *  Each theme has 3-5 parallax layers for depth.
+ *  unit: mixed per field. */
+export const WORLD_THEMES = {
+  orbital: {
+    name: "Ruined Orbital Station",
+    palette: "blue",
+    layers: [
+      { type: "color", color: "#0a0e1a", speed: 0, z: -100 },
+      { type: "stars", density: 0.002, color: "#ffffff", speed: 0.01, size: 1, twinkle: true, z: -90 },
+      { type: "nebula", color: "#1a2a4a", speed: 0.02, scale: 2.0, alpha: 0.3, z: -80 },
+      { type: "debris", density: 0.0005, sprites: ["debris1", "debris2"], speed: 0.05, scale: 1.5, z: -60 },
+      { type: "horizon", color: "#2a3a5a", speed: 0.1, height: 80, z: -40 },
+    ],
+    ambientColor: "#1a2a4a",
+    fogColor: "#0a0e1a",
+    musicBase: "orbital_station",
+  },
+  void: {
+    name: "Void Rift",
+    palette: "purple",
+    layers: [
+      { type: "color", color: "#0d051a", speed: 0, z: -100 },
+      { type: "voidStars", density: 0.0015, color: "#8a4fff", speed: 0.005, size: 2, pulse: true, z: -90 },
+      { type: "riftMist", color: "#2a0a4a", speed: 0.015, scale: 3.0, alpha: 0.4, z: -80 },
+      { type: "energyRibbons", density: 3, color: "#a78bfa", speed: 0.03, width: 4, z: -50 },
+      { type: "horizon", color: "#3a1a5a", speed: 0.08, height: 100, z: -30 },
+    ],
+    ambientColor: "#2a0a4a",
+    fogColor: "#0d051a",
+    musicBase: "void_rift",
+  },
+  eclipse: {
+    name: "Eclipse Desert",
+    palette: "brown",
+    layers: [
+      { type: "color", color: "#1a0f05", speed: 0, z: -100 },
+      { type: "dust", density: 0.003, color: "#4a3a2a", speed: 0.02, size: 1, z: -90 },
+      { type: "dunes", color: "#2a1f10", speed: 0.05, height: 60, layers: 3, z: -70 },
+      { type: "sunGlow", color: "#ff6b2a", speed: 0.01, radius: 200, alpha: 0.2, z: -60 },
+      { type: "horizon", color: "#3a2a15", speed: 0.12, height: 90, z: -40 },
+    ],
+    ambientColor: "#3a2a15",
+    fogColor: "#1a0f05",
+    musicBase: "eclipse_desert",
+  },
+  crystal: {
+    name: "Crystal Caverns",
+    palette: "cyan",
+    layers: [
+      { type: "color", color: "#051a1a", speed: 0, z: -100 },
+      { type: "crystalShine", density: 0.001, color: "#7af6c8", speed: 0.008, size: 3, refract: true, z: -90 },
+      { type: "caveWalls", color: "#1a3a3a", speed: 0.04, height: 120, layers: 2, z: -70 },
+      { type: "bioluminescence", density: 0.002, color: "#4be3ff", speed: 0.02, pulse: true, size: 2, z: -50 },
+      { type: "horizon", color: "#1a4a4a", speed: 0.1, height: 80, z: -30 },
+    ],
+    ambientColor: "#1a3a3a",
+    fogColor: "#051a1a",
+    musicBase: "crystal_caverns",
+  },
+  singularity: {
+    name: "Singularity Core",
+    palette: "violet",
+    layers: [
+      { type: "color", color: "#0a051a", speed: 0, z: -100 },
+      { type: "eventHorizon", density: 0.005, color: "#ff3d8b", speed: 0.03, size: 2, spiral: true, z: -90 },
+      { type: "gravityLens", color: "#2a0a3a", speed: 0.01, scale: 4.0, alpha: 0.5, distort: true, z: -70 },
+      { type: "particleRing", density: 8, color: "#a78bfa", speed: 0.05, radius: 150, z: -50 },
+      { type: "horizon", color: "#1a0a2a", speed: 0.05, height: 60, z: -30 },
+    ],
+    ambientColor: "#1a0a2a",
+    fogColor: "#0a051a",
+    musicBase: "singularity_core",
+  },
+  postgame: {
+    name: "Eclipse Heart",
+    palette: "pink",
+    layers: [
+      { type: "color", color: "#1a0a1a", speed: 0, z: -100 },
+      { type: "ash", density: 0.004, color: "#3a2a2a", speed: 0.015, size: 1, z: -90 },
+      { type: "ruinedStructures", color: "#2a1a2a", speed: 0.06, height: 100, layers: 2, z: -70 },
+      { type: "emberGlow", density: 0.002, color: "#ff9f45", speed: 0.02, pulse: true, size: 3, z: -50 },
+      { type: "horizon", color: "#3a1a2a", speed: 0.1, height: 80, z: -40 },
+    ],
+    ambientColor: "#2a1a2a",
+    fogColor: "#1a0a1a",
+    musicBase: "eclipse_heart",
+  },
+};
+
+// --- World themes changelog ---
+export const WORLD_THEMES_CHANGELOG = [
+  { field: "worldThemes", old: "simple gradient + clouds", new: "5 themes with 5 parallax layers each", reason: "Phase 5A: Rich parallax backgrounds per world." },
+];

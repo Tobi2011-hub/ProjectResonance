@@ -16,6 +16,10 @@ import Stage from './pages/Stage';
 import Shop from './pages/Shop';
 import ChallengeMode from './pages/ChallengeMode';
 import ArcadeMode from './pages/ArcadeMode';
+import TimeTrialMode from './pages/TimeTrialMode';
+import TrainingMode from './pages/TrainingMode';
+import WeeklyChallengeMode from './pages/WeeklyChallengeMode';
+import MutatorMode from './pages/MutatorMode';
 import { loadSave } from '@/game/core';
 
 const AuthenticatedApp = () => {
@@ -43,18 +47,22 @@ const AuthenticatedApp = () => {
 
   // Render the main app
   return (
-    <Routes>
-      {/* Add your page Route elements here */}
-      <Route path="/" element={<Title />} />
-      <Route path="/customize" element={<Customize />} />
-      <Route path="/world" element={<WorldMap />} />
-      <Route path="/new-world" element={<NewWorldMap />} />
-      <Route path="/stage/:stage" element={<Stage />} />
-      <Route path="/level-select-map" element={<ChallengeMode />} />
-      <Route path="/arcade" element={<ArcadeMode />} />
-      <Route path="/shop" element={<Shop />} />
-      <Route path="*" element={<PageNotFound />} />
-    </Routes>
+<Routes>
+        {/* Add your page Route elements here */}
+        <Route path="/" element={<Title />} />
+        <Route path="/customize" element={<Customize />} />
+        <Route path="/world" element={<WorldMap />} />
+        <Route path="/new-world" element={<NewWorldMap />} />
+        <Route path="/stage/:stage" element={<Stage />} />
+        <Route path="/level-select-map" element={<ChallengeMode />} />
+        <Route path="/arcade" element={<ArcadeMode />} />
+        <Route path="/timetrial" element={<TimeTrialMode />} />
+        <Route path="/training" element={<TrainingMode />} />
+        <Route path="/weekly" element={<WeeklyChallengeMode />} />
+        <Route path="/mutator" element={<MutatorMode />} />
+        <Route path="/shop" element={<Shop />} />
+        <Route path="*" element={<PageNotFound />} />
+      </Routes>
   );
 };
 

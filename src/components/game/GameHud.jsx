@@ -106,6 +106,15 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
                 <PixelFontText text="COINS" className="text-[7px] text-[#ffd166]/60" spacing={0.04} />
               </div>
             ) : null}
+            <div className="pa-hud-secondary mt-1.5 inline-flex items-center gap-1.5 border border-[#4be3ff]/30 bg-[#051a2a]/80 px-2 py-1">
+              <Clock3 className="h-3.5 w-3.5 text-[#4be3ff]" />
+              <span className="pa-pixel text-[9px] font-bold text-[#4be3ff]">
+                {hud.fps || 0} FPS
+              </span>
+              <span className="pa-pixel text-[7px] text-[#4be3ff]/60">
+                {hud.avgFrameTime ? `${hud.avgFrameTime}ms` : "--"}
+              </span>
+            </div>
           </div>
 
           <div className="pa-hud-center min-w-0 flex-1 text-center">
