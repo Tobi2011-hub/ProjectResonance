@@ -18,6 +18,9 @@ import {
   stageStars,
   totalStars,
   visibleStoryMaxStars,
+  SAVE_KEY,
+  SAVE_SLOT_COUNT,
+  ACTIVE_SAVE_SLOT_KEY,
 } from "@/game/core";
 import { CHEAT_CODES } from "@/data/balance";
 import { ARCADE_REWARDS } from "@/data/balance";
@@ -364,13 +367,14 @@ export function SettingsPanel({ settings, onChange, onBack, onFullscreenToggle }
   // Data tab functions
   const exportSave = () => {
     try {
-      const saveData = localStorage.getItem("pa_save");
+      const slot = Number(localStorage.getItem(ACTIVE_SAVE_SLOT_KEY)) || 1;
+      const saveData = localStorage.getItem(`${SAVE_KEY}-slot-${slot}`);
       if (saveData) {
         const blob = new Blob([saveData], { type: "application/json" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `resonance-save-${Date.now()}.json`;
+        a.download = `resonance-save-slot-${slot}-${Date.now()}.json`;
         a.click();
         URL.revokeObjectURL(url);
         setNotice("SAVE EXPORTED");
@@ -386,9 +390,10 @@ export function SettingsPanel({ settings, onChange, onBack, onFullscreenToggle }
       try {
         const data = JSON.parse(e.target.result);
         if (data && data.version) {
-          localStorage.setItem("pa_save", JSON.stringify(data));
+          const slot = Number(localStorage.getItem(ACTIVE_SAVE_SLOT_KEY)) || 1;
+          localStorage.setItem(`${SAVE_KEY}-slot-${slot}`, JSON.stringify(data));
           onChange({}); // Trigger reload
-          setNotice("SAVE IMPORTED â€” RELOADING");
+          setNotice("SAVE IMPORTED \u2014 RELOADING");
           setTimeout(() => window.location.reload(), 1000);
         } else {
           setNotice("INVALID SAVE FILE");
@@ -402,11 +407,12 @@ export function SettingsPanel({ settings, onChange, onBack, onFullscreenToggle }
 
   const clearAllSaves = () => {
     if (confirm("DELETE ALL SAVE SLOTS? This cannot be undone.")) {
-      localStorage.removeItem("pa_save");
-      localStorage.removeItem("pa_slot_1");
-      localStorage.removeItem("pa_slot_2");
-      localStorage.removeItem("pa_slot_3");
-      setNotice("ALL SAVES CLEARED â€” RELOADING");
+      for (let i = 1; i <= SAVE_SLOT_COUNT; i += 1) {
+        localStorage.removeItem(`${SAVE_KEY}-slot-${i}`);
+      }
+      localStorage.removeItem(SAVE_KEY);
+      localStorage.removeItem(ACTIVE_SAVE_SLOT_KEY);
+      setNotice("ALL SAVES CLEARED \u2014 RELOADING");
       setTimeout(() => window.location.reload(), 1000);
     }
   };

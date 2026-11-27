@@ -282,6 +282,14 @@ function resolveDynamicsY(actor, world, dir) {
   return null;
 }
 
+/**
+ * Move an actor horizontally with collision detection against the world.
+ * Steps in small increments to prevent tunneling through thin walls.
+ * @param {Object} actor - Entity with x, y, w, h, vx properties.
+ * @param {number} dx - Desired horizontal movement in pixels.
+ * @param {Object} world - World object with solid(tx, ty) method.
+ * @returns {boolean} True if a collision occurred.
+ */
 export function moveActorX(actor, dx, world) {
   if (!dx) return false;
   let remaining = dx;
@@ -320,6 +328,14 @@ export function moveActorX(actor, dx, world) {
   return hit;
 }
 
+/**
+ * Move an actor vertically with collision detection against the world.
+ * Steps in small increments to prevent tunneling through floors/ceilings.
+ * @param {Object} actor - Entity with x, y, w, h, vy properties.
+ * @param {number} dy - Desired vertical movement in pixels.
+ * @param {Object} world - World object with solid(tx, ty) method.
+ * @returns {string|null} "ground", "ceiling", or null if no collision.
+ */
 export function moveActorY(actor, dy, world) {
   if (!dy) return null;
   let remaining = dy;
@@ -358,14 +374,34 @@ export function moveActorY(actor, dy, world) {
   return hit;
 }
 
+/**
+ * Check if two axis-aligned rectangles overlap.
+ * @param {Object} a - Rectangle with x, y, w, h.
+ * @param {Object} b - Rectangle with x, y, w, h.
+ * @returns {boolean} True if rectangles intersect.
+ */
 export function overlaps(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
+/**
+ * Clamp a value between a minimum and maximum.
+ * @param {number} value - Value to clamp.
+ * @param {number} min - Minimum allowed value.
+ * @param {number} max - Maximum allowed value.
+ * @returns {number} Clamped value.
+ */
 export function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
+/**
+ * Move a value toward a target by a fixed step.
+ * @param {number} value - Current value.
+ * @param {number} target - Target value.
+ * @param {number} delta - Maximum step size.
+ * @returns {number} New value moved toward target.
+ */
 export function approach(value, target, delta) {
   if (value < target) return Math.min(value + delta, target);
   return Math.max(value - delta, target);
@@ -439,6 +475,12 @@ const LABELS = {
   Equal: "=",
 };
 
+/**
+ * Convert a KeyboardEvent.code string to a human-readable label.
+ * Handles Key, Digit, Numpad, Arrow prefixes and special keys.
+ * @param {string} code - KeyboardEvent.code (e.g., "KeyZ", "ArrowLeft").
+ * @returns {string} Display label (e.g., "Z", "LEFT").
+ */
 export function keyLabel(code) {
   if (!code) return "—";
   if (LABELS[code]) return LABELS[code];
@@ -623,10 +665,19 @@ function context() {
   return ctx;
 }
 
+/**
+ * Set the global SFX volume (0..1).
+ * @param {number} value - Volume level.
+ */
 export function setSfxVolume(value) {
   volume = Math.max(0, Math.min(1, value));
 }
 
+/**
+ * Play a synthesized sound effect by name.
+ * Creates an AudioContext, builds a tone envelope, and plays it.
+ * @param {string} name - SFX name (e.g., "jump", "hit", "select", "dash").
+ */
 export function sfx(name) {
   const audio = context();
   if (!audio || volume <= 0) return;
@@ -729,6 +780,10 @@ export function sfx(name) {
 //  to shake() (smaller is gentler). Players can turn shake off in Settings.
 // ---------------------------------------------------------------------------
 
+/**
+ * Create a fresh effects container with empty arrays for particles, sparks, rings, shake, flashes.
+ * @returns {Object} Effects state object.
+ */
 export function createEffects() {
   return {
     particles: [],
@@ -739,6 +794,13 @@ export function createEffects() {
   };
 }
 
+/**
+ * Emit a radial burst of particles at a position.
+ * @param {Object} effects - Effects container from createEffects().
+ * @param {number} x - Center X coordinate.
+ * @param {number} y - Center Y coordinate.
+ * @param {Object} options - Particle options: count, color, speed, gravity, life, size, spread, angle.
+ */
 export function burst(effects, x, y, options = {}) {
   const {
     count = 8,
@@ -770,6 +832,14 @@ export function burst(effects, x, y, options = {}) {
   }
 }
 
+/**
+ * Emit directional sparks (short lines) at a position.
+ * @param {Object} effects - Effects container.
+ * @param {number} x - Center X.
+ * @param {number} y - Center Y.
+ * @param {number} dir - Direction (1 = right, -1 = left).
+ * @param {Object} options - Spark options: color, count, speed, life.
+ */
 export function spark(effects, x, y, dir, options = {}) {
   const { color = "#ffffff", count = 7, speed = 240, life = 0.28 } = options;
   const sparkCount = Math.ceil(count * 1.2);
@@ -790,11 +860,27 @@ export function spark(effects, x, y, dir, options = {}) {
   }
 }
 
+/**
+ * Emit an expanding ring effect at a position.
+ * @param {Object} effects - Effects container.
+ * @param {number} x - Center X.
+ * @param {number} y - Center Y.
+ * @param {number} radius - Initial radius.
+ * @param {string} color - CSS color string.
+ * @param {number} life - Lifetime in seconds.
+ */
 export function ring(effects, x, y, radius, color = "#ffffff", life = 0.3) {
   const boostedLife = life * 1.18;
   effects.rings.push({ x, y, radius: radius * 1.08, color, life: boostedLife, max: boostedLife });
 }
 
+/**
+ * Emit small dust particles when landing on ground.
+ * @param {Object} effects - Effects container.
+ * @param {number} x - X position.
+ * @param {number} y - Y position.
+ * @param {number} dir - Direction (1 = right, -1 = left).
+ */
 export function dust(effects, x, y, dir = 0) {
   for (let i = 0; i < 3; i += 1) {
     effects.particles.push({
@@ -811,14 +897,34 @@ export function dust(effects, x, y, dir = 0) {
   }
 }
 
+/**
+ * Add screen shake to the effects container.
+ * @param {Object} effects - Effects container.
+ * @param {number} amount - Shake intensity to add (capped at 14).
+ */
 export function shake(effects, amount) {
   effects.shake = Math.min(14, effects.shake + amount);
 }
 
+/**
+ * Add a radial flash effect at a position.
+ * @param {Object} effects - Effects container.
+ * @param {number} x - Center X.
+ * @param {number} y - Center Y.
+ * @param {number} radius - Flash radius.
+ * @param {string} color - CSS color string.
+ */
 export function addFlash(effects, x, y, radius, color = "#ffe066") {
   effects.flashes.push({ x, y, radius: radius * 1.08, color, life: 0.32, max: 0.32 });
 }
 
+/**
+ * Update all effect timers and positions for one frame.
+ * Removes expired particles, sparks, rings, and flashes.
+ * Decays screen shake over time.
+ * @param {Object} effects - Effects container.
+ * @param {number} dt - Delta time in seconds.
+ */
 export function updateEffects(effects, dt) {
   effects.shake = Math.max(0, effects.shake - dt * 30);
   effects.particles = effects.particles.filter((p) => {
@@ -846,6 +952,14 @@ export function updateEffects(effects, dt) {
   });
 }
 
+/**
+ * Draw all active effects to the canvas.
+ * Renders flashes, particles, sparks, and rings with camera offset.
+ * @param {CanvasRenderingContext2D} ctx - Canvas 2D context.
+ * @param {Object} effects - Effects container.
+ * @param {number} camX - Camera X offset.
+ * @param {number} camY - Camera Y offset.
+ */
 export function drawEffects(ctx, effects, camX, camY = 0) {
   effects.flashes.forEach((flash) => {
     const t = flash.life / flash.max;
@@ -894,6 +1008,11 @@ export function drawEffects(ctx, effects, camX, camY = 0) {
   ctx.globalAlpha = 1;
 }
 
+/**
+ * Get a random screen shake offset for the current frame.
+ * @param {Object} effects - Effects container.
+ * @returns {Object} Offset with x, y properties (0 if no shake).
+ */
 export function shakeOffset(effects) {
   if (effects.shake <= 0) return { x: 0, y: 0 };
   const amount = effects.shake;
@@ -1054,17 +1173,32 @@ function isValidSaveSlot(slot) {
   return Number.isInteger(slot) && slot >= 1 && slot <= SAVE_SLOT_COUNT;
 }
 
+/**
+ * Get the currently active save slot number (1-3).
+ * Reads from localStorage, defaults to slot 1.
+ * @returns {number} Active save slot (1-3).
+ */
 export function getActiveSaveSlot() {
   const slot = Number(localStorage.getItem(ACTIVE_SAVE_SLOT_KEY));
   return isValidSaveSlot(slot) ? slot : 1;
 }
 
+/**
+ * Set the active save slot and load that slot's save.
+ * @param {number} slot - Save slot number (1-3).
+ * @returns {Object|null} The loaded save data, or null if invalid.
+ * @throws {RangeError} If slot is not 1-3.
+ */
 export function setActiveSaveSlot(slot) {
   if (!isValidSaveSlot(slot)) throw new RangeError(`Save slot must be between 1 and ${SAVE_SLOT_COUNT}.`);
   localStorage.setItem(ACTIVE_SAVE_SLOT_KEY, String(slot));
   return loadSave(slot);
 }
 
+/**
+ * Get all save slots with their data for the UI.
+ * @returns {Array} Array of {id, save} objects for each slot.
+ */
 export function listSaveSlots() {
   return Array.from({ length: SAVE_SLOT_COUNT }, (_, index) => {
     const id = index + 1;
@@ -1072,6 +1206,13 @@ export function listSaveSlots() {
   });
 }
 
+/**
+ * Load a save from localStorage with migration and normalization.
+ * Handles v1/v2 -> v3 migration, legacy keys, and empty/corrupted data.
+ * @param {number} slot - Save slot to load (1-3), defaults to active slot.
+ * @returns {Object|null} Normalized save object, or null if not found/corrupted.
+ * @throws {RangeError} If slot is not 1-3.
+ */
 export function loadSave(slot = getActiveSaveSlot()) {
   if (!isValidSaveSlot(slot)) throw new RangeError(`Save slot must be between 1 and ${SAVE_SLOT_COUNT}.`);
   try {
@@ -1181,6 +1322,12 @@ export function normalizeAbilityLoadout(loadout, unlockedAbilities) {
   }, []);
 }
 
+/**
+ * Write a partial save update to the active slot.
+ * Merges patch with current save, handles cheat flags, stars, armor, settings, abilities, coins.
+ * @param {Object} patch - Partial save fields to update.
+ * @returns {Object} The new complete save object.
+ */
 export function writeSave(patch) {
   const current = loadSave() || createDefaultSave();
   const next = { ...current, ...patch, savedAt: new Date().toISOString() };
@@ -1215,11 +1362,20 @@ export function writeSave(patch) {
   return next;
 }
 
+/**
+ * Check if any save data exists in the active slot.
+ * @returns {boolean} True if a save exists.
+ */
 export function hasSave() {
   const save = loadSave();
   return Boolean(save);
 }
 
+/**
+ * Clear a save slot (and legacy key if slot 1).
+ * @param {number} slot - Save slot to clear (1-3), defaults to active slot.
+ * @throws {RangeError} If slot is not 1-3.
+ */
 export function clearSave(slot = getActiveSaveSlot()) {
   if (!isValidSaveSlot(slot)) throw new RangeError(`Save slot must be between 1 and ${SAVE_SLOT_COUNT}.`);
   localStorage.removeItem(saveSlotKey(slot));
@@ -1229,15 +1385,32 @@ export function clearSave(slot = getActiveSaveSlot()) {
   }
 }
 
+/**
+ * Count how many stars were collected in a specific stage.
+ * @param {Object} save - Save object.
+ * @param {number} stage - Stage number.
+ * @returns {number} Number of stars collected (0-6).
+ */
 export function stageStars(save, stage) {
   const list = save?.stars?.[stage] || [];
   return list.filter(Boolean).length;
 }
 
+/**
+ * Count total stars collected across all original campaign stages.
+ * @param {Object} save - Save object.
+ * @returns {number} Total stars.
+ */
 export function totalStars(save) {
   return Object.entries(save?.stars || {}).reduce((sum, [stage, list]) => ORIGINAL_STAGES.includes(Number(stage)) ? sum + list.filter(Boolean).length : sum, 0);
 }
 
+/**
+ * Check if all collectibles (stars + coins) have been collected for a list of stages.
+ * @param {Object} save - Save object.
+ * @param {Array<number>} stages - Stage numbers to check.
+ * @returns {boolean} True if all collectibles found.
+ */
 export function hasAllStageCollectibles(save, stages) {
   return stages.every((stage) => {
     const needed = stage === 10 ? 1 : 5;
@@ -1245,30 +1418,63 @@ export function hasAllStageCollectibles(save, stages) {
   });
 }
 
+/**
+ * Check if the postgame (New World) has been unlocked.
+ * Requires all original stages cleared with S-rank and all collectibles found.
+ * @param {Object} save - Save object.
+ * @returns {boolean} True if postgame is unlocked.
+ */
 export function hasPostgameUnlock(save) {
   if (!save) return false;
   const stages = ORIGINAL_STAGES;
   return stages.every((stage) => (save.cleared || []).includes(stage) && save.storyRanks?.[stage] === "S") && hasAllStageCollectibles(save, stages);
 }
 
+/**
+ * Check if the final secret content has been unlocked.
+ * Requires postgame unlock plus all New World stages cleared with S-rank and collectibles.
+ * @param {Object} save - Save object.
+ * @returns {boolean} True if final secret is unlocked.
+ */
 export function hasFinalSecretUnlock(save) {
   if (!save || !hasPostgameUnlock(save)) return false;
   const stages = NEW_WORLD_STAGES;
   return stages.every((stage) => (save.cleared || []).includes(stage) && save.storyRanks?.[stage] === "S") && hasAllStageCollectibles(save, stages);
 }
 
+/**
+ * Get the number of visible story stages (campaign stages).
+ * @param {Object} save - Save object (unused, for API consistency).
+ * @returns {number} Number of campaign stages (10).
+ */
 export function visibleStoryStageCount(save) {
   return MAIN_STAGES;
 }
 
+/**
+ * Get the maximum possible stars in visible story stages.
+ * @param {Object} save - Save object (unused, for API consistency).
+ * @returns {number} Maximum stars (60 for 10 stages × 6 stars).
+ */
 export function visibleStoryMaxStars(save) {
   return MAX_STARS;
 }
 
+/**
+ * Check if the Challenge Mode / Level Select is unlocked.
+ * Requires all 10 campaign stages to be cleared.
+ * @param {Object} save - Save object.
+ * @returns {boolean} True if level select is unlocked.
+ */
 export function isLevelSelectUnlocked(save) {
   return Boolean(save && Array.from({ length: MAIN_STAGES }, (_, i) => i + 1).every((stage) => (save.cleared || []).includes(stage)));
 }
 
+/**
+ * Mark a challenge as completed and add its emblem to the save.
+ * @param {number} id - Challenge ID (1-6).
+ * @returns {Object} Updated save object.
+ */
 export function completeChallenge(id) {
   if (!Number.isInteger(id) || id < 1 || id > 6) return loadSave();
   const save = loadSave() || createDefaultSave();
@@ -1276,6 +1482,13 @@ export function completeChallenge(id) {
   return writeSave({ challengeEmblems });
 }
 
+/**
+ * Record a coin collected in a challenge stage.
+ * @param {number} stage - Challenge stage number (must be in COIN_CHALLENGE_STAGES).
+ * @param {number} index - Coin index (0-based).
+ * @returns {Object} Updated save object.
+ * @throws {RangeError} If stage or index is invalid.
+ */
 export function recordCoin(stage, index) {
   if (!COIN_CHALLENGE_STAGES.includes(stage) || !Number.isInteger(index) || index < 0 || index >= COINS_PER_CHALLENGE_STAGE) {
     throw new RangeError("Coin progress must reference a valid challenge stage and coin index.");
@@ -1288,6 +1501,13 @@ export function recordCoin(stage, index) {
   return writeSave({ collectedCoins: { [stage]: coins } });
 }
 
+/**
+ * Check if a stage is unlocked for the current save.
+ * Considers campaign progression, secret stage requirements, and postgame unlocks.
+ * @param {Object} save - Save object.
+ * @param {number} stage - Stage number to check.
+ * @returns {boolean} True if stage is unlocked.
+ */
 export function isStageUnlocked(save, stage) {
   if (stage <= 1) return true;
   if (!save) return false;
@@ -1300,6 +1520,21 @@ export function isStageUnlocked(save, stage) {
   return (save.cleared || []).includes(stage - 1);
 }
 
+/**
+ * Mark a stage as completed and update all related progress.
+ * Handles: cleared stages, secrets, story ranks, stage records, star collection,
+ * secret abilities, secret weapons, orb rewards, and highest stage reached.
+ * @param {number} stage - Stage number that was completed.
+ * @param {Object} opts - Completion options.
+ * @param {number} opts.collected - Stars collected this run.
+ * @param {boolean} opts.noDeath - True if no death occurred (awards 6th star).
+ * @param {number} opts.coins - Coins collected this run.
+ * @param {number} opts.coinsTotal - Total coins available in stage.
+ * @param {Object|null} opts.rank - Rank object with grade property.
+ * @param {number} opts.time - Completion time in seconds.
+ * @param {number} opts.score - Score earned.
+ * @returns {Object} Updated save object.
+ */
 export function completeStage(stage, { collected = 0, noDeath = false, coins = 0, coinsTotal = 0, rank = null, time = 0, score = 0 } = {}) {
   const save = loadSave() || createDefaultSave();
   const cleared = new Set([...(save.cleared || []), stage]);
@@ -1387,6 +1622,12 @@ export function completeStage(stage, { collected = 0, noDeath = false, coins = 0
   return { save: next, unlockedSecret, unlockedAbility, replacementAbility, abilityRank, abilityUpgraded, unlockedWeapon, orbGain };
 }
 
+/**
+ * Record a star collected in a stage.
+ * @param {number} stage - Stage number.
+ * @param {number} index - Star index (0-5).
+ * @returns {Object} Updated save object.
+ */
 export function recordStar(stage, index) {
   const save = loadSave() || createDefaultSave();
   const list = [...(save.stars[stage] || Array(STARS_PER_STAGE).fill(false))];
@@ -1394,6 +1635,12 @@ export function recordStar(stage, index) {
   return writeSave({ stars: { [stage]: list } });
 }
 
+/**
+ * Save a checkpoint within a stage for resuming later.
+ * @param {number} stage - Stage number.
+ * @param {number} checkpointIndex - Checkpoint index.
+ * @returns {Object} Updated save object.
+ */
 export function saveCheckpoint(stage, checkpointIndex) {
   return writeSave({ checkpoint: { stage, index: checkpointIndex } });
 }
@@ -1402,6 +1649,13 @@ export function saveCheckpoint(stage, checkpointIndex) {
 // Weapons, the fourth frame and the shop palettes are gated here so every
 // screen (loadout, shop, HUD) agrees on what the player actually owns.
 
+/**
+ * Check if a weapon is owned by the player.
+ * Base weapons are always owned; shop and secret weapons require unlock.
+ * @param {Object} save - Save object.
+ * @param {string} id - Weapon ID.
+ * @returns {boolean} True if weapon is owned.
+ */
 export function isWeaponOwned(save, id) {
   const weapon = WEAPONS[id];
   if (!weapon) return false;
@@ -1409,6 +1663,13 @@ export function isWeaponOwned(save, id) {
   return true;
 }
 
+/**
+ * Check if a character frame is owned by the player.
+ * Checks current save and all other save slots for the unlock.
+ * @param {Object} save - Save object.
+ * @param {number} index - Character index.
+ * @returns {boolean} True if character is owned.
+ */
 export function isCharacterOwned(save, index) {
   if (!(index in LOCKED_CHARACTERS)) return true;
   if ((save?.unlockedCharacters || []).includes(index)) return true;
@@ -1419,6 +1680,12 @@ export function isCharacterOwned(save, index) {
   return false;
 }
 
+/**
+ * Check if a palette is owned by the player.
+ * @param {Object} save - Save object.
+ * @param {string} name - Palette name.
+ * @returns {boolean} True if palette is owned.
+ */
 export function isPaletteOwned(save, name) {
   if (!(name in LOCKED_PALETTES)) return true;
   return (save?.unlockedPalettes || []).includes(name);
@@ -1427,6 +1694,11 @@ export function isPaletteOwned(save, name) {
 // Re-export arcade balance for UI pages
 export { ARCADE_BALANCE, ARCADE_MODES, ARCADE_REWARDS, TIME_TRIAL_BALANCE, TRAINING_BALANCE, WEEKLY_CHALLENGE_BALANCE, MUTATOR_BALANCE, STAGE_PAR_TIMES };
 
+/**
+ * Create a summary object for a save slot (for the load game UI).
+ * @param {Object} save - Save object.
+ * @returns {Object|null} Summary with stage, stars, character, savedAt, or null if no save.
+ */
 export function saveSummary(save) {
   if (!save) return null;
   return clone({

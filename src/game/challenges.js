@@ -1,8 +1,11 @@
+/**
+ * FILE: src/game/challenges.js
+ * PURPOSE: Challenge mode stage definitions for Project: Resonance.
+ *          Defines 24 challenge stages (6 base + 6 role-specialized + 3 boss rush + 4 difficulty-gated + 5 ultimate).
+ *          Each challenge has unique enemy pools, modifiers, and rewards.
+ * DEPENDS ON: src/game/core.js (ROWS, DIFFICULTY_SETTINGS).
+ */
 import { ROWS, DIFFICULTY_SETTINGS } from "./core";
-
-// Six purpose built routes. Heights and gaps are tile counts; each row below
-// describes a distinct rhythm instead of asking the campaign generator to
-// repeat a world-map stage with a different stat sheet.
 export const CHALLENGES = [
   {
     id: 1, title: "Signal Run", subtitle: "Learn the route. Keep your momentum through measured gaps.",
