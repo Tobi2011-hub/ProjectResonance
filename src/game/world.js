@@ -1755,19 +1755,35 @@ export function drawDoor(ctx, engine) {
 
 function drawSpikeStrip(ctx, x, baseY, w, alpha, color) {
   ctx.globalAlpha = alpha;
+  // Base plate - darker for contrast
   ctx.fillStyle = "#05060d";
   ctx.fillRect(x, baseY - 2, w, 3);
+  // Spike triangles - brighter color with glow
   ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 8;
   for (let i = 0; i < w - 1; i += 9) {
     ctx.beginPath();
     ctx.moveTo(x + i, baseY + 1);
-    ctx.lineTo(x + i + 4.5, baseY - 12);
+    ctx.lineTo(x + i + 4.5, baseY - 14);
     ctx.lineTo(x + i + 9, baseY + 1);
     ctx.closePath();
     ctx.fill();
   }
-  ctx.fillStyle = "rgba(255,255,255,0.6)";
-  for (let i = 0; i < w - 1; i += 9) ctx.fillRect(x + i + 4, baseY - 10, 1, 4);
+  ctx.shadowBlur = 0;
+  // Highlight tips for visibility
+  ctx.fillStyle = "rgba(255,255,255,0.9)";
+  for (let i = 0; i < w - 1; i += 9) {
+    ctx.beginPath();
+    ctx.moveTo(x + i + 3, baseY - 8);
+    ctx.lineTo(x + i + 4.5, baseY - 14);
+    ctx.lineTo(x + i + 6, baseY - 8);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Subtle inner highlight
+  ctx.fillStyle = "rgba(255,255,255,0.4)";
+  for (let i = 0; i < w - 1; i += 9) ctx.fillRect(x + i + 4, baseY - 11, 1, 5);
   ctx.globalAlpha = 1;
 }
 

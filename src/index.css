@@ -574,10 +574,17 @@ html:has(.pa-game-root), html:has(.pa-game-root) body, html:has(.pa-game-root) #
   .pa-hud-health { flex: 0 1 clamp(104px, 30vw, 180px); }
   .pa-hud-center { flex: 1 1 auto; }
   .pa-hud-center > div:first-child { display: none; }
-  .pa-hud-extra, .pa-hud-secondary { display: none !important; }
+  .pa-hud-extra { 
+    display: flex !important; 
+    max-width: 80px; 
+  }
+  .pa-hud-secondary { display: none !important; }
   .pa-hud-health > div:first-child { padding: 4px 6px; }
   .pa-hud-health > div:first-child > div:last-child > div:last-child { display: none; }
   .pa-hud-health .pa-hud-metric { min-width: 0; }
+  
+  /* Make right HUD bars more compact on mobile */
+  .pa-hud-extra div[style*="width"] { width: 60px !important; }
 }
 
 @media (pointer: coarse), (hover: none) {
@@ -590,6 +597,35 @@ html:has(.pa-game-root), html:has(.pa-game-root) body, html:has(.pa-game-root) #
   .pa-desktop-only {
     display: none !important;
   }
+  
+  /* Hide Netlify badge during gameplay */
+  .pa-game-root ~ [href*="netlify"],
+  .pa-game-root ~ a[href*="netlify"],
+  #netlify-badge,
+  .netlify-badge,
+  a[href*="netlify.app"] {
+    display: none !important;
+  }
+}
+
+/* Ensure touch targets meet 44x44px minimum on mobile */
+@media (pointer: coarse), (hover: none) {
+  .pa-touch-only button,
+  .pa-touch-only [role="button"] {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  
+  .AnalogStick,
+  [class*="AnalogStick"] {
+    min-height: 84px !important;
+    min-width: 84px !important;
+  }
+}
+
+/* Safe area support for notched devices */
+.pa-game-root {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 @media (orientation: landscape) and (pointer: coarse), (orientation: landscape) and (hover: none) {

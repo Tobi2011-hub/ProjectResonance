@@ -2,7 +2,7 @@
  * GAME HUD — compact tactical overlay. Everything is drawn from engine.buildHud():
  * HP, lives, resonance shards, ammo, coins, boss health, dash pips and loadout.
  */
-import { Coins, Gem, Heart, RotateCcw, Shield, Clock3, Trophy, Star, User } from "lucide-react";
+import { Coins, Gem, Heart, RotateCcw, Shield, Clock3, Trophy, Star, User, Zap, Radio, Gauge } from "lucide-react";
 import PixelFontText from "@/components/game/PixelFontText";
 import WeaponSprite from "@/components/game/WeaponSprite";
 import { ABILITIES, WEAPONS, CHARACTERS } from "@/game/core";
@@ -43,30 +43,32 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
             <div className="relative border bg-[#060a16]/80 px-2 py-1.5" style={{ borderColor: `${accent}55`, boxShadow: `inset 0 0 16px ${accent}08` }}>
               <span className="absolute -left-px -top-px h-2 w-2 border-l border-t" style={{ borderColor: accent }} />
               <span className="absolute -bottom-px -right-px h-2 w-2 border-b border-r" style={{ borderColor: accent }} />
-              <div className="flex items-center justify-between">
-                <span className="pa-pixel flex items-center gap-1 text-[9px]" style={{ color: accent }}>
-                  <Shield className="h-3.5 w-3.5" />
-                  <PixelFontText text="HP" className="text-[9px]" style={{ color: accent }} spacing={0.04} />
-                </span>
-                <span className="pa-pixel text-[10px] text-white">
-                  {Math.ceil(health)}
-                  <span className="text-white/30">/{maxHealth}</span>
-                </span>
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between">
+                  <span className="pa-pixel flex items-center gap-1 text-[9px]" style={{ color: accent }}>
+                    <Shield className="h-3.5 w-3.5" />
+                    <PixelFontText text="HP" className="text-[9px]" style={{ color: accent }} spacing={0.04} />
+                  </span>
+                  <span className="pa-pixel text-[10px] text-white">
+                    {Math.ceil(health)}
+                    <span className="text-white/30">/{maxHealth}</span>
+                  </span>
+                </div>
+                <div className="relative h-3.5 w-full border border-[#05060d] bg-[#0a0d1c]">
+                  <div
+                    className="h-full transition-[width] duration-150"
+                    style={{ width: `${healthPct * 100}%`, background: `linear-gradient(90deg, #1d8fb5, ${accent}, #7af6c8)` }}
+                  />
+                  <div className="absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0_8px,#05060d_8px_10px)] opacity-60" />
+                </div>
               </div>
-              <div className="relative mt-1.5 h-3.5 w-full border border-[#05060d] bg-[#0a0d1c]">
-                <div
-                  className="h-full transition-[width] duration-150"
-                  style={{ width: `${healthPct * 100}%`, background: `linear-gradient(90deg, #1d8fb5, ${accent}, #7af6c8)` }}
-                />
-                <div className="absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0_8px,#05060d_8px_10px)] opacity-60" />
-              </div>
-              <div className="mt-1.5 flex items-center justify-between">
+              <div className="mt-1.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-1.5">
                 <div className="flex items-center gap-0.5">
                   {Array.from({ length: Math.max(0, hud.lives) }).map((_, i) => (
                     <Heart key={i} className="h-3.5 w-3.5 fill-[#ff3d8b] text-[#ff3d8b]" />
                   ))}
                 </div>
-                {!arcade && !challengeMode ? <div className="flex items-center gap-0.5">
+                {!arcade && !challengeMode ? <div className="flex items-center gap-0.5 w-full sm:w-auto justify-start sm:justify-end">
                   {hud.stage === 10 ? (
                     <>
                       <Gem
@@ -117,7 +119,7 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
           </div>
 
           <div className="pa-hud-center min-w-0 flex-1 text-center">
-            <div className="inline-flex items-center gap-2 border border-white/10 bg-[#060a16]/70 px-2.5 py-1">
+            <div className="inline-flex items-center gap-2 bg-[#060a16]/70 px-2.5 py-1">
               <PixelFontText
                 text={`S${String(hud.stage).padStart(2, "0")}`}
                 className="text-[9px]"
@@ -171,12 +173,10 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
             {/* DASH meter - unified style */}
             <div className="flex flex-col items-end gap-1">
               <div className="flex items-center gap-1.5">
-                <div className="h-2 w-24 border border-[#4be3ff]/40 bg-[#0a0d1c]">
+                <div className="h-2 w-20 border border-[#4be3ff]/40 bg-[#0a0d1c]">
                   <div className="h-full bg-[#4be3ff]" style={{ width: `${hud.dashReady ? "100%" : "0%"}` }} />
                 </div>
-                <span className={`pa-pixel text-[5px] whitespace-nowrap ${hud.dashReady ? "text-[#4be3ff]" : "text-white/25"}`}>
-                  {hud.dashReady ? "DASH" : "•••"}
-                </span>
+                <Zap className={`h-3 w-3 flex-shrink-0 ${hud.dashReady ? "text-[#4be3ff]" : "text-white/25"}`} />
               </div>
               <div className="flex gap-0.5">
                 <Pip on={hud.dashReady} className="h-1.5 w-3" />
@@ -188,18 +188,18 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
             {/* RES / COMBO / OVERDRIVE meter - unified style */}
             <div className="mt-2 flex flex-col items-end gap-1">
               <div className="flex items-center gap-1.5">
-                <div className="h-2 w-24 border border-[#a78bfa]/40 bg-[#0a0d1c]">
+                <div className="h-2 w-20 border border-[#a78bfa]/40 bg-[#0a0d1c] relative">
                   <div className="h-full bg-[#a78bfa]" style={{ width: `${hud.maxEnergy ? (hud.energy / hud.maxEnergy) * 100 : 0}%` }} />
                   {/* 25% marker for Overdrive */}
                   <div className="absolute top-0 bottom-0 w-[1px] bg-[#00ffff]/60" style={{ left: "25%" }} />
                 </div>
-                <span className="pa-pixel text-[5px] text-[#a78bfa] whitespace-nowrap">RES</span>
+                <Gauge className="h-3 w-3 flex-shrink-0 text-[#a78bfa]" />
                 {hud.combo > 1 ? <span className="pa-pixel text-[6px] text-[#ffd166] whitespace-nowrap">{hud.combo} HIT</span> : null}
                 {hud.overdriveReady && !hud.overdriveActive ? (
-                  <span className="pa-pixel text-[5px] text-[#00ffff] animate-pulse whitespace-nowrap">OVERDRIVE</span>
+                  <Zap className="h-3 w-3 flex-shrink-0 text-[#00ffff] animate-pulse" />
                 ) : null}
                 {hud.overdriveActive ? (
-                  <span className="pa-pixel text-[5px] text-[#00ffff] whitespace-nowrap">OVERDRIVE {Math.ceil(hud.overdriveTimer)}s</span>
+                  <span className="pa-pixel text-[5px] text-[#00ffff] whitespace-nowrap">{Math.ceil(hud.overdriveTimer)}s</span>
                 ) : null}
               </div>
             </div>
@@ -207,7 +207,7 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
             {/* Resonance Burst gauge - unified style */}
             <div className="mt-2 flex flex-col items-end gap-1">
               <div className="flex items-center gap-1.5">
-                <div className="h-2 w-24 border bg-[#0a0d1c]" style={{ borderColor: hud.burstReady ? "#ffd166" : "#ffd166/40" }}>
+                <div className="h-2 w-20 border bg-[#0a0d1c] relative" style={{ borderColor: hud.burstReady ? "#ffd166" : "#ffd166/40" }}>
                   <div
                     className="h-full transition-[width] duration-150"
                     style={{
@@ -221,9 +221,7 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
                     <div className="absolute inset-0 animate-pulse bg-gradient-to-r from-[#ffd166]/40 via-[#ff9f45]/40 to-[#ffd166]/40" />
                   )}
                 </div>
-                <span className={`pa-pixel text-[5px] whitespace-nowrap ${hud.burstReady ? "text-[#ffd166] animate-pulse" : "text-[#ffd166]/50"}`}>
-                  {hud.burstReady ? "BURST READY" : "BURST"}
-                </span>
+                <Radio className={`h-3 w-3 flex-shrink-0 ${hud.burstReady ? "text-[#ffd166] animate-pulse" : "text-[#ffd166]/50"}`} />
               </div>
             </div>
 

@@ -11,8 +11,6 @@ import {
   Repeat2,
   X,
   Smartphone,
-  Gamepad2,
-  Keyboard,
 } from "lucide-react";
 
 function PadButton({ engine, action, label, icon: Icon, className = "", onFirstInput, hapticsEnabled = false }) {
@@ -273,6 +271,12 @@ export default function TouchControls({
     ? { right: "calc(env(safe-area-inset-right) + 12px)", left: "auto" }
     : { left: "calc(env(safe-area-inset-left) + 12px)", right: "auto" };
 
+  // Action buttons positioned further up and inward to avoid overlap with movement stick
+  const actionBottom = "calc(env(safe-area-inset-bottom) + 16px)";
+  const actionInset = isLeftHanded
+    ? { right: "calc(env(safe-area-inset-right) + 16px)", left: "auto" }
+    : { left: "calc(env(safe-area-inset-left) + 16px)", right: "auto" };
+
   return (
     <div className="pa-touch-only pointer-events-none absolute inset-0 z-20">
       <div
@@ -282,14 +286,6 @@ export default function TouchControls({
           ...movementSideStyle,
         }}
       >
-        <button
-          type="button"
-          onClick={() => onControlModeChange?.(controlMode === "joystick" ? "dpad" : "joystick")}
-          className="pointer-events-auto min-h-12 touch-none border border-white/25 bg-[#0a0d1c]/80 px-3 text-left pa-pixel text-[7px] text-white/85"
-          aria-label={`Switch to ${controlMode === "joystick" ? "D-pad" : "analog stick"} controls`}
-        >
-          {controlMode === "joystick" ? "USE D-PAD" : "USE STICK"}
-        </button>
         {controlMode === "joystick" ? (
           <AnalogStick engine={engine} onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
         ) : (
@@ -297,36 +293,39 @@ export default function TouchControls({
         )}
       </div>
 
+      {/* Action buttons - positioned further inward and up to avoid thumb overlap with movement stick */}
       <div
-        className={`absolute bottom-3 ${actionSide} flex items-end gap-2 ${isLeftHanded ? "flex-row-reverse" : ""}`}
+        className={`absolute ${actionSide} flex items-end gap-3 ${isLeftHanded ? "flex-row-reverse" : ""}`}
         style={{
-          bottom: "calc(env(safe-area-inset-bottom) + 12px)",
-          ...actionSideStyle,
+          bottom: actionBottom,
+          ...actionInset,
         }}
       >
-        <div className="flex flex-col gap-2">
+        {/* Outer column: SWAP (top) and DASH (bottom) */}
+        <div className="flex flex-col gap-3">
           <PadButton engine={engine} action="swap" label="SWAP" icon={Repeat2} className="h-14 w-14 rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
           <PadButton engine={engine} action="dash" label="DASH" icon={X} className="h-14 w-14 rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
         </div>
-        <PadButton engine={engine} action="fire" label="FIRE" icon={Crosshair} className="h-[clamp(56px,16vw,72px)] w-[clamp(56px,16vw,72px)] rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
-        <PadButton engine={engine} action="jump" label="JUMP" icon={ArrowUp} className="h-[clamp(64px,18vw,80px)] w-[clamp(64px,18vw,80px)] rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
+        {/* Center: FIRE - larger, primary action */}
+        <PadButton engine={engine} action="fire" label="FIRE" icon={Crosshair} className="h-[clamp(60px,17vw,76px)] w-[clamp(60px,17vw,76px)] rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
+        {/* Inner: JUMP - largest, easiest to hit */}
+        <PadButton engine={engine} action="jump" label="JUMP" icon={ArrowUp} className="h-[clamp(68px,19vw,84px)] w-[clamp(68px,19vw,84px)] rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
       </div>
 
+      {/* Reload/Heal button moved to safe zone under health bar on mobile */}
       <div
-        className={`absolute top-3 ${isLeftHanded ? "left-3" : "right-3"} flex flex-col gap-2`}
+        className="absolute bottom-3 left-1/2 -translate-x-1/2"
         style={{
-          top: "calc(env(safe-area-inset-top) + 12px)",
-          left: isLeftHanded ? "calc(env(safe-area-inset-left) + 12px)" : "auto",
-          right: isLeftHanded ? "auto" : "calc(env(safe-area-inset-right) + 12px)",
+          bottom: "calc(env(safe-area-inset-bottom) + 140px)",
         }}
       >
         <button
           type="button"
-          onClick={() => onHandednessChange?.(isLeftHanded ? "right" : "left")}
-          className="pointer-events-auto min-h-10 touch-none border border-white/25 bg-[#0a0d1c]/80 px-2 pa-pixel text-[6px] text-white/85"
-          aria-label={`Switch to ${isLeftHanded ? "right" : "left"}-handed mode`}
+          onClick={() => engine?.current?.useReload?.()}
+          className="pointer-events-auto min-h-11 touch-none border border-white/25 bg-[#0a0d1c]/80 px-3 pa-pixel text-[6px] text-white/85 rounded-full"
+          aria-label="Reload / Heal"
         >
-          {isLeftHanded ? <Keyboard className="h-3 w-3" /> : <Gamepad2 className="h-3 w-3" />} {isLeftHanded ? "RIGHT" : "LEFT"} HAND
+          RELOAD
         </button>
       </div>
     </div>
