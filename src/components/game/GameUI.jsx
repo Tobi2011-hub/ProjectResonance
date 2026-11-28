@@ -610,7 +610,7 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
             onContextMenu={(e) => e.preventDefault()}
           />
           {loading && <LoadingScreen progress={loadProgress} />}
-          <GameHud hud={hud} onReload={() => engineRef.current?.useReload()} timer={timer} score={score} retryGems={retryGems} arcade={arcade} challengeMode={Boolean(challenge)} hudSettings={settings.hud} />
+          <GameHud hud={hud} onReload={() => engineRef.current?.useReload()} timer={timer} score={score} retryGems={retryGems} arcade={arcade} challengeMode={Boolean(challenge)} hudSettings={settings.hud} debugOverlay={engineRef.current?.debugOverlay} />
 
           <button
             type="button"
