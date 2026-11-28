@@ -1,19 +1,17 @@
 /**
  * AUDIO MANAGER — WebAudio-based sound system with:
  * - Volume buses (master, music, sfx, ui)
- * - Sound pooling for overlapping playback
+ * - Procedural SFX generation (no audio files needed)
+ * - SFX intensity tiers (Low/Normal/High) with cooldowns, pitch variance
+ * - Music crossfading per world/boss
  * - Ducking during dialogue/boss intros
- * - Crossfaded music per world/boss
- * - Intensity layers for adaptive music
  * - Mute on hidden tab, user-gesture unlock
- * - Procedural SFX generation (no copyrighted audio)
  */
-const MAX_POOL_SIZE = 8;
 
 const buses = {
-  master: { gain: null, volume: 1 },
-  music: { gain: null, volume: 0.45 },
-  sfx: { gain: null, volume: 0.7 },
+  master: { gain: null, volume: 0.9 },
+  music: { gain: null, volume: 0.6 },
+  sfx: { gain: null, volume: 0.8 },
   ui: { gain: null, volume: 0.6 },
 };
 
@@ -24,8 +22,6 @@ let sfxGain = null;
 let uiGain = null;
 let analyser = null;
 
-const musicSources = new Map();
-const sfxPools = new Map();
 let currentMusic = null;
 let nextMusic = null;
 let crossfadeTimer = 0;
@@ -38,11 +34,34 @@ let duckingActive = false;
 let duckTarget = 0.2;
 let duckSpeed = 3.0;
 
-const proceduralSFX = {};
+let currentSFXIntensity = "normal";
+let sfxVolume = 0.8;
+
+const INTENSITY_PRESETS = {
+  low:    { volumeMult: 0.5, cooldownMult: 2.0, maxVoices: 4, pitchVariance: 0.02 },
+  normal: { volumeMult: 1.0, cooldownMult: 1.0, maxVoices: 8, pitchVariance: 0.08 },
+  high:   { volumeMult: 1.5, cooldownMult: 0.5, maxVoices: 12, pitchVariance: 0.15 },
+};
+
+const SFX_COOLDOWNS = {
+  move: 0.09, select: 0.06, back: 0.06, jump: 0.08, land: 0.1,
+  dash: 0.15, shoot: 0.07, slash: 0.09, hit: 0.06, enemyDie: 0.08,
+  hurt: 0.25, parry: 0.12, pickup: 0.05, coin: 0.04, reload: 0.3,
+  noAmmo: 0.4, explosion: 0.15, bossWarn: 1.5, lowHealth: 1.2,
+  victory: 0.5, gameOver: 0.5,
+  fire: 0.07, heal: 0.1, enemyHit: 0.06, explode: 0.15, bossHit: 0.08,
+  abilityActivate: 0.3, damage: 0.25, checkpoint: 0.2, shardReveal: 0.5,
+  bossIntro: 1.5, levelComplete: 0.5,
+};
+
+const sfxLastPlayed = {};
+let activeVoices = 0;
 
 function initAudioContext() {
   if (audioContext) return;
-  audioContext = new (window.AudioContext || window.webkitAudioContext)();
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return false;
+  audioContext = new AC();
   masterGain = audioContext.createGain();
   musicGain = audioContext.createGain();
   sfxGain = audioContext.createGain();
@@ -79,15 +98,14 @@ function initAudioContext() {
   document.addEventListener("click", unlock, { once: true });
   document.addEventListener("keydown", unlock, { once: true });
   document.addEventListener("touchstart", unlock, { once: true });
+
+  return true;
 }
 
 function onVisibilityChange() {
   isTabHidden = document.hidden;
-  if (isTabHidden) {
-    muteAll(true);
-  } else if (userGestureUnlocked) {
-    muteAll(false);
-  }
+  if (isTabHidden) muteAll(true);
+  else if (userGestureUnlocked) muteAll(false);
 }
 
 function muteAll(mute) {
@@ -123,201 +141,123 @@ export function getMasterVolume() {
   return buses.master.volume;
 }
 
-function createOscillator(freq, type, duration, gainValue, startTime) {
+function tone({ f1, f2 = f1, dur = 0.1, type = "sine", vol = 0.5, cutoff = 2500 }) {
+  const t = audioContext.currentTime;
   const osc = audioContext.createOscillator();
-  const gain = audioContext.createGain();
-  osc.type = type;
-  osc.frequency.value = freq;
-  gain.gain.value = gainValue;
-  osc.connect(gain);
-  gain.connect(sfxGain);
-  osc.start(startTime);
-  osc.stop(startTime + duration);
-  return { osc, gain };
-}
-
-function createNoise(duration, gainValue, startTime, filterFreq = 2000) {
-  const bufferSize = audioContext.sampleRate * duration;
-  const buffer = audioContext.createBuffer(1, bufferSize, audioContext.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
-  const source = audioContext.createBufferSource();
-  source.buffer = buffer;
   const filter = audioContext.createBiquadFilter();
+  const gain = audioContext.createGain();
+  const preset = INTENSITY_PRESETS[currentSFXIntensity];
+  const jitter = 1 + (Math.random() - 0.5) * preset.pitchVariance * 2;
+  osc.type = type;
+  osc.frequency.setValueAtTime(f1 * jitter, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2 * jitter), t + dur);
   filter.type = "lowpass";
-  filter.frequency.value = filterFreq;
+  filter.frequency.value = cutoff;
+  const peak = vol * preset.volumeMult;
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(peak, t + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(filter).connect(gain).connect(sfxGain);
+  osc.start(t);
+  osc.stop(t + dur + 0.02);
+  activeVoices++;
+  osc.onended = () => { activeVoices--; };
+}
+
+function noise({ dur = 0.12, vol = 0.4, cutoff = 1200, sweepTo = 300 }) {
+  const t = audioContext.currentTime;
+  const len = Math.floor(audioContext.sampleRate * dur);
+  const buffer = audioContext.createBuffer(1, len, audioContext.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  const src = audioContext.createBufferSource();
+  const filter = audioContext.createBiquadFilter();
   const gain = audioContext.createGain();
-  gain.gain.value = gainValue;
-  source.connect(filter);
-  filter.connect(gain);
-  gain.connect(sfxGain);
-  source.start(startTime);
-  source.stop(startTime + duration);
-  return { source, gain, filter };
+  src.buffer = buffer;
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(cutoff, t);
+  filter.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
+  const preset = INTENSITY_PRESETS[currentSFXIntensity];
+  const peak = vol * preset.volumeMult;
+  gain.gain.setValueAtTime(peak, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(filter).connect(gain).connect(sfxGain);
+  src.start(t);
+  activeVoices++;
+  src.onended = () => { activeVoices--; };
 }
 
-function generateProceduralSFX() {
-  proceduralSFX.jump = () => {
-    const t = audioContext.currentTime;
-    createOscillator(220, "square", 0.08, 0.3, t);
-    createOscillator(440, "square", 0.06, 0.15, t + 0.02);
-  };
-  proceduralSFX.dash = () => {
-    const t = audioContext.currentTime;
-    createOscillator(180, "sawtooth", 0.1, 0.25, t);
-    createOscillator(360, "sawtooth", 0.08, 0.1, t + 0.01);
-  };
-  proceduralSFX.fire = (weapon = "buster") => {
-    const t = audioContext.currentTime;
-    const freq = weapon === "blade" ? 300 : weapon === "cyclone" ? 150 : 400;
-    createOscillator(freq, "square", 0.05, 0.3, t);
-    createNoise(0.08, 0.15, t, 1000);
-  };
-  proceduralSFX.hit = () => {
-    const t = audioContext.currentTime;
-    createOscillator(800, "square", 0.03, 0.2, t);
-    createOscillator(1200, "square", 0.02, 0.1, t + 0.01);
-  };
-  proceduralSFX.enemyHit = () => {
-    const t = audioContext.currentTime;
-    createOscillator(600, "triangle", 0.04, 0.25, t);
-    createOscillator(900, "triangle", 0.03, 0.1, t + 0.01);
-  };
-  proceduralSFX.parry = () => {
-    const t = audioContext.currentTime;
-    createOscillator(1000, "sine", 0.06, 0.3, t);
-    createOscillator(1500, "sine", 0.04, 0.15, t + 0.01);
-    createOscillator(2000, "sine", 0.03, 0.1, t + 0.02);
-  };
-  proceduralSFX.damage = () => {
-    const t = audioContext.currentTime;
-    createOscillator(200, "sawtooth", 0.15, 0.4, t);
-    createNoise(0.15, 0.2, t, 500);
-  };
-  proceduralSFX.death = () => {
-    const t = audioContext.currentTime;
-    for (let i = 0; i < 5; i++) {
-      createOscillator(400 - i * 60, "square", 0.1 + i * 0.03, 0.15 * (1 - i * 0.15), t + i * 0.03);
-    }
-  };
-  proceduralSFX.bossHit = () => {
-    const t = audioContext.currentTime;
-    createOscillator(300, "triangle", 0.1, 0.3, t);
-    createOscillator(450, "triangle", 0.08, 0.2, t + 0.02);
-    createNoise(0.1, 0.15, t, 800);
-  };
-  proceduralSFX.pickup = () => {
-    const t = audioContext.currentTime;
-    createOscillator(880, "sine", 0.05, 0.25, t);
-    createOscillator(1320, "sine", 0.04, 0.15, t + 0.01);
-    createOscillator(1760, "sine", 0.03, 0.1, t + 0.02);
-  };
-  proceduralSFX.coin = () => {
-    const t = audioContext.currentTime;
-    createOscillator(1000, "sine", 0.04, 0.2, t);
-    createOscillator(1500, "sine", 0.03, 0.15, t + 0.01);
-    createOscillator(2000, "sine", 0.02, 0.1, t + 0.02);
-  };
-  proceduralSFX.checkpoint = () => {
-    const t = audioContext.currentTime;
-    for (let i = 0; i < 8; i++) {
-      createOscillator(440 * Math.pow(2, i / 12), "sine", 0.06, 0.1, t + i * 0.03);
-    }
-  };
-  proceduralSFX.reload = () => {
-    const t = audioContext.currentTime;
-    createOscillator(120, "square", 0.1, 0.2, t);
-    createNoise(0.15, 0.15, t, 300);
-  };
-  proceduralSFX.empty = () => {
-    const t = audioContext.currentTime;
-    createOscillator(200, "sawtooth", 0.05, 0.3, t);
-    createOscillator(180, "sawtooth", 0.05, 0.2, t + 0.05);
-  };
-  proceduralSFX.uiSelect = () => {
-    const t = audioContext.currentTime;
-    createOscillator(600, "sine", 0.03, 0.15, t);
-  };
-  proceduralSFX.uiBack = () => {
-    const t = audioContext.currentTime;
-    createOscillator(400, "sine", 0.04, 0.15, t);
-  };
-  proceduralSFX.uiConfirm = () => {
-    const t = audioContext.currentTime;
-    createOscillator(800, "sine", 0.04, 0.2, t);
-    createOscillator(1000, "sine", 0.03, 0.1, t + 0.01);
-  };
-  proceduralSFX.levelComplete = () => {
-    const t = audioContext.currentTime;
-    for (let i = 0; i < 12; i++) {
-      createOscillator(523 * Math.pow(2, (i % 7) / 12), "sine", 0.15, 0.1, t + i * 0.05);
-    }
-  };
-  proceduralSFX.bossIntro = () => {
-    const t = audioContext.currentTime;
-    for (let i = 0; i < 4; i++) {
-      createOscillator(60 + i * 15, "sawtooth", 0.4, 0.15, t + i * 0.1);
-      createNoise(0.3, 0.08, t + i * 0.1, 200);
-    }
-  };
-  proceduralSFX.abilityActivate = (ability) => {
-    const t = audioContext.currentTime;
-    const freq = ability === "phase" ? 600 : ability === "leap" ? 500 : ability === "shield" ? 400 : 550;
-    createOscillator(freq, "sine", 0.2, 0.25, t);
-    createOscillator(freq * 1.5, "sine", 0.15, 0.1, t + 0.02);
-  };
-  proceduralSFX.shardReveal = () => {
-    const t = audioContext.currentTime;
-    for (let i = 0; i < 6; i++) {
-      createOscillator(880 * Math.pow(2, i / 12), "sine", 0.3, 0.15 * (1 - i * 0.1), t + i * 0.05);
-    }
-  };
-}
+const SOUNDS = {
+  move:     { cd: 0.09,  play: () => tone({ f1: 520, f2: 560, dur: 0.04, vol: 0.12 }) },
+  select:   { cd: 0.06,  play: () => tone({ f1: 600, f2: 800, dur: 0.09, vol: 0.25 }) },
+  back:     { cd: 0.06,  play: () => tone({ f1: 500, f2: 360, dur: 0.09, vol: 0.2 }) },
+  jump:     { cd: 0.08,  play: () => tone({ f1: 260, f2: 420, dur: 0.1, vol: 0.2 }) },
+  land:     { cd: 0.1,   play: () => noise({ dur: 0.07, vol: 0.18, cutoff: 600, sweepTo: 200 }) },
+  dash:     { cd: 0.15,  play: () => noise({ dur: 0.14, vol: 0.2, cutoff: 2200, sweepTo: 500 }) },
+  shoot:    { cd: 0.07,  play: () => tone({ f1: 700, f2: 300, dur: 0.07, vol: 0.18, type: "triangle", cutoff: 1800 }) },
+  slash:    { cd: 0.09,  play: () => noise({ dur: 0.1, vol: 0.22, cutoff: 3000, sweepTo: 800 }) },
+  hit:      { cd: 0.06,  play: () => { tone({ f1: 200, f2: 120, dur: 0.08, vol: 0.28, type: "triangle", cutoff: 1200 }); noise({ dur: 0.05, vol: 0.12 }); } },
+  enemyDie: { cd: 0.08,  play: () => tone({ f1: 320, f2: 90, dur: 0.18, vol: 0.25, type: "triangle", cutoff: 1400 }) },
+  hurt:     { cd: 0.25,  play: () => tone({ f1: 240, f2: 140, dur: 0.2, vol: 0.3, type: "triangle", cutoff: 1100 }) },
+  parry:    { cd: 0.12,  play: () => { tone({ f1: 880, f2: 1100, dur: 0.12, vol: 0.2 }); tone({ f1: 1320, f2: 1320, dur: 0.1, vol: 0.1 }); } },
+  pickup:   { cd: 0.05,  play: () => tone({ f1: 700, f2: 1000, dur: 0.1, vol: 0.18 }) },
+  coin:     { cd: 0.04,  play: () => tone({ f1: 900, f2: 1300, dur: 0.08, vol: 0.14 }) },
+  reload:   { cd: 0.3,   play: () => { tone({ f1: 300, f2: 340, dur: 0.06, vol: 0.15 }); setTimeout(() => audioContext && tone({ f1: 420, f2: 460, dur: 0.06, vol: 0.15 }), 120); } },
+  noAmmo:   { cd: 0.4,   play: () => tone({ f1: 180, f2: 160, dur: 0.08, vol: 0.18, type: "triangle" }) },
+  explosion:{ cd: 0.15,  play: () => noise({ dur: 0.35, vol: 0.4, cutoff: 900, sweepTo: 80 }) },
+  bossWarn: { cd: 1.5,   play: () => { tone({ f1: 220, f2: 220, dur: 0.3, vol: 0.3 }); setTimeout(() => audioContext && tone({ f1: 165, f2: 165, dur: 0.4, vol: 0.3 }), 320); } },
+  lowHealth:{ cd: 1.2,   play: () => tone({ f1: 330, f2: 300, dur: 0.15, vol: 0.2 }) },
+  victory:  { cd: 0.5,   play: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => audioContext && tone({ f1: f, dur: 0.18, vol: 0.2 }), i * 110)) },
+  gameOver: { cd: 0.5,   play: () => [392, 330, 262].forEach((f, i) => setTimeout(() => audioContext && tone({ f1: f, dur: 0.3, vol: 0.22 }), i * 180)) },
 
-function playProcedural(name, ...args) {
-  initAudioContext();
-  if (!proceduralSFX[name]) return;
-  if (!userGestureUnlocked) return;
+  // Legacy / game-code aliases
+  fire:       { cd: 0.07,  play: (weapon = "buster") => tone({ f1: weapon === "blade" ? 300 : weapon === "cyclone" ? 150 : 400, f2: 200, dur: 0.07, vol: 0.22, type: "triangle", cutoff: 1800 }) },
+  heal:       { cd: 0.1,   play: () => tone({ f1: 600, f2: 800, dur: 0.15, vol: 0.2, type: "sine" }) },
+  enemyHit:   { cd: 0.06,  play: () => { tone({ f1: 600, f2: 300, dur: 0.06, vol: 0.2, type: "triangle", cutoff: 1200 }); noise({ dur: 0.04, vol: 0.1 }); } },
+  explode:    { cd: 0.15,  play: () => noise({ dur: 0.35, vol: 0.4, cutoff: 900, sweepTo: 80 }) },
+  bossHit:    { cd: 0.08,  play: () => { tone({ f1: 300, f2: 200, dur: 0.1, vol: 0.25, type: "triangle" }); noise({ dur: 0.1, vol: 0.12, cutoff: 800, sweepTo: 100 }); } },
+  abilityActivate: { cd: 0.3,  play: (ability) => { const freq = ability === "phase" ? 600 : ability === "leap" ? 500 : ability === "shield" ? 400 : ability === "thorns" ? 550 : ability === "resonantShield" ? 650 : ability === "resonanceBurst" ? 700 : ability === "dashStrike" ? 550 : ability === "gravityWell" ? 450 : ability === "overdriveMastery" ? 880 : 550; tone({ f1: freq, f2: freq * 1.5, dur: 0.2, vol: 0.2, type: "sine" }); tone({ f1: freq * 1.5, dur: 0.15, vol: 0.08, type: "sine" }); } },
+  damage:     { cd: 0.25,  play: () => tone({ f1: 240, f2: 140, dur: 0.2, vol: 0.3, type: "triangle", cutoff: 1100 }) },
+  checkpoint: { cd: 0.2,   play: () => { for (let i = 0; i < 8; i++) tone({ f1: 440 * Math.pow(2, i / 12), dur: 0.06, vol: 0.08, type: "sine" }); } },
+  shardReveal:{ cd: 0.5,   play: () => { for (let i = 0; i < 6; i++) tone({ f1: 880 * Math.pow(2, i / 12), dur: 0.3, vol: 0.12 * (1 - i * 0.1), type: "sine" }); } },
+  bossIntro:  { cd: 1.5,   play: () => { tone({ f1: 220, f2: 220, dur: 0.3, vol: 0.3 }); setTimeout(() => audioContext && tone({ f1: 165, f2: 165, dur: 0.4, vol: 0.3 }), 320); } },
+  levelComplete: { cd: 0.5, play: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => audioContext && tone({ f1: f, dur: 0.18, vol: 0.2 }), i * 110)) },
+};
+
+export function sfx(name, ...args) {
+  const s = SOUNDS[name];
+  if (!s || sfxVolume <= 0) return;
+  if (!initAudioContext()) return;
   if (audioContext.state === "suspended") audioContext.resume();
-  proceduralSFX[name](...args);
+  const now = performance.now() / 1000;
+  const preset = INTENSITY_PRESETS[currentSFXIntensity];
+  const cd = (SFX_COOLDOWNS[name] || 0) * preset.cooldownMult;
+  if (now - (sfxLastPlayed[name] || 0) < cd) return;
+  if (activeVoices >= preset.maxVoices) return;
+  sfxLastPlayed[name] = now;
+  try { s.play(...args); } catch { }
 }
 
-export function playSFX(name, ...args) {
-  if (isTabHidden && !userGestureUnlocked) return;
-  playProcedural(name, ...args);
-}
-
-function getPool(name) {
-  if (!sfxPools.has(name)) {
-    sfxPools.set(name, []);
+export function setSfxSettings({ volume, intensity }) {
+  if (typeof volume === "number") {
+    sfxVolume = Math.min(1, Math.max(0, volume));
+    buses.sfx.volume = sfxVolume;
+    updateBusVolumes();
   }
-  return sfxPools.get(name);
-}
-
-function playPooledSFX(buffer, volume = 1, rate = 1) {
-  initAudioContext();
-  if (!userGestureUnlocked) return;
-  if (audioContext.state === "suspended") audioContext.resume();
-
-  const pool = getPool("generic");
-  let source = pool.pop();
-  if (!source) {
-    source = audioContext.createBufferSource();
+  if (intensity && INTENSITY_PRESETS[intensity]) {
+    currentSFXIntensity = intensity;
   }
-  source.buffer = buffer;
-  source.playbackRate.value = rate;
-  const gain = audioContext.createGain();
-  gain.gain.value = volume;
-  source.connect(gain);
-  gain.connect(sfxGain);
-  source.start(0);
-  source.onended = () => {
-    source.disconnect();
-    if (pool.length < MAX_POOL_SIZE) pool.push(source);
-  };
 }
 
-export function playMusic(trackName, loop = true, fadeIn = 1.0) {
+export function getSFXIntensity() {
+  return currentSFXIntensity;
+}
+
+export function setSFXIntensity(level) {
+  if (INTENSITY_PRESETS[level]) currentSFXIntensity = level;
+}
+
+function playMusicInternal(trackName, loop = true, fadeIn = 1.0) {
   initAudioContext();
   if (!userGestureUnlocked) return;
   if (audioContext.state === "suspended") audioContext.resume();
@@ -328,9 +268,6 @@ export function playMusic(trackName, loop = true, fadeIn = 1.0) {
 }
 
 function crossfadeToMusic(trackName, loop, fadeIn) {
-  const settings = qualitySettings[currentQuality] || qualitySettings.medium;
-  if (!settings.enableMusic) return;
-
   if (currentMusic) {
     nextMusic = { name: trackName, loop, gain: audioContext.createGain(), source: null };
     nextMusic.gain.gain.value = 0;
@@ -367,113 +304,68 @@ function animateMusicFadeIn(music, duration) {
   animate();
 }
 
-function updateMusicCrossfade(dt) {
-  if (!nextMusic) return;
-  crossfadeTimer += dt;
-  const t = Math.min(1, crossfadeTimer / crossfadeDuration);
+export function playMusic(trackName, loop = true, fadeIn = 1.0) {
+  playMusicInternal(trackName, loop, fadeIn);
+}
+
+export function playAdaptiveMusic(worldTheme, intensity = 0) {
+  const track = worldTheme === "eclipse" ? "eclipse" : worldTheme || "main";
+  playMusicInternal(track, true, 2.0);
+}
+
+export function stopMusic() {
   if (currentMusic) {
-    currentMusic.gain.gain.value = currentMusic.targetVolume * (1 - t);
+    currentMusic.osc.stop();
+    currentMusic.gain.disconnect();
+    currentMusic = null;
   }
   if (nextMusic) {
-    nextMusic.gain.gain.value = buses.music.volume * t;
-  }
-  if (t >= 1) {
-    if (currentMusic) {
-      currentMusic.osc.stop();
-      currentMusic.gain.disconnect();
-    }
-    currentMusic = nextMusic;
+    nextMusic.gain.disconnect();
     nextMusic = null;
   }
 }
 
-export function updateAudio(dt) {
-  if (!audioContext) return;
-  updateMusicCrossfade(dt);
-  updateDucking(dt);
-}
-
-function updateDucking(dt) {
-  if (!musicGain) return;
-  const target = duckingActive ? duckTarget : buses.music.volume;
-  const current = musicGain.gain.value;
-  const diff = target - current;
-  const step = Math.sign(diff) * Math.min(Math.abs(diff), duckSpeed * dt);
-  musicGain.gain.value = current + step;
-}
-
-export function setDucking(active, targetVolume = 0.2, speed = 3.0) {
-  duckingActive = active;
-  duckTarget = targetVolume;
+export function setDucking(duck, target = 0.2, speed = 3.0) {
+  duckingActive = duck;
+  duckTarget = target;
   duckSpeed = speed;
 }
 
-export function stopMusic(fadeOut = 1.0) {
-  if (!currentMusic) return;
-  const start = audioContext.currentTime;
-  const startVol = currentMusic.gain.gain.value;
-  const animate = () => {
-    const elapsed = audioContext.currentTime - start;
-    const t = Math.min(1, elapsed / fadeOut);
-    currentMusic.gain.gain.value = startVol * (1 - t);
-    if (t < 1) requestAnimationFrame(animate);
-    else {
-      currentMusic.osc.stop();
-      currentMusic.gain.disconnect();
-      currentMusic = null;
-    }
-  };
-  animate();
-}
-
-export function playAdaptiveMusic(worldTheme, intensity = 0) {
-  const tracks = {
-    orbital: "orbital_station",
-    void: "void_rift",
-    eclipse: "eclipse_desert",
-    crystal: "crystal_caverns",
-    singularity: "singularity_core",
-  };
-  const baseTrack = tracks[worldTheme] || "orbital_station";
-  const track = intensity > 0.7 ? `${baseTrack}_intense` : intensity > 0.3 ? `${baseTrack}_combat` : baseTrack;
-  playMusic(track, true, 2.0);
-}
-
-export function initAudio() {
+export function initAudio(intensity) {
   initAudioContext();
-  generateProceduralSFX();
+  if (intensity && INTENSITY_PRESETS[intensity]) currentSFXIntensity = intensity;
 }
 
 export function isAudioReady() {
-  return userGestureUnlocked && audioContext && audioContext.state === "running";
+  return !!audioContext && audioContext.state === "running";
 }
 
-export function getAudioContext() {
-  return audioContext;
-}
-
-export function getAnalyser() {
-  return analyser;
-}
-
-export function suspendAudio() {
-  if (audioContext && audioContext.state === "running") {
-    audioContext.suspend();
+export function updateAudio(dt) {
+  if (!audioContext) return;
+  if (duckingActive && musicGain) {
+    const current = musicGain.gain.value;
+    const diff = duckTarget - current;
+    if (Math.abs(diff) > 0.001) {
+      musicGain.gain.value += diff * Math.min(1, duckSpeed * dt);
+    }
+  }
+  if (nextMusic && crossfadeTimer < crossfadeDuration) {
+    crossfadeTimer += dt;
+    const t = Math.min(1, crossfadeTimer / crossfadeDuration);
+    if (currentMusic) currentMusic.gain.gain.value = currentMusic.targetVolume * (1 - t);
+    nextMusic.gain.gain.value = nextMusic.targetVolume * t;
+    if (t >= 1) {
+      if (currentMusic) {
+        currentMusic.osc.stop();
+        currentMusic.gain.disconnect();
+      }
+      currentMusic = nextMusic;
+      nextMusic = null;
+      animateMusicFadeIn(currentMusic, 0.5);
+    }
   }
 }
 
-export function resumeAudio() {
-  if (audioContext && audioContext.state === "suspended") {
-    audioContext.resume();
-  }
-}
-
-export function destroyAudio() {
-  if (audioContext) {
-    audioContext.close();
-    audioContext = null;
-    masterGain = musicGain = sfxGain = uiGain = null;
-    currentMusic = nextMusic = null;
-    sfxPools.clear();
-  }
+export function playSFX(name) {
+  sfx(name);
 }

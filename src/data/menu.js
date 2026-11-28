@@ -185,6 +185,14 @@ export const EXTRAS_TABS = [
     unlock: () => true, // Always unlocked
     action: "openCreditsPanel",
   },
+  {
+    id: "secretHints",
+    label: "Secret Hints",
+    icon: HelpCircle,
+    description: "Hints for unlocking every secret weapon and ability. Enter the code to unlock.",
+    unlock: (save) => !!save && isSecretHintsUnlocked(), // Requires save + global unlock
+    action: "openSecretHintsPanel",
+  },
 ];
 
 /**
@@ -202,6 +210,28 @@ export function getUnlockedMenu(menuArray, save) {
 }
 
 /**
+ * Check if Secret Hints is globally unlocked (persisted across all save slots)
+ * @returns {boolean} True if unlocked
+ */
+export function isSecretHintsUnlocked() {
+  try {
+    return localStorage.getItem("pr_secret_hints_unlocked") === "true";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Set Secret Hints unlocked state globally
+ * @param {boolean} unlocked - Whether to unlock
+ */
+export function setSecretHintsUnlocked(unlocked) {
+  try {
+    localStorage.setItem("pr_secret_hints_unlocked", String(unlocked));
+  } catch {}
+}
+
+/**
  * Get unlock hint for a menu item
  * @param {string} id - Menu item id
  * @param {Object} save - Current save data
@@ -216,6 +246,8 @@ function getUnlockHint(id, save) {
       return "Start a save first";
     case "challenge":
       return "Beat all 10 main stages";
+    case "secretHints":
+      return "Enter the right code in Cheat Codes";
     default:
       return "Locked";
   }

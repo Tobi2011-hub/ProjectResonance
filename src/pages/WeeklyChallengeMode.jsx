@@ -1,3 +1,21 @@
+// WeeklyChallengeMode — Rotating weekly challenge with deterministic modifiers and global leaderboard.
+// A new challenge seed is generated every Monday, providing the same modifiers and stages for all players worldwide.
+// Features: Weekly modifiers (1-3 random mutators), global leaderboard, rank tiers (Participant/Contender/Champion/Victor),
+// stage records saved to weeklyResults in save data, rank calculation based on final score.
+// DEPENDS ON: ./game/world (getLevel, mulberry32), ./game/core (WEEKLY_CHALLENGE_BALANCE, loadSave, isWeaponOwned, WEAPON_ORDER, CHARACTERS),
+//           ./components/game/GameUI (GameCanvas, PixelBackdrop),
+//           ./lucide-react (various icons),
+//           react-router-dom (useNavigate),
+//
+// Week structure:
+//   - New seed generated every Monday based on ISO week number
+//   - 1-3 random modifiers selected from modifierPool
+//   - 26 stages selected and modified with weekly modifiers
+//   - Global leaderboard with rank tiers: PARTICIPANT < CONTENDER < CHAMPION < VICTOR
+//   - Rewards based on rank: orbs, titles, emblems, skins
+//
+// Phase states: setup (configure loadout), run (playing), gameover (ended), result (scoring & ranking)
+//
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Clock, Crown, Flag, RotateCcw, Trophy } from "lucide-react";
@@ -24,7 +42,16 @@ function WeeklyChallengeMode() {
   const [phase, setPhase] = useState("setup");
   const [attempt, setAttempt] = useState(0);
   const [runTimer, setRunTimer] = useState(0);
+// Calculate current ISO week number from the current date.
+// Used to generate a deterministic weekly seed based on the ISO week number.
+// @returns ISO week number (1-53) based on the current date
+//
   const [score, setScore] = useState(0);
+// Weekly seed generation based on ISO week number.
+// Combines the week number with a base year (2024) to create a deterministic seed
+// that ensures the same modifiers and stages for all players in the same week.
+// Seed format: weekNumber * 10000 + 202400
+//
   const [isPaused, setIsPaused] = useState(false);
   const [weeklyData, setWeeklyData] = useState(null);
   const [leaderboard, setLeaderboard] = useState([]);
@@ -32,10 +59,22 @@ function WeeklyChallengeMode() {
   
   const ownedWeapons = useMemo(() => WEAPON_ORDER.filter((id) => isWeaponOwned(save, id)), [save]);
   
+// Generate weekly modifiers deterministically from the weekly seed.
+// Uses mulberry32 RNG with weeklySeed to select 1-3 modifiers from the modifierPool.
+// Modifiers are spliced from the pool to ensure no duplicates in a given week.
+// The result is memoized based on generateWeeklyModifiers callback dependency.
+// @returns Array of selected weekly modifier objects
+//
   // Calculate current week number (ISO week)
   const getWeekNumber = () => {
     const now = new Date();
     const start = new Date(now.getFullYear(), 0, 1);
+// Generate weekly stages using the weekly seed for deterministic stage selection.
+// Selects WEEKLY_CHALLENGE_BALANCE.stages number of stages from the full 26-stage pool,
+// sorted randomly using mulberry32 RNG with weeklySeed + 1 for variation.
+// Maps each stage ID to its level configuration via getLevel().
+// The result is memoized based on weeklySeed dependency.
+//
     const diff = now - start;
     const oneWeek = 7 * 24 * 60 * 60 * 1000;
     return Math.ceil((now.getDay() + 1 + diff / oneWeek) / 7);
@@ -80,11 +119,28 @@ function WeeklyChallengeMode() {
       supportPriority: false,
       explosiveSpeedMult: 1,
       summonerMaxSummons: undefined,
+// Apply weekly modifier enemy statistics multiplier.
+// Maps enemy HP, speed, or damage fields to their modified values based on weekly modifier.
+// Uses ceil rounding to ensure values are whole numbers.
+// Default base values: HP=100, speed=60, damage=30 if field not found in enemy data.
+//
     },
   }), [level]);
   
+// Simple seeded RNG using mulberry32 algorithm for weekly challenge generation.
+// Deterministic pseudorandom number generator that produces the same sequence
+// given the same seed value. Used for weekly modifier selection and stage randomization.
+// @param a - Initial seed value (typically weeklySeed or weeklySeed + 1)
+// @returns Function that produces uniform [0, 1) floats when called repeatedly
+//
   // Apply modifiers to level
   const modifiedLevel = useMemo(() => {
+// Game phase: "run" - the main gameplay phase for weekly challenge.
+// Displays the current weekly modified stage with HUD overlay, canvas, and game state.
+// Shows stage progress, timer, score, active modifiers display, lives, and global leaderboard info.
+//
+// Weekly HUD displays: week number, stage progress, score, lives count, and active modifiers list.
+//
     let lvl = { ...cleanLevel };
     modifiers.forEach(mod => {
       if (mod.enemyHpMult) lvl = applyEnemyMult(lvl, mod.enemyHpMult, 'hp');
@@ -116,6 +172,12 @@ function WeeklyChallengeMode() {
         [field]: Math.ceil((e[field] || (field === 'hp' ? 100 : field === 'speed' ? 60 : 30)) * mult)
       }))
     };
+// Stage completion handler for weekly challenge.
+// Calculates stage score based on performance, adds to cumulative weekly score,
+// determines rank tier (Participant/Contender/Champion/Victor), and saves weekly result
+// to save data for global leaderboard tracking.
+// Advances to next stage or marks week as complete.
+//
   }
   
   // Simple seeded RNG
@@ -143,9 +205,38 @@ function WeeklyChallengeMode() {
     secondary,
     abilities: {},
     abilityLoadout: [],
+// Calculate stage score based on performance metrics using weekly balance weights.
+// Distributes score across time, damage, kills, combo, and parry components using
+// WEEKLY_CHALLENGE_BALANCE.scoreWeights coefficients.
+// @param payload - Stage completion data: kills, damageTaken, maxCombo, parries
+// @returns Rounded total stage score
+//
     checkpoint: null,
+// Calculate player rank based on final weekly score.
+// Rank tiers: PARTICIPANT (< 4000) < CONTENDER (4000-8000) < CHAMPION (6000-8000) < VICTOR (>= 8000)
+// Determines reward orb count and title displayed on the weekly result screen.
+//
   };
+// Restart the weekly challenge run.
+// Resets attempt counter, timer, and sets phase to "run" for a new attempt on the same week.
+// Does not reset the weekly seed or saved results.
+//
   
+// Game phase: "run" - the main gameplay phase for weekly challenge.
+// Displays the current weekly modified stage with HUD overlay showing score, timer, active modifiers, lives, and week number.
+//
+// Weekly HUD displays: week number, stage progress, score, lives count, and active modifiers.
+//
+// Game phase: "setup" - displayed before the weekly challenge starts.
+// Shows week number, date, modifiers selection, stage sequence, loadout configuration, and weekly rewards overview.
+//
+// Game phase: "gameover" - displayed when player loses all lives during weekly challenge.
+// Shows final score, and provides buttons to retry the weekly challenge or navigate to level select.
+//
+// Game phase: "result" - displayed when weekly challenge is complete (all stages finished).
+// Shows final cumulative score, player rank (Participant/Contender/Champion/Victor),
+// reward description, and buttons to navigate to level select.
+//
   // Apply modifier effects to save
   modifiers.forEach(mod => {
     if (mod.disableDash) challengeSave.challenge = { ...challengeSave.challenge, disableDash: true };

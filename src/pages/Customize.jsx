@@ -321,8 +321,7 @@ export default function Customize() {
           {/* LEFT PANEL — Slot Selection (Desktop only) */}
           <aside className="pa-panel flex flex-col p-3 min-h-0 lg:overflow-y-auto hidden lg:flex">
             <div className="flex items-center justify-between mb-3">
-              <p className="pa-pixel text-[8px] text-[#4be3ff]/70">SLOTS</p>
-              <span className="pa-pixel text-[7px] text-[#c6d2f2]/40">SLOT {String(save.id || 1).padStart(2, "0")}</span>
+              <p className="pa-pixel text-[8px] text-[#4be3ff]/70">SLOT {String(save.id || 1).padStart(2, "0")}</p>
             </div>
             <LoadoutTabs
               tabs={TABS}
@@ -333,6 +332,14 @@ export default function Customize() {
 
             {/* Quick summary for desktop */}
             <div className="mt-4 border-t border-[#2a2f52] pt-3 space-y-2 text-[10px]">
+              <div className="flex items-center gap-2 text-[#c6d2f2]/65">
+                <span className="pa-pixel text-[6px] text-[#4be3ff]/50">FRAME</span>
+                <span className="border border-[#4be3ff]/40 px-2 py-1 text-[#4be3ff] flex-1 text-left">{frame.name}</span>
+              </div>
+              <div className="flex items-center gap-2 text-[#c6d2f2]/65">
+                <span className="pa-pixel text-[6px] text-[#ff3d8b]/50">ARMOR</span>
+                <span className="border border-[#ff3d8b]/40 px-2 py-1 text-[#ff3d8b] flex-1 text-left">{palettes[palettePick]?.name}</span>
+              </div>
               <div className="flex items-center gap-2 text-[#c6d2f2]/65">
                 <span className="border border-[#4be3ff]/40 px-2 py-1 text-[#4be3ff]">PRIMARY · {WEAPON_TYPES[primary]?.name}</span>
               </div>

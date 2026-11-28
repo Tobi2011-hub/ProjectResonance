@@ -15,12 +15,24 @@ const pool = {
   rings: [],
 };
 
+/** Ensure all pool arrays exist (defensive initialization). */
+function ensurePool() {
+  if (!pool.sparks) pool.sparks = [];
+  if (!pool.trails) pool.trails = [];
+  if (!pool.bursts) pool.bursts = [];
+  if (!pool.glints) pool.glints = [];
+  if (!pool.vignettes) pool.vignettes = [];
+  if (!pool.rings) pool.rings = [];
+}
+
 function getFromPool(arr, factory) {
+  if (!arr) return factory();
   if (arr.length) return arr.pop();
   return factory();
 }
 
 function returnToPool(arr, obj, reset) {
+  if (!arr) return;
   if (arr.length < POOL_MAX) {
     reset(obj);
     arr.push(obj);
@@ -126,7 +138,7 @@ export function createBurst(x, y, color, count, speed, life = 0.6, ring = false)
 }
 
 export function createPickupGlint(x, y, color, life = 0.8) {
-  const g = getFromPool(pool.glint, () => ({ x: 0, y: 0, color: "#fff", life: 0, maxLife: 0, scale: 1, rotation: 0 }));
+  const g = getFromPool(pool.glints, () => ({ x: 0, y: 0, color: "#fff", life: 0, maxLife: 0, scale: 1, rotation: 0 }));
   g.x = x; g.y = y; g.color = color; g.life = life; g.maxLife = life; g.scale = 1; g.rotation = rand(0, Math.PI * 2);
   return g;
 }
@@ -148,10 +160,11 @@ export function createShockRing(x, y, color, maxRadius, life = 0.4) {
 }
 
 export function updateVFX(dt) {
+  ensurePool();
   const settings = qualitySettings[currentQuality];
   const gravity = 300;
 
-  for (const arr of [pool.sparks, pool.bursts]) {
+  for (const arr of [pool.sparks || [], pool.bursts || []]) {
     for (let i = arr.length - 1; i >= 0; i--) {
       const p = arr[i];
       p.life -= dt;
@@ -168,7 +181,7 @@ export function updateVFX(dt) {
     }
   }
 
-  for (let i = pool.trails.length - 1; i >= 0; i--) {
+  for (let i = (pool.trails || []).length - 1; i >= 0; i--) {
     const t = pool.trails[i];
     t.life -= dt;
     if (t.life <= 0) {
@@ -176,21 +189,21 @@ export function updateVFX(dt) {
     }
   }
 
-  for (let i = pool.glint.length - 1; i >= 0; i--) {
-    const g = pool.glint[i];
+  for (let i = (pool.glints || []).length - 1; i >= 0; i--) {
+    const g = pool.glints[i];
     g.life -= dt;
-    if (g.life <= 0) returnToPool(pool.glint, g, (obj) => { obj.x = obj.y = 0; });
+    if (g.life <= 0) returnToPool(pool.glints, g, (obj) => { obj.x = obj.y = 0; });
     g.scale = 1 - g.life / g.maxLife;
     g.rotation += dt * 8;
   }
 
-  for (let i = pool.vignettes.length - 1; i >= 0; i--) {
+  for (let i = (pool.vignettes || []).length - 1; i >= 0; i--) {
     const v = pool.vignettes[i];
     v.life -= dt;
     if (v.life <= 0) returnToPool(pool.vignettes, v, (obj) => { obj.intensity = 0; });
   }
 
-  for (let i = pool.rings.length - 1; i >= 0; i--) {
+  for (let i = (pool.rings || []).length - 1; i >= 0; i--) {
     const r = pool.rings[i];
     r.life -= dt;
     if (r.life <= 0) returnToPool(pool.rings, r, (obj) => { obj.radius = 0; });
@@ -285,27 +298,29 @@ function drawRing(ctx, r, camX, camY) {
 }
 
 export function drawVFX(ctx, camera) {
+  ensurePool();
   const camX = camera.x;
   const camY = camera.y;
 
   ctx.save();
 
-  for (const p of pool.sparks) drawSpark(ctx, p, camX, camY);
-  for (const t of pool.trails) drawTrail(ctx, t, camX, camY);
-  for (const b of pool.bursts) drawBurst(ctx, b, camX, camY);
-  for (const g of pool.glint) drawGlint(ctx, g, camX, camY);
-  for (const v of pool.vignettes) drawVignette(ctx, v, camX, camY);
-  for (const r of pool.rings) drawRing(ctx, r, camX, camY);
+  for (const p of pool.sparks || []) drawSpark(ctx, p, camX, camY);
+  for (const t of pool.trails || []) drawTrail(ctx, t, camX, camY);
+  for (const b of pool.bursts || []) drawBurst(ctx, b, camX, camY);
+  for (const g of pool.glints || []) drawGlint(ctx, g, camX, camY);
+  for (const v of pool.vignettes || []) drawVignette(ctx, v, camX, camY);
+  for (const r of pool.rings || []) drawRing(ctx, r, camX, camY);
 
   ctx.globalAlpha = 1;
   ctx.restore();
 }
 
 export function clearVFX() {
+  ensurePool();
   pool.sparks.length = 0;
   pool.trails.length = 0;
   pool.bursts.length = 0;
-  pool.glint.length = 0;
+  pool.glints.length = 0;
   pool.vignettes.length = 0;
   pool.rings.length = 0;
   activeParticleCount = 0;
@@ -316,7 +331,7 @@ export function getVFXStats() {
     sparks: pool.sparks.length,
     trails: pool.trails.length,
     bursts: pool.bursts.length,
-    glints: pool.glint.length,
+    glints: pool.glints.length,
     vignettes: pool.vignettes.length,
     rings: pool.rings.length,
     total: activeParticleCount,

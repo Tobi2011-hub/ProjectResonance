@@ -407,6 +407,26 @@ export function approach(value, target, delta) {
   return Math.max(value - delta, target);
 }
 
+/**
+ * Random float in [min, max).
+ * @param {number} min - Minimum value.
+ * @param {number} max - Maximum value.
+ * @returns {number} Random value.
+ */
+export function rand(min, max) {
+  return Math.random() * (max - min) + min;
+}
+
+/**
+ * Random integer in [min, max] inclusive.
+ * @param {number} min - Minimum value.
+ * @param {number} max - Maximum value.
+ * @returns {number} Random integer.
+ */
+export function randInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
 // ---------------------------------------------------------------------------
 //  3. INPUT — physical key codes (works on any keyboard layout).
 //  DEFAULT_CONTROLS is only the STARTING layout: every action can be rebound
@@ -421,7 +441,7 @@ export const DEFAULT_CONTROLS = {
   jump: "Space",
   fire: "KeyZ",
   dash: "KeyX",
-  parry: "KeyV",
+  overdrive: "KeyV",
   swap: "KeyC",
   reload: "KeyR",
   burst: "KeyB",
@@ -435,7 +455,7 @@ export const CONTROL_ROWS = [
   { key: "jump", label: "JUMP" },
   { key: "fire", label: "FIRE" },
   { key: "dash", label: "DASH" },
-  { key: "parry", label: "PARRY" },
+  { key: "overdrive", label: "OVERDRIVE" },
   { key: "swap", label: "SWAP WEAPON" },
   { key: "reload", label: "RELOAD / HEAL" },
   { key: "burst", label: "RESONANCE BURST" },
@@ -511,7 +531,7 @@ export class Input {
       0: "fire",       // A / Cross
       1: "dash",       // B / Circle
       2: "jump",       // X / Square
-      3: "parry",      // Y / Triangle
+      3: "overdrive",      // Y / Triangle
       4: "swap",       // LB / L1
       5: "reload",     // RB / R1
       6: "burst",      // LT / L2
@@ -789,6 +809,7 @@ export function createEffects() {
     particles: [],
     sparks: [],
     rings: [],
+    telegraphs: [],
     shake: 0,
     flashes: [],
   };
@@ -950,6 +971,10 @@ export function updateEffects(effects, dt) {
     f.life -= dt;
     return f.life > 0;
   });
+  effects.telegraphs = effects.telegraphs.filter((t) => {
+    t.timeRemaining -= dt;
+    return t.timeRemaining > 0;
+  });
 }
 
 /**
@@ -1005,7 +1030,171 @@ export function drawEffects(ctx, effects, camX, camY = 0) {
     ctx.fillStyle = p.color;
     ctx.fillRect(Math.round(p.x - camX), Math.round(p.y - camY), p.size, p.size);
   });
+  
+  // Draw telegraph indicators
+  drawTelegraphs(ctx, effects.telegraphs, camX);
+  
   ctx.globalAlpha = 1;
+}
+
+/** Draw telegraph indicators for boss attacks. */
+export function drawTelegraphs(ctx, telegraphs, camX) {
+  if (!telegraphs || telegraphs.length === 0) return;
+  
+  telegraphs.forEach((t) => {
+    const x = t.x - camX;
+    const y = t.y - camX; // Note: using camX for both since we're 2D
+    const alpha = t.alpha || 0.3;
+    const color = t.color || "#ff5a6e";
+    const progress = t.progress || 0;
+    const timeRemaining = t.timeRemaining || 0;
+    const warnFlash = timeRemaining < 0.15 && Math.floor(Date.now() * 0.008) % 2 === 0;
+    const effectiveAlpha = warnFlash ? Math.min(0.8, alpha * 2) : alpha;
+    
+    ctx.save();
+    ctx.globalAlpha = effectiveAlpha;
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 2;
+    
+    switch (t.type) {
+      case "telegraphRect": {
+        // Rectangle danger zone with progress fill
+        const rectX = Math.round(x - camX);
+        const rectY = Math.round(t.y - camY);
+        const w = t.w;
+        const h = t.h;
+        // Outline
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(rectX, rectY, w, h);
+        // Progress fill from center outward
+        const fillW = w * progress;
+        const fillX = rectX + (w - fillW) / 2;
+        ctx.fillStyle = color + "44"; // 25% opacity
+        ctx.fillRect(fillX, rectY, fillW, h);
+        // Inner warning line at progress
+        if (progress > 0) {
+          ctx.strokeStyle = color + "CC";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(fillX, rectY);
+          ctx.lineTo(fillX, rectY + h);
+          ctx.stroke();
+        }
+        break;
+      }
+      case "telegraphCircle": {
+        // Circle danger zone with progress ring
+        const centerX = Math.round(x - camX);
+        const centerY = Math.round(t.y - camY);
+        const radius = t.radius;
+        // Outer boundary (thin)
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        // Progress arc
+        if (progress > 0) {
+          ctx.strokeStyle = color + "CC";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(centerX, centerY, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+          ctx.stroke();
+        }
+        // Inner fill at low alpha
+        ctx.fillStyle = color + "22";
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, radius * progress, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case "telegraphCone": {
+        // Cone in front of boss
+        const centerX = Math.round(x - camX);
+        const centerY = Math.round(t.y - camY);
+        const angle = t.angle;
+        const spread = t.spread;
+        const range = t.range;
+        const p1x = centerX + Math.cos(angle - spread/2) * range;
+        const p1y = centerY + Math.sin(angle - spread/2) * range;
+        const p2x = centerX + Math.cos(angle + spread/2) * range;
+        const p2y = centerY + Math.sin(angle + spread/2) * range;
+        // Cone outline
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(centerX, centerY);
+        ctx.lineTo(p1x, p1y);
+        ctx.arc(centerX, centerY, range, angle - spread/2, angle + spread/2);
+        ctx.lineTo(centerX, centerY);
+        ctx.stroke();
+        // Progress fill
+        if (progress > 0) {
+          ctx.fillStyle = color + "33";
+          ctx.beginPath();
+          ctx.moveTo(centerX, centerY);
+          ctx.lineTo(centerX + Math.cos(angle - spread/2) * range * progress, centerY + Math.sin(angle - spread/2) * range * progress);
+          ctx.arc(centerX, centerY, range * progress, angle - spread/2, angle + spread/2);
+          ctx.lineTo(centerX, centerY);
+          ctx.fill();
+        }
+        break;
+      }
+      case "telegraphLine": {
+        // Line from A to B
+        const x1 = Math.round(t.x1 - camX);
+        const y1 = Math.round(t.y1 - camY);
+        const x2 = Math.round(t.x2 - camX);
+        const y2 = Math.round(t.y2 - camY);
+        const width = t.width || 4;
+        // Dashed line for prediction
+        if (t.dashed) {
+          ctx.setLineDash([8, 6]);
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Progress marker
+        if (progress > 0) {
+          const mx = x1 + (x2 - x1) * progress;
+          const my = y1 + (y2 - y1) * progress;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(mx, my, width * 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+      }
+      case "telegraphArrow": {
+        // Arrow at boss position showing dash direction
+        const centerX = Math.round(x - camX);
+        const centerY = Math.round(t.y - camY);
+        const dir = t.dir || 1;
+        const size = 16;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(centerX + dir * size, centerY);
+        ctx.lineTo(centerX - dir * size, centerY - size/2);
+        ctx.lineTo(centerX - dir * size, centerY + size/2);
+        ctx.closePath();
+        ctx.fill();
+        // Progress bar on arrow
+        if (progress > 0) {
+          ctx.fillStyle = color + "CC";
+          ctx.fillRect(centerX - dir * size * progress, centerY - 4, size * 2 * progress, 8);
+        }
+        break;
+      }
+    }
+    ctx.restore();
+  });
 }
 
 /**
@@ -1079,18 +1268,18 @@ export const ABILITIES = {
   wallcling: { id: "wallcling", name: "Wall Cling", blurb: "Grip walls while holding toward them; rank 2 stops your fall completely.", glyph: "||" },
 
   // --- New Resonance base abilities (always available) ---
-  resonantShield: { id: "resonantShield", name: "Resonant Shield", blurb: "Perfect parry creates a damaging pulse; rank 2 reflects projectiles.", glyph: "[]" },
+  resonantShield: { id: "resonantShield", name: "Resonant Shield", blurb: "Overdrive activation creates a damaging pulse; rank 2 reflects projectiles during Overdrive.", glyph: "[]" },
   dashStrike: { id: "dashStrike", name: "Dash Strike", blurb: "Dashing through enemies deals damage; rank 2 adds a shockwave.", glyph: ">>" },
   energySiphon: { id: "energySiphon", name: "Energy Siphon", blurb: "Melee hits steal 5 energy; rank 2 steals 12 and heals 2 HP.", glyph: "<>" },
   quickReload: { id: "quickReload", name: "Quick Reload", blurb: "Reload cooldown reduced by 30%; rank 2 reduces by 50%.", glyph: "R>" },
-  perfectParry: { id: "perfectParry", name: "Perfect Parry Mastery", blurb: "Perfect parry window +50 ms; rank 2 adds auto-parry on fatal hit.", glyph: "VV" },
+  overdriveMastery: { id: "overdriveMastery", name: "Overdrive Mastery", blurb: "Overdrive duration +1s; rank 2 reduces energy cost to 20%.", glyph: "VV" },
   airDash: { id: "airDash", name: "Air Dash", blurb: "Gain an extra air dash; rank 2 grants two extra air dashes.", glyph: "^^" },
 
   // --- New unlockable combat abilities ---
   gravityWell: { id: "gravityWell", name: "Gravity Well", blurb: "Create a vortex pulling enemies; rank 2 increases radius and duration.", glyph: "@@" },
   chainPulse: { id: "chainPulse", name: "Chain Pulse", blurb: "Chain lightning jumps +1 target; rank 2 increases chain damage to 80%.", glyph: "~~" },
   voidBlink: { id: "voidBlink", name: "Void Blink", blurb: "Blink to marked target; rank 2 executes on arrival.", glyph: "><" },
-  pulseWave: { id: "pulseWave", name: "Pulse Wave", blurb: "Release a radial wave on perfect parry; rank 2 doubles radius.", glyph: "()" },
+  pulseWave: { id: "pulseWave", name: "Pulse Wave", blurb: "Release a radial wave on Overdrive activation; rank 2 doubles radius.", glyph: "()" },
   criticalFocus: { id: "criticalFocus", name: "Critical Focus", blurb: "Combo > 20 grants 25% crit chance; rank 2 grants 50% at combo > 40.", glyph: "!!" },
   resonanceBurst: { id: "resonanceBurst", name: "Resonance Burst", blurb: "Spend 50 energy for a screen-clearing blast; rank 2 reduces cost to 35.", glyph: "##" },
 };
@@ -1145,9 +1334,10 @@ export const createDefaultSave = () => ({
   weeklyEmblems: [],
   checkpoint: null,
   settings: {
-    master: 1,
-    music: 0.45,
-    sfx: 0.7,
+    master: 0.9,
+    music: 0.6,
+    sfx: 0.8,
+    sfxIntensity: "normal", // "low" | "normal" | "high"
     shake: true,
     touchControls: true,
     touchControlMode: "joystick",
@@ -1248,6 +1438,20 @@ function normalize(parsed) {
     glow: parsed.armor?.glow || frame.glow || base.armor.glow,
   };
   save.settings = { ...base.settings, ...(parsed.settings || {}) };
+  // Migrate old default audio settings to new slightly louder defaults for saves that never changed them.
+  // Old quiet defaults (from Fix 1): master=0.5, music=0.2, sfx=0.15, sfxIntensity="low"
+  // Older defaults: master=1, music=0.45, sfx=0.5/0.7, sfxIntensity="normal"/undefined
+  // Previous balanced defaults: master=0.8, music=0.5, sfx=0.7, sfxIntensity="normal"
+  const ps = parsed.settings || {};
+  const hasOldQuietDefaults = ps.master === 0.5 && ps.music === 0.2 && ps.sfx === 0.15 && ps.sfxIntensity === "low";
+  const hasOlderDefaults = ps.master === 1 && ps.music === 0.45 && (ps.sfx === 0.5 || ps.sfx === 0.7) && (ps.sfxIntensity === "normal" || ps.sfxIntensity === undefined);
+  const hasPreviousDefaults = ps.master === 0.8 && ps.music === 0.5 && ps.sfx === 0.7 && ps.sfxIntensity === "normal";
+  if (hasOldQuietDefaults || hasOlderDefaults || hasPreviousDefaults) {
+    save.settings.master = 0.9;
+    save.settings.music = 0.6;
+    save.settings.sfx = 0.8;
+    save.settings.sfxIntensity = "normal";
+  }
   save.settings.backgrounds = { ...base.settings.backgrounds, ...(parsed.settings?.backgrounds || {}) };
   save.settings.hud = { ...base.settings.hud, ...(parsed.settings?.hud || {}) };
   save.arcadeEmblem = Boolean(parsed.arcadeEmblem);
@@ -1336,6 +1540,9 @@ export function writeSave(patch) {
     const flags = [...(current.cheatFlags || [])];
     if (code === "RESET") {
       next.cheatFlags = [];
+    } else if (code === "CPD") {
+      // CPD is a permanent unlock, not a toggleable cheat - don't add to flags
+      next.cheatFlags = flags;
     } else if (flags.includes(code)) {
       next.cheatFlags = flags.filter((c) => c !== code);
     } else {

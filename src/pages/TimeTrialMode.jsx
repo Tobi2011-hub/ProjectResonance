@@ -1,3 +1,13 @@
+// TimeTrialMode — pure speedrun mode with one life, ghost replay, and split times.
+// DEPENDS ON: ./game/world (getLevel), ./game/core (TIME_TRIAL_BALANCE, loadSave, isWeaponOwned, WEAPON_ORDER, CHARACTERS),
+//           ./components/game/GameUI (GameCanvas, PixelBackdrop),
+//           ./lucide-react (various icons),
+//           react-router-dom (useNavigate),
+//
+// Mode: Single-player speedrun with one life. Death adds a penalty timer.
+// Features: Ghost replay of best run, checkpoint-based auto splits,
+// leaderboard tiers (platinum/gold/silver/bronze), stage records saved.
+//
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Clock, Flag, RotateCcw } from "lucide-react";
@@ -27,6 +37,17 @@ function TimeTrialMode() {
     return isWeaponOwned(current, current?.secondary) ? current.secondary : "blade";
   });
   const [selectedStage, setSelectedStage] = useState(1);
+// Stage unlock conditions based on save state.
+// @param stage - Stage number to check
+// @param save - Current save data
+// @returns boolean indicating if the stage is unlocked
+//
+// Unlock conditions:
+//   MAIN_STAGES (1-10) - always unlocked
+//   SECRET_STAGES (11-16) - if stage is in save.secrets array
+//   NEW_WORLD_STAGES (19-23, 25) - if save.postgameUnlock is true
+//   Stage 26 (ultimate) - if save.finalSecretUnlock is true
+//
   const [phase, setPhase] = useState("setup");
   const [attempt, setAttempt] = useState(0);
   const [runTimer, setRunTimer] = useState(0);
@@ -44,6 +65,9 @@ function TimeTrialMode() {
   const personalBest = stageRecord.time || null;
   const parMs = parTime * 1000;
   
+// Arcade-style save state for time trial, merged from current save with trial defaults.
+// Includes character, weapons, and empty ability state for the trial run.
+//
   const cleanLevel = useMemo(() => ({ 
     ...level, 
     stars: [], coins: [], ammo: [], fruits: [], checkpoints: [], tutorials: [],
@@ -61,6 +85,9 @@ function TimeTrialMode() {
     if (phase !== "run" || isPaused) return undefined;
     const timerId = setInterval(() => setRunTimer((value) => value + 1), 1000);
     return () => clearInterval(timerId);
+// Start a new time trial run.
+// Resets timer, attempt counter, splits, and sets phase to "run".
+//
   }, [phase, isPaused]);
 
   if (!save) return null;
@@ -85,6 +112,9 @@ function TimeTrialMode() {
     setPhase("run");
   };
   
+// Restart the time trial run.
+// Resets attempt, timer, splits, and sets phase to "run".
+//
   const finishStage = (payload) => {
     const finalTime = runTimer;
     const isNewRecord = !personalBest || finalTime < personalBest;
@@ -92,6 +122,10 @@ function TimeTrialMode() {
     if (isNewRecord) {
       const newRecord = { ...stageRecord, time: finalTime, date: Date.now(), splits: [...splits] };
       const newSave = writeSave({ stageRecords: { [stageId]: newRecord } });
+// Game phase: "run" - the main gameplay phase for time trial.
+// Displays the current stage with HUD overlay, canvas, and game state.
+// Shows stage progress, timer with milliseconds, PAR time, personal best, splits, and lives (1 life with death penalty).
+//
       setSave(newSave);
       setBestTime(finalTime);
       setGhostData({ ...newRecord, inputs: payload.ghostInputs || [] });
@@ -133,6 +167,9 @@ function TimeTrialMode() {
           level={cleanLevel}
           save={arcadeSave}
           arcade
+// Game phase: "result" - displayed when stage is complete.
+// Shows final time, PAR comparison, personal best, splits, and options to retry or go to level select.
+//
           arcadeState={{ health: arcadeSave.maxHealth, ammo: {}, lives: 1 }}
           timer={runTimer}
           score={0}
@@ -150,6 +187,10 @@ function TimeTrialMode() {
         <div className="fixed top-4 left-4 right-4 z-20 flex items-center justify-between px-4 pointer-events-none">
           <div className="pointer-events-auto pa-panel px-4 py-2 flex items-center gap-4">
             <span className="pa-pixel text-[7px] text-[#a78bfa]">TIME TRIAL</span>
+// Game phase: "setup" - displayed before the run starts.
+// Shows stage selector, loadout configuration, and options panel.
+// Players select stage, character, and weapons before starting.
+//
             <span className="pa-pixel text-[8px] text-[#4be3ff]">STAGE {String(stageId).padStart(2, "0")}</span>
             <span className="pa-pixel text-[8px] text-white font-mono" style={{ color: paceColor }}>
               {String(Math.floor(runTimer / 60)).padStart(2, "0")}:{String(runTimer % 60).padStart(2, "0")}.{String(Math.floor((Date.now() % 1000) / 10)).padStart(2, "0")}
@@ -266,6 +307,9 @@ function TimeTrialMode() {
                       <option key={id} value={id} disabled={id === (slot ? primary : secondary)}>
                         {WEAPONS[id].name}{id === (slot ? primary : secondary) ? " · ALREADY PICKED" : ""}
                       </option>
+// Game phase: "setup" options panel.
+// Includes options for ghost replay, auto splits, death penalty duration, and leaderboard tier display.
+//
                     ))}
                   </select>
                 </label>
@@ -293,6 +337,10 @@ function TimeTrialMode() {
                   Leaderboard: {Object.keys(TIME_TRIAL_BALANCE.leaderboardTiers).join(", ")}
                 </label>
               </div>
+// Game phase: "result" - stage complete screen.
+// Shows final time recorded, PAR comparison, personal best status, splits display,
+// and buttons to retry the stage or navigate to level select.
+//
             </div>
             
             <button 

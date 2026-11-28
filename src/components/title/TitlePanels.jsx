@@ -1,5 +1,5 @@
 ﻿/**
- * TITLE PANELS â€” the title screen's building blocks: the logo block, the menu,
+ * TITLE PANELS — the title screen's building blocks: the logo block, the menu,
  * the pop-up frame and the Load / Settings / Confirm / Exit panels.
  * (These were seven separate files; they only appear on the title screen.)
  */
@@ -13,6 +13,7 @@ import {
   QUALITY_PRESETS,
   DEFAULT_QUALITY,
   WEAPON_TYPES,
+  ABILITIES,
   keyLabel,
   sfx,
   stageStars,
@@ -21,6 +22,8 @@ import {
   SAVE_KEY,
   SAVE_SLOT_COUNT,
   ACTIVE_SAVE_SLOT_KEY,
+  SECRET_WEAPONS,
+  SECRET_ABILITIES,
 } from "@/game/core";
 import { CHEAT_CODES } from "@/data/balance";
 import { ARCADE_REWARDS } from "@/data/balance";
@@ -191,7 +194,7 @@ export function SaveSlotsPanel({ slots, activeSlot, mode, onSelect, onErase, onB
                 {save ? (
                   <>
                     <p className="mt-1 text-xs uppercase tracking-[0.12em] text-[#c6d2f2]/60">
-                      {CHARACTERS[save.character]?.name || "Vanguard"} Â· Stage {save.highestStage}
+                      {CHARACTERS[save.character]?.name || "Vanguard"} · Stage {save.highestStage}
                     </p>
                     <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] tracking-wide text-[#c6d2f2]/60">
                       <span>Stars: {totalStars(save)}/{visibleStoryMaxStars(save)}</span>
@@ -238,22 +241,23 @@ export function SaveSlotsPanel({ slots, activeSlot, mode, onSelect, onErase, onB
   );
 }
 
-export function SettingsPanel({ settings, onChange, onBack, onFullscreenToggle }) {
+export function SettingsPanel({ settings, onChange, onBack, onFullscreenToggle, secretHintsUnlocked }) {
   const [listening, setListening] = useState(null);
   const [fullscreen, setFullscreen] = useState(() => Boolean(document.fullscreenElement));
   const [notice, setNotice] = useState("");
+  const [cheatNotice, setCheatNotice] = useState("");
   const [activeTab, setActiveTab] = useState(0);
   const controls = { ...DEFAULT_CONTROLS, ...(settings.controls || {}) };
   const hudSettings = { scale: "standard", accent: "cyan", opacity: 0.92, ...(settings.hud || {}) };
   const updateHud = (patch) => onChange({ hud: { ...hudSettings, ...patch } });
 
   const SETTINGS_TABS = [
-    { id: "audio", label: "AUDIO", icon: "ðŸ”Š" },
-    { id: "video", label: "VIDEO", icon: "ðŸ–¥ï¸" },
-    { id: "gameplay", label: "GAMEPLAY", icon: "ðŸŽ®" },
-    { id: "controls", label: "CONTROLS", icon: "âŒ¨ï¸" },
-    { id: "accessibility", label: "ACCESSIBILITY", icon: "â™¿" },
-    { id: "data", label: "DATA", icon: "ðŸ’¾" },
+    { id: "audio", label: "AUDIO", icon: "🔊" },
+    { id: "video", label: "VIDEO", icon: "🖥️" },
+    { id: "gameplay", label: "GAMEPLAY", icon: "🎮" },
+    { id: "controls", label: "CONTROLS", icon: "⌨️" },
+    { id: "accessibility", label: "ACCESSIBILITY", icon: "♿" },
+    { id: "data", label: "DATA", icon: "💾" },
   ];
 
   useEffect(() => {
@@ -472,6 +476,22 @@ export function SettingsPanel({ settings, onChange, onBack, onFullscreenToggle }
                 aria-label="Sound effect volume"
               />
             </div>
+            <div>
+              {selectSetting(
+                "SFX INTENSITY",
+                [
+                  { value: "low", label: "LOW — fewer sounds, longer cooldowns, quieter" },
+                  { value: "normal", label: "NORMAL — balanced" },
+                  { value: "high", label: "HIGH — more sounds, shorter cooldowns, louder" },
+                ],
+                settings.sfxIntensity || "normal",
+                (v) => {
+                  onChange({ sfxIntensity: v });
+                  // Apply immediately to audio system
+                  import("@/game/audio").then((m) => m.setSFXIntensity?.(v));
+                }
+              )}
+            </div>
           </div>
         );
       case "video":
@@ -482,7 +502,7 @@ export function SettingsPanel({ settings, onChange, onBack, onFullscreenToggle }
               "QUALITY PRESET",
               Object.entries(QUALITY_PRESETS).map(([key, value]) => ({
                 value: key,
-                label: `${value.name} ${value.description ? `Â· ${value.description}` : ""}`,
+                label: `${value.name} ${value.description ? `· ${value.description}` : ""}`,
               })),
               settings.quality || DEFAULT_QUALITY,
               (quality) => onChange({ quality })
@@ -596,7 +616,7 @@ export function SettingsPanel({ settings, onChange, onBack, onFullscreenToggle }
                 "GAME DIFFICULTY",
                 Object.entries(DIFFICULTY_SETTINGS).map(([key, value]) => ({
                   value: key,
-                  label: `${value.name} ${value.description ? `Â· ${value.description}` : ""}`,
+label: `${value.name} ${value.description ? `· ${value.description}` : ""}`,
                 })),
                 settings.difficulty || "normal",
                 (difficulty) => onChange({ difficulty })
@@ -607,6 +627,9 @@ export function SettingsPanel({ settings, onChange, onBack, onFullscreenToggle }
               <p className="text-[11px] leading-relaxed text-[#c6d2f2]/50">
                 Enter a code to toggle a cheat. Codes that disable records are marked. Cosmetic codes do not affect progress.
               </p>
+              {cheatNotice && (
+                <p className="pa-pixel text-[8px] text-[#ffd166] mb-2">{cheatNotice}</p>
+              )}
               <div className="flex gap-2">
                 <input
                   type="text"
@@ -616,7 +639,17 @@ export function SettingsPanel({ settings, onChange, onBack, onFullscreenToggle }
                     if (e.key === "Enter") {
                       const code = e.currentTarget.value.trim().toUpperCase();
                       if (code && CHEAT_CODES[code]) {
-                        onChange({ cheatCode: code });
+                        if (code === "CPD") {
+                          if (secretHintsUnlocked) {
+                            setCheatNotice("SECRET HINTS ALREADY UNLOCKED");
+                          } else {
+                            setCheatNotice("HINTS UNLOCKED — Check Extras > Secret Hints");
+                          }
+                          onChange({ cheatCode: code });
+                        } else {
+                          setCheatNotice("");
+                          onChange({ cheatCode: code });
+                        }
                         e.currentTarget.value = "";
                       }
                     }
@@ -624,7 +657,10 @@ export function SettingsPanel({ settings, onChange, onBack, onFullscreenToggle }
                 />
                 <button
                   type="button"
-                  onClick={() => onChange({ cheatCode: "RESET" })}
+                  onClick={() => {
+                    setCheatNotice("");
+                    onChange({ cheatCode: "RESET" });
+                  }}
                   className="pa-pixel border border-[#ff3d8b]/60 bg-[#ff3d8b]/10 px-3 py-2 text-[9px] text-[#ff3d8b] hover:bg-[#ff3d8b]/20"
                 >
                   CLEAR ALL
@@ -632,22 +668,28 @@ export function SettingsPanel({ settings, onChange, onBack, onFullscreenToggle }
               </div>
               {settings.cheatFlags?.length ? (
                 <div className="space-y-1">
-                  <p className="pa-pixel text-[7px] text-[#ffd166]">ACTIVE: {settings.cheatFlags.join(", ")}</p>
-                  {settings.cheatFlags.map((flag) => (
-                    <div key={flag} className="flex items-center justify-between gap-2 text-[11px]">
-                      <span className="text-[#c6d2f2]/70">
-                        {CHEAT_CODES[flag]?.name || flag}
-                        {CHEAT_CODES[flag]?.disablesRecords ? <span className="ml-2 pa-pixel text-[6px] text-[#ff3d8b]">âš  NO RECORDS</span> : null}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onChange({ cheatCode: flag })}
-                        className="pa-pixel text-[7px] text-[#c6d2f2]/50 hover:text-white"
-                      >
-                        TOGGLE
-                      </button>
-                    </div>
-                  ))}
+                  <p className="pa-pixel text-[7px] text-[#ffd166]">ACTIVE: {settings.cheatFlags.filter((f) => f !== "CPD").join(", ")}</p>
+                  {settings.cheatFlags.map((flag) => {
+                    if (flag === "CPD") return null;
+                    return (
+                      <div key={flag} className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="text-[#c6d2f2]/70">
+                          {CHEAT_CODES[flag]?.name || flag}
+                          {CHEAT_CODES[flag]?.disablesRecords ? <span className="ml-2 pa-pixel text-[6px] text-[#ff3d8b]">⚠ NO RECORDS</span> : null}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCheatNotice("");
+                            onChange({ cheatCode: flag });
+                          }}
+                          className="pa-pixel text-[7px] text-[#c6d2f2]/50 hover:text-white"
+                        >
+                          TOGGLE
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="pa-pixel text-[7px] text-[#c6d2f2]/30">NO ACTIVE CODES</p>
@@ -743,7 +785,7 @@ export function SettingsPanel({ settings, onChange, onBack, onFullscreenToggle }
             </div>
             <details className="border border-[#2a2f52] bg-black/20">
               <summary className="pa-pixel cursor-pointer px-4 py-3 text-[8px] text-[#4be3ff]">
-                FIELD MANUAL â€” CONTROLS, ITEMS & ENEMIES
+                FIELD MANUAL — CONTROLS, ITEMS & ENEMIES
               </summary>
               <div className="space-y-5 border-t border-[#2a2f52] px-4 py-4">
                 <section>
@@ -1023,10 +1065,10 @@ export function EmblemViewer({ save, onBack }) {
                       {emblem.unlocked ? (
                         <>
                           <div className="absolute inset-0 rounded-full" style={{ background: "conic-gradient(from 0deg, #4be3ff, #7af6c8, #ffd166, #ff3d8b, #a78bfa, #4be3ff)", opacity: 0.3 }} />
-                          <span className="relative text-2xl">â—†</span>
+                          <span className="relative text-2xl">◆</span>
                         </>
                       ) : (
-                        <span className="relative text-xl text-white/20">â—‡</span>
+                        <span className="relative text-xl text-white/20">◇</span>
                       )}
                     </div>
                     <p className={`pa-pixel text-[7px] ${emblem.unlocked ? "text-[#ffd166]" : "text-[#c6d2f2]/30"}`}>{emblem.code}</p>
@@ -1093,7 +1135,7 @@ export function ExitOverlay({ onReturn }) {
 }
 
 /**
- * PLAYER PROFILE PANEL â€” Stats, playtime, emblems, career rank, favorite weapon
+ * PLAYER PROFILE PANEL — Stats, playtime, emblems, career rank, favorite weapon
  */
 export function ProfilePanel({ save, onBack }) {
   const totalPlaytime = save?.playtime || 0;
@@ -1118,7 +1160,7 @@ export function ProfilePanel({ save, onBack }) {
 
   // Favorite weapon (most used)
   const weaponStats = save?.weaponStats || {};
-  let favoriteWeapon = "â€”";
+  let favoriteWeapon = "—";
   let maxUses = 0;
   Object.entries(weaponStats).forEach(([w, stats]) => {
     if ((stats.uses || 0) > maxUses) {
@@ -1142,24 +1184,24 @@ export function ProfilePanel({ save, onBack }) {
               {save?.characterName || CHARACTERS[save?.character || 0]?.name || "VANGUARD"}
             </p>
             <p className="pa-pixel mt-2 text-[7px] text-[#ffd166]">
-              {totalEmblems} / 24 EMBLEMS Â· {totalStarsCount} / {maxStars} STARS
+              {totalEmblems} / 24 EMBLEMS · {totalStarsCount} / {maxStars} STARS
             </p>
           </div>
         </div>
 
         {/* Main stats grid */}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard label="PLAYTIME" value={`${String(hours).padStart(2, "0")}h ${String(minutes).padStart(2, "0")}m`} icon="â±" />
-          <StatCard label="STAGES CLEARED" value={`${save?.highestStage || 0} / 25`} icon="ðŸ" />
-          <StatCard label="TOTAL DEATHS" value={save?.totalDeaths?.toLocaleString() || "0"} icon="ðŸ’€" />
-          <StatCard label="TOTAL KILLS" value={save?.totalKills?.toLocaleString() || "0"} icon="âš”" />
+          <StatCard label="PLAYTIME" value={`${String(hours).padStart(2, "0")}h ${String(minutes).padStart(2, "0")}m`} icon="⏱" />
+          <StatCard label="STAGES CLEARED" value={`${save?.highestStage || 0} / 25`} icon="🏁" />
+          <StatCard label="TOTAL DEATHS" value={save?.totalDeaths?.toLocaleString() || "0"} icon="💀" />
+          <StatCard label="TOTAL KILLS" value={save?.totalKills?.toLocaleString() || "0"} icon="⚔" />
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard label="PERFECT PARRIES" value={save?.perfectParries?.toLocaleString() || "0"} icon="âœ¦" />
-          <StatCard label="ORBS COLLECTED" value={save?.totalOrbsCollected?.toLocaleString() || "0"} icon="ðŸ’Ž" />
-          <StatCard label="FAVORITE WEAPON" value={favoriteWeapon} icon="ðŸ”«" />
-          <StatCard label="HIGHEST COMBO" value={save?.highestCombo?.toLocaleString() || "0"} icon="ðŸ”—" />
+          <StatCard label="PERFECT PARRIES" value={save?.perfectParries?.toLocaleString() || "0"} icon="✦" />
+          <StatCard label="ORBS COLLECTED" value={save?.totalOrbsCollected?.toLocaleString() || "0"} icon="💎" />
+          <StatCard label="FAVORITE WEAPON" value={favoriteWeapon} icon="🎯" />
+          <StatCard label="HIGHEST COMBO" value={save?.highestCombo?.toLocaleString() || "0"} icon="🎯" />
         </div>
 
         {/* Emblem showcase */}
@@ -1172,13 +1214,13 @@ export function ProfilePanel({ save, onBack }) {
               { id: "bossRush", name: "BOSS RUSH", unlocked: save?.bossEmblems?.includes("bossRush"), color: "#a78bfa" },
             ].map((e) => (
               <div key={e.id} className={`flex items-center gap-2 px-3 py-2 pa-panel ${e.unlocked ? "border" : "border border-dashed opacity-50"}`} style={{ borderColor: e.color }}>
-                <span className="text-xl">{e.unlocked ? "â—†" : "â—‡"}</span>
+                <span className="text-xl">{e.unlocked ? "◆" : "◇"}</span>
                 <span className="pa-pixel text-[7px]" style={{ color: e.unlocked ? e.color : "#c6d2f244" }}>{e.name}</span>
               </div>
             ))}
             {save?.challengeEmblems?.map((id) => (
               <div key={id} className="flex items-center gap-2 px-3 py-2 pa-panel border" style={{ borderColor: "#4be3ff" }}>
-                <span className="text-xl text-[#4be3ff]">â—†</span>
+                <span className="text-xl text-[#4be3ff]">◆</span>
                 <span className="pa-pixel text-[7px] text-[#4be3ff]">TRIAL {String(id).padStart(2, "0")}</span>
               </div>
             ))}
@@ -1213,7 +1255,7 @@ function StatCard({ label, value, icon }) {
 }
 
 /**
- * LEADERBOARDS PANEL â€” Per-mode best scores, times, ranks
+ * LEADERBOARDS PANEL — Per-mode best scores, times, ranks
  */
 export function LeaderboardsPanel({ save, onBack }) {
   return (
@@ -1221,7 +1263,7 @@ export function LeaderboardsPanel({ save, onBack }) {
       <div className="space-y-5 max-h-[75vh] overflow-y-auto pr-1">
         {/* Main Campaign Records */}
         <div className="pa-panel p-4">
-          <p className="pa-pixel text-[7px] text-[#4be3ff] mb-3">MAIN CAMPAIGN â€” STAGE RECORDS</p>
+          <p className="pa-pixel text-[7px] text-[#4be3ff] mb-3">MAIN CAMPAIGN — STAGE RECORDS</p>
           <div className="overflow-x-auto">
             <table className="w-full text-[10px]">
               <thead>
@@ -1237,8 +1279,8 @@ export function LeaderboardsPanel({ save, onBack }) {
                 {Array.from({ length: 25 }, (_, i) => i + 1).map((stage) => {
                   const record = save?.stageRecords?.[stage];
                   const stars = save?.stageStars?.[stage] || 0;
-                  const time = record?.time ? `${String(Math.floor(record.time / 60)).padStart(2, "0")}:${String(record.time % 60).padStart(2, "0")}` : "â€”:--";
-                  const tier = record?.tier ? record.tier.toUpperCase() : "â€”";
+                  const time = record?.time ? `${String(Math.floor(record.time / 60)).padStart(2, "0")}:${String(record.time % 60).padStart(2, "0")}` : "—:--";
+                  const tier = record?.tier ? record.tier.toUpperCase() : "—";
                   const noDmg = record?.noDamage ? "YES" : "NO";
                   return (
                     <tr key={stage} className="border-b border-[#1a1f3a] hover:bg-white/[0.02]">
@@ -1261,32 +1303,32 @@ export function LeaderboardsPanel({ save, onBack }) {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <LeaderboardCard 
               title="CLASSIC" 
-              score={save?.arcadeBestScore?.toLocaleString() || "â€”"} 
-              rank={save?.arcadeEmblem ? "CLEARED" : "â€”"}
+              score={save?.arcadeBestScore?.toLocaleString() || "—"} 
+              rank={save?.arcadeEmblem ? "CLEARED" : "—"}
               color="#ff3d8b"
             />
             <LeaderboardCard 
               title="ENDLESS" 
-              score={save?.endlessBestWave ? `WAVE ${save.endlessBestWave}` : "â€”"} 
-              rank={save?.endlessRank || "â€”"}
+              score={save?.endlessBestWave ? `WAVE ${save.endlessBestWave}` : "—"} 
+              rank={save?.endlessRank || "—"}
               color="#4be3ff"
             />
             <LeaderboardCard 
               title="BOSS RUSH" 
-              score={save?.bossRushBestTime ? `${String(Math.floor(save.bossRushBestTime / 60)).padStart(2, "0")}:${String(save.bossRushBestTime % 60).padStart(2, "0")}` : "â€”"} 
-              rank={save?.bossEmblems?.includes("bossRush") ? "CLEARED" : "â€”"}
+              score={save?.bossRushBestTime ? `${String(Math.floor(save.bossRushBestTime / 60)).padStart(2, "0")}:${String(save.bossRushBestTime % 60).padStart(2, "0")}` : "—"} 
+              rank={save?.bossEmblems?.includes("bossRush") ? "CLEARED" : "—"}
               color="#a78bfa"
             />
             <LeaderboardCard 
               title="GAUNTLET" 
-              score={save?.gauntletBestScore?.toLocaleString() || "â€”"} 
-              rank={save?.gauntletEmblem ? "MASTER" : "â€”"}
+              score={save?.gauntletBestScore?.toLocaleString() || "—"} 
+              rank={save?.gauntletEmblem ? "MASTER" : "—"}
               color="#ffd166"
             />
             <LeaderboardCard 
               title="DAILY" 
-              score={save?.dailyBestScore?.toLocaleString() || "â€”"} 
-              rank={save?.dailyTop100 ? "TOP 100" : "â€”"}
+              score={save?.dailyBestScore?.toLocaleString() || "—"} 
+              rank={save?.dailyTop100 ? "TOP 100" : "—"}
               color="#ffd166"
             />
           </div>
@@ -1294,14 +1336,14 @@ export function LeaderboardsPanel({ save, onBack }) {
 
         {/* Challenge Mode Records */}
         <div className="pa-panel p-4">
-          <p className="pa-pixel text-[7px] text-[#7af6c8] mb-3">CHALLENGE MODE â€” TRIAL BESTS</p>
+          <p className="pa-pixel text-[7px] text-[#7af6c8] mb-3">CHALLENGE MODE — TRIAL BESTS</p>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 24 }, (_, i) => i + 1).map((trial) => {
               const record = save?.challengeRecords?.[trial];
               return (
                 <div key={trial} className="pa-panel p-3">
                   <p className="pa-pixel text-[7px] text-[#7af6c8]">TRIAL {String(trial).padStart(2, "0")}</p>
-                  <p className="font-mono text-[#ffd166] text-[11px]">{record?.score?.toLocaleString() || "â€”"}</p>
+                  <p className="font-mono text-[#ffd166] text-[11px]">{record?.score?.toLocaleString() || "—"}</p>
                   <p className="pa-pixel text-[6px] text-[#c6d2f2]/50">{record?.emblem ? "EMBLEM EARNED" : "NO EMBLEM"}</p>
                 </div>
               );
@@ -1311,11 +1353,11 @@ export function LeaderboardsPanel({ save, onBack }) {
 
         {/* Time Trial Records */}
         <div className="pa-panel p-4">
-          <p className="pa-pixel text-[7px] text-[#a78bfa] mb-3">TIME TRIAL â€” PERSONAL BESTS</p>
+          <p className="pa-pixel text-[7px] text-[#a78bfa] mb-3">TIME TRIAL — PERSONAL BESTS</p>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {Array.from({ length: 25 }, (_, i) => i + 1).map((stage) => {
               const record = save?.stageRecords?.[stage];
-              const time = record?.time ? `${String(Math.floor(record.time / 60)).padStart(2, "0")}:${String(record.time % 60).padStart(2, "0")}` : "â€”:--";
+              const time = record?.time ? `${String(Math.floor(record.time / 60)).padStart(2, "0")}:${String(record.time % 60).padStart(2, "0")}` : "—:--";
               return (
                 <div key={stage} className="pa-panel p-2 text-center">
                   <p className="pa-pixel text-[7px] text-[#4be3ff]">STAGE {String(stage).padStart(2, "0")}</p>
@@ -1329,7 +1371,7 @@ export function LeaderboardsPanel({ save, onBack }) {
         {/* Export button */}
         <div className="pa-panel p-4 text-center">
           <button className="pa-pixel flex min-h-[44px] mx-auto items-center justify-center gap-2 border border-[#4be3ff]/50 px-5 py-3 text-[8px] text-[#4be3ff] hover:bg-[#4be3ff]/10">
-            <span>ðŸ“„</span> EXPORT SCORE CARD (JSON)
+            <span>📄</span> EXPORT SCORE CARD (JSON)
           </button>
           <p className="mt-2 pa-pixel text-[6px] text-[#c6d2f2]/40">Exports all personal bests across modes to a JSON file.</p>
         </div>
@@ -1349,45 +1391,45 @@ function LeaderboardCard({ title, score, rank, color }) {
 }
 
 /**
- * ACHIEVEMENTS PANEL â€” All emblems and milestones with progress
+ * ACHIEVEMENTS PANEL — All emblems and milestones with progress
  */
 export function AchievementsPanel({ save, onBack }) {
   const achievements = [
     // Campaign
-    { id: "campaign_1", name: "FIRST STEPS", desc: "Clear Stage 1", icon: "1ï¸âƒ£", unlocked: (save?.highestStage || 0) >= 1, progress: Math.min(100, (save?.highestStage || 0) * 10) },
-    { id: "campaign_5", name: "MIDWAY", desc: "Clear Stage 5", icon: "5ï¸âƒ£", unlocked: (save?.highestStage || 0) >= 5, progress: Math.min(100, (save?.highestStage || 0) * 20) },
-    { id: "campaign_10", name: "VOID CORE", desc: "Clear Stage 10 (Beat World 2)", icon: "ðŸ’€", unlocked: (save?.highestStage || 0) >= 10, progress: Math.min(100, (save?.highestStage || 0) * 10) },
-    { id: "campaign_25", name: "ECLIPSE HEART", desc: "Clear Stage 25 (Beat World 3)", icon: "ðŸ–¤", unlocked: (save?.highestStage || 0) >= 25, progress: Math.min(100, (save?.highestStage || 0) * 4) },
+    { id: "campaign_1", name: "FIRST STEPS", desc: "Clear Stage 1", icon: "1️⃣", unlocked: (save?.highestStage || 0) >= 1, progress: Math.min(100, (save?.highestStage || 0) * 10) },
+    { id: "campaign_5", name: "MIDWAY", desc: "Clear Stage 5", icon: "5️⃣", unlocked: (save?.highestStage || 0) >= 5, progress: Math.min(100, (save?.highestStage || 0) * 20) },
+    { id: "campaign_10", name: "VOID CORE", desc: "Clear Stage 10 (Beat World 2)", icon: "💀", unlocked: (save?.highestStage || 0) >= 10, progress: Math.min(100, (save?.highestStage || 0) * 10) },
+    { id: "campaign_25", name: "ECLIPSE HEART", desc: "Clear Stage 25 (Beat World 3)", icon: "🔥", unlocked: (save?.highestStage || 0) >= 25, progress: Math.min(100, (save?.highestStage || 0) * 4) },
     
     // Stars
-    { id: "stars_25", name: "STAR COLLECTOR", desc: "Earn 25 stars", icon: "â­", unlocked: (save?.totalStars || 0) >= 25, progress: Math.min(100, ((save?.totalStars || 0) / 25) * 100) },
-    { id: "stars_50", name: "STAR HUNTER", desc: "Earn 50 stars", icon: "â­â­", unlocked: (save?.totalStars || 0) >= 50, progress: Math.min(100, ((save?.totalStars || 0) / 50) * 100) },
-    { id: "stars_100", name: "STAR MASTER", desc: "Earn 100 stars", icon: "â­â­â­", unlocked: (save?.totalStars || 0) >= 100, progress: Math.min(100, ((save?.totalStars || 0) / 100) * 100) },
-    { id: "stars_150", name: "PERFECT RESONANCE", desc: "Earn all 150 stars", icon: "ðŸŒŸ", unlocked: (save?.totalStars || 0) >= 150, progress: Math.min(100, ((save?.totalStars || 0) / 150) * 100) },
+    { id: "stars_25", name: "STAR COLLECTOR", desc: "Earn 25 stars", icon: "⭐", unlocked: (save?.totalStars || 0) >= 25, progress: Math.min(100, ((save?.totalStars || 0) / 25) * 100) },
+    { id: "stars_50", name: "STAR HUNTER", desc: "Earn 50 stars", icon: "⭐⭐", unlocked: (save?.totalStars || 0) >= 50, progress: Math.min(100, ((save?.totalStars || 0) / 50) * 100) },
+    { id: "stars_100", name: "STAR MASTER", desc: "Earn 100 stars", icon: "⭐⭐⭐", unlocked: (save?.totalStars || 0) >= 100, progress: Math.min(100, ((save?.totalStars || 0) / 100) * 100) },
+    { id: "stars_150", name: "PERFECT RESONANCE", desc: "Earn all 150 stars", icon: "🌟", unlocked: (save?.totalStars || 0) >= 150, progress: Math.min(100, ((save?.totalStars || 0) / 150) * 100) },
 
     // Arcade
-    { id: "arcade_classic", name: "ARCADE CHAMPION", desc: "Clear Arcade Classic", icon: "ðŸ†", unlocked: save?.arcadeEmblem, progress: save?.arcadeEmblem ? 100 : 0 },
-    { id: "arcade_endless", name: "ENDLESS SURVIVOR", desc: "Reach Wave 50 in Endless", icon: "â™¾ï¸", unlocked: (save?.endlessBestWave || 0) >= 50, progress: Math.min(100, ((save?.endlessBestWave || 0) / 50) * 100) },
-    { id: "arcade_bossrush", name: "BOSS SLAYER", desc: "Clear Boss Rush", icon: "ðŸ‘‘", unlocked: save?.bossEmblems?.includes("bossRush"), progress: save?.bossEmblems?.includes("bossRush") ? 100 : 0 },
-    { id: "arcade_gauntlet", name: "GAUNTLET MASTER", desc: "Clear Gauntlet (SS all stages)", icon: "âš¡", unlocked: save?.gauntletEmblem, progress: save?.gauntletEmblem ? 100 : 0 },
-    { id: "arcade_daily", name: "DAILY CHAMPION", desc: "Top 100 in Daily", icon: "ðŸ“…", unlocked: save?.dailyTop100, progress: save?.dailyTop100 ? 100 : 0 },
+    { id: "arcade_classic", name: "ARCADE CHAMPION", desc: "Clear Arcade Classic", icon: "🏆", unlocked: save?.arcadeEmblem, progress: save?.arcadeEmblem ? 100 : 0 },
+    { id: "arcade_endless", name: "ENDLESS SURVIVOR", desc: "Reach Wave 50 in Endless", icon: "⛨", unlocked: (save?.endlessBestWave || 0) >= 50, progress: Math.min(100, ((save?.endlessBestWave || 0) / 50) * 100) },
+    { id: "arcade_bossrush", name: "BOSS SLAYER", desc: "Clear Boss Rush", icon: "👑", unlocked: save?.bossEmblems?.includes("bossRush"), progress: save?.bossEmblems?.includes("bossRush") ? 100 : 0 },
+    { id: "arcade_gauntlet", name: "GAUNTLET MASTER", desc: "Clear Gauntlet (SS all stages)", icon: "⚔", unlocked: save?.gauntletEmblem, progress: save?.gauntletEmblem ? 100 : 0 },
+    { id: "arcade_daily", name: "DAILY CHAMPION", desc: "Top 100 in Daily", icon: "📅", unlocked: save?.dailyTop100, progress: save?.dailyTop100 ? 100 : 0 },
 
     // Challenge
-    { id: "chal_6", name: "TRIAL INITIATE", desc: "Complete 6 base trials", icon: "ðŸŽ¯", unlocked: (save?.challengeEmblems?.length || 0) >= 6, progress: Math.min(100, ((save?.challengeEmblems?.length || 0) / 6) * 100) },
-    { id: "chal_12", name: "TRIAL ADEPT", desc: "Complete 12 trials", icon: "ðŸŽ¯ðŸŽ¯", unlocked: (save?.challengeEmblems?.length || 0) >= 12, progress: Math.min(100, ((save?.challengeEmblems?.length || 0) / 12) * 100) },
-    { id: "chal_18", name: "TRIAL MASTER", desc: "Complete 18 trials", icon: "ðŸŽ¯ðŸŽ¯ðŸŽ¯", unlocked: (save?.challengeEmblems?.length || 0) >= 18, progress: Math.min(100, ((save?.challengeEmblems?.length || 0) / 18) * 100) },
-    { id: "chal_24", name: "ZENITH", desc: "Complete all 24 trials", icon: "ðŸ…", unlocked: (save?.challengeEmblems?.length || 0) >= 24, progress: Math.min(100, ((save?.challengeEmblems?.length || 0) / 24) * 100) },
+    { id: "chal_6", name: "TRIAL INITIATE", desc: "Complete 6 base trials", icon: "🎯", unlocked: (save?.challengeEmblems?.length || 0) >= 6, progress: Math.min(100, ((save?.challengeEmblems?.length || 0) / 6) * 100) },
+    { id: "chal_12", name: "TRIAL ADEPT", desc: "Complete 12 trials", icon: "🎯🎯", unlocked: (save?.challengeEmblems?.length || 0) >= 12, progress: Math.min(100, ((save?.challengeEmblems?.length || 0) / 12) * 100) },
+    { id: "chal_18", name: "TRIAL MASTER", desc: "Complete 18 trials", icon: "🎯🎯🎯", unlocked: (save?.challengeEmblems?.length || 0) >= 18, progress: Math.min(100, ((save?.challengeEmblems?.length || 0) / 18) * 100) },
+    { id: "chal_24", name: "ZENITH", desc: "Complete all 24 trials", icon: "🎯🎯🎯🎯", unlocked: (save?.challengeEmblems?.length || 0) >= 24, progress: Math.min(100, ((save?.challengeEmblems?.length || 0) / 24) * 100) },
 
     // Combat
-    { id: "combo_50", name: "COMBO ARTIST", desc: "Reach 50 combo", icon: "ðŸ”—", unlocked: (save?.highestCombo || 0) >= 50, progress: Math.min(100, ((save?.highestCombo || 0) / 50) * 100) },
-    { id: "combo_100", name: "COMBO MASTER", desc: "Reach 100 combo", icon: "ðŸ”—ðŸ”—", unlocked: (save?.highestCombo || 0) >= 100, progress: Math.min(100, ((save?.highestCombo || 0) / 100) * 100) },
-    { id: "parry_100", name: "PARRY PERFECTIONIST", desc: "Land 100 perfect parries", icon: "âœ¦", unlocked: (save?.perfectParries || 0) >= 100, progress: Math.min(100, ((save?.perfectParries || 0) / 100) * 100) },
-    { id: "nodamage_10", name: "UNTOUCHABLE", desc: "Clear 10 stages no-damage", icon: "ðŸ›¡", unlocked: Object.values(save?.stageRecords || {}).filter(r => r.noDamage).length >= 10, progress: Math.min(100, (Object.values(save?.stageRecords || {}).filter(r => r.noDamage).length / 10) * 100) },
+    { id: "combo_50", name: "COMBO ARTIST", desc: "Reach 50 combo", icon: "🎯", unlocked: (save?.highestCombo || 0) >= 50, progress: Math.min(100, ((save?.highestCombo || 0) / 50) * 100) },
+    { id: "combo_100", name: "COMBO MASTER", desc: "Reach 100 combo", icon: "🎯🎯", unlocked: (save?.highestCombo || 0) >= 100, progress: Math.min(100, ((save?.highestCombo || 0) / 100) * 100) },
+    { id: "parry_100", name: "PARRY PERFECTIONIST", desc: "Land 100 perfect parries", icon: "✦", unlocked: (save?.perfectParries || 0) >= 100, progress: Math.min(100, ((save?.perfectParries || 0) / 100) * 100) },
+    { id: "nodamage_10", name: "UNTOUCHABLE", desc: "Clear 10 stages no-damage", icon: "🛡", unlocked: Object.values(save?.stageRecords || {}).filter(r => r.noDamage).length >= 10, progress: Math.min(100, (Object.values(save?.stageRecords || {}).filter(r => r.noDamage).length / 10) * 100) },
 
     // Collection
-    { id: "weapons_all", name: "ARSENAL COMPLETE", desc: "Unlock all weapons", icon: "ðŸ”«", unlocked: Object.keys(save?.unlockedWeapons || {}).length >= 16, progress: Math.min(100, (Object.keys(save?.unlockedWeapons || {}).length / 16) * 100) },
-    { id: "frames_all", name: "FRAME COLLECTOR", desc: "Unlock all frames", icon: "ðŸ¤–", unlocked: Object.keys(save?.unlockedFrames || {}).length >= 4, progress: Math.min(100, (Object.keys(save?.unlockedFrames || {}).length / 4) * 100) },
-    { id: "orbs_100k", name: "ORB HOARDER", desc: "Collect 100,000 orbs total", icon: "ðŸ’Ž", unlocked: (save?.totalOrbsCollected || 0) >= 100000, progress: Math.min(100, ((save?.totalOrbsCollected || 0) / 100000) * 100) },
+    { id: "weapons_all", name: "ARSENAL COMPLETE", desc: "Unlock all weapons", icon: "🔫", unlocked: Object.keys(save?.unlockedWeapons || {}).length >= 16, progress: Math.min(100, (Object.keys(save?.unlockedWeapons || {}).length / 16) * 100) },
+    { id: "frames_all", name: "FRAME COLLECTOR", desc: "Unlock all frames", icon: "🤖", unlocked: Object.keys(save?.unlockedFrames || {}).length >= 4, progress: Math.min(100, (Object.keys(save?.unlockedFrames || {}).length / 4) * 100) },
+    { id: "orbs_100k", name: "ORB HOARDER", desc: "Collect 100,000 orbs total", icon: "💎", unlocked: (save?.totalOrbsCollected || 0) >= 100000, progress: Math.min(100, ((save?.totalOrbsCollected || 0) / 100000) * 100) },
   ];
 
   const categories = [
@@ -1441,7 +1483,7 @@ export function AchievementsPanel({ save, onBack }) {
 }
 
 /**
- * CODEX PANEL â€” Enemies, bosses, weapons, abilities reference
+ * CODEX PANEL — Enemies, bosses, weapons, abilities reference
  */
 export function CodexPanel({ save, onBack }) {
   return (
@@ -1463,7 +1505,7 @@ export function CodexPanel({ save, onBack }) {
             ].map((e) => (
               <div key={e.id} className={`pa-panel p-3 text-center ${e.discovered ? "border" : "border-dashed opacity-50"}`} style={{ borderColor: e.accent }}>
                 <div className="mx-auto mb-2 h-10 w-10 rounded-full flex items-center justify-center" style={{ background: `${e.accent}20`, borderColor: e.accent }}>
-                  <span className="text-xl">â—†</span>
+                  <span className="text-xl">◆</span>
                 </div>
                 <p className="pa-pixel text-[7px] text-white">{e.name}</p>
                 <p className="text-[8px] text-[#c6d2f2]/60">{e.desc}</p>
@@ -1477,13 +1519,13 @@ export function CodexPanel({ save, onBack }) {
           <p className="pa-pixel text-[7px] text-[#ff3d8b] mb-3">BOSSES</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {[
-              { id: "voidCore", name: "VOID CORE", desc: "World 2 Final Boss â€” 3 phases", phases: 3, defeated: save?.bossEmblems?.includes("voidCore") },
-              { id: "eclipseHeart", name: "ECLIPSE HEART", desc: "World 3 Final Boss â€” 4 phases (Ultimate)", phases: 4, defeated: save?.finalSecretUnlock },
+              { id: "voidCore", name: "VOID CORE", desc: "World 2 Final Boss — 3 phases", phases: 3, defeated: save?.bossEmblems?.includes("voidCore") },
+              { id: "eclipseHeart", name: "ECLIPSE HEART", desc: "World 3 Final Boss — 4 phases (Ultimate)", phases: 4, defeated: save?.finalSecretUnlock },
             ].map((b) => (
               <div key={b.id} className={`pa-panel p-4 ${b.defeated ? "border" : "border-dashed opacity-50"}`} style={{ borderColor: "#ff3d8b" }}>
                 <div className="flex items-center gap-4">
                   <div className="h-12 w-12 rounded-lg flex items-center justify-center" style={{ background: "rgba(255,61,139,0.2)", border: "1px solid #ff3d8b" }}>
-                    <span className="text-2xl">ðŸ‘‘</span>
+                    <span className="text-2xl">👑</span>
                   </div>
                   <div>
                     <p className="pa-pixel text-[9px] text-white">{b.name}</p>
@@ -1561,7 +1603,7 @@ export function CodexPanel({ save, onBack }) {
 }
 
 /**
- * CHEATS PANEL â€” Input, active codes, validation
+ * CHEATS PANEL — Input, active codes, validation
  */
 export function CheatsPanel({ save, onChange, onBack }) {
   const [input, setInput] = useState("");
@@ -1584,7 +1626,7 @@ export function CheatsPanel({ save, onChange, onBack }) {
         <div className="pa-panel p-4">
           <p className="pa-pixel text-[7px] text-[#ff3d8b] mb-3">ENTER CODE</p>
           <p className="text-sm text-[#c6d2f2]/60 mb-3">
-            Codes that disable records are marked âš . Cosmetic codes do not affect progress.
+            Codes that disable records are marked ⚠. Cosmetic codes do not affect progress.
           </p>
           <div className="flex gap-2">
             <input
@@ -1630,13 +1672,13 @@ export function CheatsPanel({ save, onChange, onBack }) {
         <div className="pa-panel p-4">
           <p className="pa-pixel text-[7px] text-[#4be3ff] mb-3">KNOWN CODES (HINTS)</p>
           <div className="grid gap-2 sm:grid-cols-2 text-[9px] text-[#c6d2f2]/60">
-            <div className="pa-panel p-3"><p className="pa-pixel text-[#ffd166]">GODMODE</p>âš  Infinite health, no records</div>
-            <div className="pa-panel p-3"><p className="pa-pixel text-[#ffd166]">INFINITEAMMO</p>âš  Unlimited ammo, no records</div>
-            <div className="pa-panel p-3"><p className="pa-pixel text-[#ffd166]">ONESHOT</p>âš  One-hit kill, no records</div>
-            <div className="pa-panel p-3"><p className="pa-pixel text-[#ffd166]">NODASH</p>âš  No dash, no records</div>
-            <div className="pa-panel p-3"><p className="pa-pixel text-[#4be3ff]">RAINBOW</p>âœ¨ Cosmetic trail</div>
-            <div className="pa-panel p-3"><p className="pa-pixel text-[#4be3ff]">BIGHEAD</p>âœ¨ Cosmetic scale</div>
-            <div className="pa-panel p-3"><p className="pa-pixel text-[#4be3ff]">MATRIX</p>âœ¨ Green tint filter</div>
+            <div className="pa-panel p-3"><p className="pa-pixel text-[#ffd166]">GODMODE</p>⚠ Infinite health, no records</div>
+            <div className="pa-panel p-3"><p className="pa-pixel text-[#ffd166]">INFINITEAMMO</p>⚠ Unlimited ammo, no records</div>
+            <div className="pa-panel p-3"><p className="pa-pixel text-[#ffd166]">ONESHOT</p>⚠ One-hit kill, no records</div>
+            <div className="pa-panel p-3"><p className="pa-pixel text-[#ffd166]">NODASH</p>⚠ No dash, no records</div>
+            <div className="pa-panel p-3"><p className="pa-pixel text-[#4be3ff]">RAINBOW</p>✨ Cosmetic trail</div>
+            <div className="pa-panel p-3"><p className="pa-pixel text-[#4be3ff]">BIGHEAD</p>✨ Cosmetic scale</div>
+            <div className="pa-panel p-3"><p className="pa-pixel text-[#4be3ff]">MATRIX</p>✨ Green tint filter</div>
             <div className="pa-panel p-3"><p className="pa-pixel text-[#4be3ff]">RESET</p>Clear all codes</div>
           </div>
         </div>
@@ -1646,7 +1688,7 @@ export function CheatsPanel({ save, onChange, onBack }) {
 }
 
 /**
- * MANUAL PANEL â€” Controls, items, enemies, mode rules
+ * MANUAL PANEL — Controls, items, enemies, mode rules
  */
 export function ManualPanel({ save, onBack }) {
   return (
@@ -1654,13 +1696,13 @@ export function ManualPanel({ save, onBack }) {
       <div className="space-y-5 max-h-[75vh] overflow-y-auto pr-1">
         <details className="border border-[#2a2f52] bg-black/20 open">
           <summary className="pa-pixel cursor-pointer px-4 py-3 text-[8px] text-[#4be3ff] flex items-center gap-2">
-            <span>ðŸŽ®</span> CONTROLS
+            <span>🏁</span> CONTROLS
           </summary>
           <div className="space-y-5 border-t border-[#2a2f52] px-4 py-4">
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[10px]">
               {[
-                ["MOVE", "â† â†’ / A D / L-Stick"],
-                ["JUMP", "Space / W / â†‘ / A (Gamepad)"],
+                ["MOVE", "← → / A D / L-Stick"],
+                ["JUMP", "Space / W / ↑ / A (Gamepad)"],
                 ["FIRE", "Z / J / X (Gamepad)"],
                 ["DASH", "X / K / B (Gamepad)"],
                 ["PARRY", "C / L / Y (Gamepad)"],
@@ -1686,7 +1728,77 @@ export function ManualPanel({ save, onBack }) {
 
         <details className="border border-[#2a2f52] bg-black/20">
           <summary className="pa-pixel cursor-pointer px-4 py-3 text-[8px] text-[#4be3ff] flex items-center gap-2">
-            <span>â­</span> COLLECTIBLES & STAGE OBJECTS
+            <span>⚡</span> ABILITIES
+          </summary>
+          <div className="space-y-4 border-t border-[#2a2f52] px-4 py-4">
+            <p className="text-[10px] leading-relaxed text-[#c6d2f2]/50">
+              Abilities are earned by clearing campaign stages. Each has 2 ranks (rank 2 unlocked at stage 10+).
+              Characters start with one ability at rank 1. Equip up to 4 in Loadout. Secret abilities (leap, phase, glide, magnet, overdrive) 
+              are tied to postgame stages 11-15.
+            </p>
+            <div className="space-y-3">
+              {Object.entries(ABILITIES).map(([id, ability]) => (
+                <div key={id} className="border border-[#2a2f52] bg-black/30 p-3">
+                  <div className="flex items-start gap-3">
+                    <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center border border-[#4be3ff]/40 bg-black/40 text-center pa-pixel text-[8px] text-[#4be3ff]">
+                      {ability.glyph}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="pa-pixel text-[9px] text-white">{ability.name}</p>
+                      <p className="mt-1 text-[9px] leading-snug text-[#c6d2f2]/60">{ability.blurb}</p>
+                      <div className="mt-1 flex flex-wrap gap-2 text-[8px]">
+                        <span className="pa-pixel text-[#4be3ff]/60">ID: {id}</span>
+                        {ability.energyCost && <span className="text-[#ffd166]/60">Energy: {ability.energyCost}</span>}
+                        <span className="text-[#a78bfa]/60">Max Rank: 2</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </details>
+
+        <details className="border border-[#2a2f52] bg-black/20">
+          <summary className="pa-pixel cursor-pointer px-4 py-3 text-[8px] text-[#4be3ff] flex items-center gap-2">
+            <span>🔫</span> WEAPON TYPES & AMMO
+          </summary>
+          <div className="space-y-4 border-t border-[#2a2f52] px-4 py-4">
+            <p className="text-[10px] leading-relaxed text-[#c6d2f2]/50">
+              Each weapon has a TYPE that determines its behavior. Ranged weapons use AMMO (clip / reserve).
+              Melee weapons have infinite ammo. Press RELOAD (R / RB) to refill clip from reserve and heal.
+              Ammo crates in stages and enemy kills restore reserve. Dual Wield reduces reserve to 65%.
+            </p>
+            <div className="space-y-2 text-[9px] leading-relaxed">
+              {[
+                ["MELEE (Blade, Lance, Starfang, Sunhammer, Duskblade)", "Close range, infinite swings, builds combo fast. No reload needed."],
+                ["BEAM (Buster, Stormfork, Astral Core)", "Fast piercing lasers. High fire rate, medium clip. Pierce through enemies."],
+                ["PROJECTILE (Rail, Thornbow, Sunlance)", "Discrete shots with travel time. High damage, slower fire rate. Rail breaks armor."],
+                ["EXPLOSIVE (Plasma, Frostbell)", "Area detonation on impact. Splash damage hits groups. Frostbell freezes enemies."],
+                ["GUIDED (Seeker)", "Homing missiles that track nearest target. Fire and forget."],
+                ["BOOMERANG (Cyclone)", "Returns to player after max range. Catching it refunds 1 ammo."],
+              ].map(([type, desc]) => (
+                <div key={type} className="flex gap-2">
+                  <span className="pa-pixel text-[6px] text-[#4be3ff]/70 shrink-0 w-24">{type.split(" ")[0]}</span>
+                  <span className="text-[#c6d2f2]/50">{desc}</span>
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 p-3 border border-[#2a2f52] bg-black/30 text-[9px] leading-relaxed text-[#c6d2f2]/60">
+              <p className="pa-pixel text-[#ffd166] mb-1">AMMO MECHANICS</p>
+              <p>• Clip = shots before reload. Reserve = total ammo for the stage.</p>
+              <p>• Reload (R/RB) moves reserve→clip and heals 100% HP (once per stage).</p>
+              <p>• Shard Magnet ability: Reload trades 25% current clip for 25% HP heal.</p>
+              <p>• Ammo crates restore 50% of max reserve. Enemy kills refund 2 shots.</p>
+              <p>• Cyclone catches refund 1 ammo. Dual Wield: 65% reserve, 1.5× fire rate.</p>
+              <p>• Infinite Ammo cheat (code: AMMO) disables ammo consumption entirely.</p>
+            </div>
+          </div>
+        </details>
+
+        <details className="border border-[#2a2f52] bg-black/20">
+          <summary className="pa-pixel cursor-pointer px-4 py-3 text-[8px] text-[#4be3ff] flex items-center gap-2">
+            <span>⭐</span> COLLECTIBLES & STAGE OBJECTS
           </summary>
           <div className="space-y-4 border-t border-[#2a2f52] px-4 py-4">
             <ul className="space-y-2 text-[10px] leading-relaxed text-[#c6d2f2]/50">
@@ -1717,7 +1829,7 @@ export function ManualPanel({ save, onBack }) {
 
         <details className="border border-[#2a2f52] bg-black/20">
           <summary className="pa-pixel cursor-pointer px-4 py-3 text-[8px] text-[#4be3ff] flex items-center gap-2">
-            <span>ðŸ‘¾</span> ENEMY TYPES
+            <span>👾</span> ENEMY TYPES
           </summary>
           <div className="space-y-3 border-t border-[#2a2f52] px-4 py-4">
             <div className="space-y-2">
@@ -1742,7 +1854,7 @@ export function ManualPanel({ save, onBack }) {
 
         <details className="border border-[#2a2f52] bg-black/20">
           <summary className="pa-pixel cursor-pointer px-4 py-3 text-[8px] text-[#4be3ff] flex items-center gap-2">
-            <span>ðŸ†</span> MODE RULES
+            <span>🏆</span> MODE RULES
           </summary>
           <div className="space-y-4 border-t border-[#2a2f52] px-4 py-4">
             <div className="space-y-3 text-[10px] leading-relaxed">
@@ -1770,11 +1882,11 @@ export function ManualPanel({ save, onBack }) {
 
         <details className="border border-[#2a2f52] bg-black/20">
           <summary className="pa-pixel cursor-pointer px-4 py-3 text-[8px] text-[#4be3ff] flex items-center gap-2">
-            <span>âš™ï¸</span> ACCESSIBILITY
+            <span>♿</span> ACCESSIBILITY
           </summary>
           <div className="space-y-3 border-t border-[#2a2f52] px-4 py-4 text-[10px] leading-relaxed text-[#c6d2f2]/50">
             <p>Settings &gt; Accessibility: Reduced Motion, Reduced Flash, Colorblind modes (Protanopia/Deuteranopia/Tritanopia), Text Size (4 levels), Hold-for-Dash/Parry, Game Speed slider, Aim Assist, Longer Parry Window.</p>
-            <p>Assist Options apply across all modes. Runs with assists/cheats are tagged "Assist"/"Unranked" &mdash; rewards still granted where appropriate, but never count for leaderboards or rank-up.</p>
+            <p>Assist Options apply across all modes. Runs with assists/cheats are tagged "Assist"/"Unranked" — rewards still granted where appropriate, but never count for leaderboards or rank-up.</p>
           </div>
         </details>
       </div>
@@ -1783,7 +1895,7 @@ export function ManualPanel({ save, onBack }) {
 }
 
 /**
- * CREDITS PANEL â€” Development team and special thanks
+ * CREDITS PANEL — Development team and special thanks
  */
 export function CreditsPanel({ save, onBack }) {
   return (
@@ -1800,8 +1912,8 @@ export function CreditsPanel({ save, onBack }) {
         <div className="pa-panel p-4">
           <p className="pa-pixel text-[7px] text-[#ffd166] mb-3">DEVELOPMENT</p>
           <div className="space-y-2 text-[11px]">
-            <p><span className="text-white">Lead Developer:</span> <span className="text-[#4be3ff]">Kilo AI</span></p>
-            <p><span className="text-white">Architecture:</span> <span className="text-[#4be3ff]">React + Vite + Canvas</span></p>
+            <p><span className="text-white">Lead Developer:</span> <span className="text-[#4be3ff]">Tobiloba Obisesan</span></p>
+            <p><span className="text-white">Architecture:</span> <span className="text-[#4be3ff]">React + Vite + Canvas + AI</span></p>
             <p><span className="text-white">Game Design:</span> <span className="text-[#4be3ff]">Iterative phase-based overhaul</span></p>
             <p><span className="text-white">Balance Data:</span> <span className="text-[#4be3ff]">Centralized in /data/balance.js</span></p>
           </div>
@@ -1829,14 +1941,14 @@ export function CreditsPanel({ save, onBack }) {
         <div className="pa-panel p-4">
           <p className="pa-pixel text-[7px] text-[#ff3d8b] mb-3">LEGAL</p>
           <p className="text-[9px] text-[#c6d2f2]/50">
-            Project: Resonance â€” Eclipse Console is a fan project.
+            Project: Resonance — Eclipse Console is a fan project.
             All original assets and code are proprietary.
             Not affiliated with any commercial entity.
           </p>
         </div>
 
         <p className="pa-pixel text-[6px] text-[#c6d2f2]/30">
-          Version 1.0.0 Â· Build {new Date().toISOString().split("T")[0]}
+          Version 1.0.0 · Build {new Date().toISOString().split("T")[0]}
         </p>
       </div>
     </PanelFrame>
@@ -1844,7 +1956,128 @@ export function CreditsPanel({ save, onBack }) {
 }
 
 /**
- * MAIN MODE PANEL â€” New Game, Continue, Load Game (multi-slot)
+ * SECRET HINTS PANEL — Shows hints for all secret weapons and abilities
+ * Unlocked by entering the CPD cheat code
+ */
+export function SecretHintsPanel({ save, onBack }) {
+  const [activeTab, setActiveTab] = useState("abilities"); // "abilities" | "weapons"
+  const tabs = [
+    { id: "abilities", label: "SECRET ABILITIES" },
+    { id: "weapons", label: "SECRET WEAPONS" },
+  ];
+
+  // Get all secret abilities (the 5 from postgame stages 11-15)
+  const secretAbilityIds = Object.values(SECRET_ABILITIES);
+  const secretAbilities = secretAbilityIds.map((id) => ({
+    id,
+    ...ABILITIES[id],
+    unlocked: Number(save?.abilities?.[id]) > 0,
+  }));
+
+  // Get all secret weapons (the 8 from secret stages 19-26)
+  const secretWeaponIds = SECRET_WEAPONS;
+  const secretWeapons = secretWeaponIds.map((id) => {
+    const weapon = WEAPON_TYPES[id];
+    return {
+      id,
+      ...weapon,
+      unlocked: save?.unlockedWeapons?.includes(id) || false,
+    };
+  });
+
+  const renderTabContent = () => {
+    if (activeTab === "abilities") {
+      return (
+        <div className="space-y-3 max-h-[70vh] overflow-y-auto pr-1">
+          {secretAbilities.map((ability) => (
+            <div
+              key={ability.id}
+              className={`border p-3 ${ability.unlocked ? "border-[#7af6c8]/40 bg-[#7af6c8]/[0.05]" : "border-[#2a2f52] bg-black/20"}`}
+            >
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center border border-[#4be3ff]/40 bg-black/40 text-center pa-pixel text-[8px] text-[#4be3ff]">
+                  {ability.glyph}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className="pa-pixel text-[9px] text-white">{ability.name}</p>
+                    {ability.unlocked && <span className="pa-pixel text-[6px] text-[#7af6c8] bg-[#7af6c8]/10 px-1.5 py-0.5">FOUND</span>}
+                    {!ability.unlocked && <span className="pa-pixel text-[6px] text-[#ff3d8b] bg-[#ff3d8b]/10 px-1.5 py-0.5">HIDDEN</span>}
+                  </div>
+                  <p className="mt-1 text-[9px] leading-snug text-[#c6d2f2]/60">{ability.blurb}</p>
+                  <p className="mt-1 pa-pixel text-[7px] text-[#ffd166]/80">
+                    Unlock: Clear Postgame Stage {Object.entries(SECRET_ABILITIES).find(([k, v]) => v === ability.id)?.[0] || "?"} (Stage 11-15)
+                  </p>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+    return (
+      <div className="space-y-3 max-h-[70vh] overflow-y-auto pr-1">
+        {secretWeapons.map((weapon) => (
+          <div
+            key={weapon.id}
+            className={`border p-3 ${weapon.unlocked ? "border-[#7af6c8]/40 bg-[#7af6c8]/[0.05]" : "border-[#2a2f52] bg-black/20"}`}
+          >
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center border" style={{ borderColor: weapon.color, backgroundColor: `${weapon.color}12` }}>
+                <WeaponSprite sprite={weapon.sprite} size={32} label={`${weapon.name} weapon`} type={weapon.type} color={weapon.color} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <p className="pa-pixel text-[9px] text-white">{weapon.name}</p>
+                  {weapon.unlocked && <span className="pa-pixel text-[6px] text-[#7af6c8] bg-[#7af6c8]/10 px-1.5 py-0.5">FOUND</span>}
+                  {!weapon.unlocked && <span className="pa-pixel text-[6px] text-[#ff3d8b] bg-[#ff3d8b]/10 px-1.5 py-0.5">HIDDEN</span>}
+                </div>
+                <p className="mt-1 text-[9px] leading-snug text-[#c6d2f2]/60">{weapon.description}</p>
+                <div className="mt-1 flex flex-wrap gap-2 text-[7px]">
+                  <span className="pa-pixel text-[#4be3ff]/70">Type: {weapon.type.toUpperCase()}</span>
+                  <span className="text-[#ffd166]/70">DMG: {weapon.damage}</span>
+                  <span className="text-[#4be3ff]/70">Range: {weapon.range}</span>
+                  <span className="text-[#a78bfa]/70">Rate: {weapon.fireRate?.toFixed(2) || "—"} Hz</span>
+                </div>
+                <p className="mt-1 pa-pixel text-[7px] text-[#ffd166]/80">
+                  Unlock: Collect all coins in Challenge Stage {Object.entries({ 1: "starfang", 3: "sunhammer", 5: "thornbow", 19: "frostbell", 20: "stormfork", 21: "duskblade", 22: "sunlance", 23: "astralcore" }).find(([k, v]) => v === weapon.id)?.[0] || "?"}
+                </p>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  return (
+    <PanelFrame tag="SECRET HINTS" title="Secret Hints" onBack={onBack}>
+      <div className="space-y-4">
+        {/* Tab bar */}
+        <div className="flex gap-1 border-b border-[#2a2f52] pb-2">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`pa-pixel flex-1 py-2 px-3 text-[8px] transition-colors min-h-[44px] ${
+                activeTab === tab.id
+                  ? "border-b-2 border-[#4be3ff] text-white"
+                  : "text-[#c6d2f2]/50 hover:text-white"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+        {renderTabContent()}
+      </div>
+    </PanelFrame>
+  );
+}
+
+/**
+ * MAIN MODE PANEL — New Game, Continue, Load Game (multi-slot)
  */
 export function MainModePanel({ items, onSelect, onBack }) {
   return (
@@ -1886,7 +2119,7 @@ export function MainModePanel({ items, onSelect, onBack }) {
 }
 
 /**
- * EXTRAS PANEL â€” 11 tabs: Extra Game Modes, Shop, Loadout, Customization, Player Profile, Leaderboards, Achievements, Codex, Cheat Codes, Manual, Credits
+ * EXTRAS PANEL — 11 tabs: Extra Game Modes, Shop, Loadout, Customization, Player Profile, Leaderboards, Achievements, Codex, Cheat Codes, Manual, Credits
  */
 export function ExtrasPanel({ items, onSelect, onBack }) {
   return (
@@ -1928,7 +2161,7 @@ export function ExtrasPanel({ items, onSelect, onBack }) {
 }
 
 /**
- * EXTRA MODES GRID â€” displays extra game modes from mode registry
+ * EXTRA MODES GRID — displays extra game modes from mode registry
  */
 export function ExtraModesGrid({ modes, onSelect, onBack }) {
   return (
@@ -1974,7 +2207,7 @@ export function ExtraModesGrid({ modes, onSelect, onBack }) {
 }
 
 /**
- * EXIT CONFIRM PANEL â€” confirms exit to desktop
+ * EXIT CONFIRM PANEL — confirms exit to desktop
  */
 export function ExitConfirmPanel({ onConfirm, onBack }) {
   return (

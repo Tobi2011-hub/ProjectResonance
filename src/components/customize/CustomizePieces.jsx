@@ -218,7 +218,7 @@ export function AbilitySelect({ unlocked, loadout, onToggle, onRankChange, activ
 function WeaponIcon({ type }) {
   return (
     <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center border" style={{ borderColor: type.color, backgroundColor: `${type.color}12` }}>
-      <WeaponSprite sprite={type.sprite} size={32} label={`${type.name} weapon`} />
+      <WeaponSprite sprite={type.sprite} size={32} label={`${type.name} weapon`} type={type.type} color={type.color} />
     </span>
   );
 }
@@ -232,6 +232,8 @@ export function WeaponSelect({ title, value, onChange, active, types, order, loc
           const type = types[id];
           const selected = value === id;
           const locked = lockedIds.includes(id);
+          const isMelee = type.type === "melee";
+          const ammoLabel = isMelee ? "∞ MELEE" : `${type.clipSize} / ${type.reserveAmmo}`;
           return (
             <button
               key={id}
@@ -244,11 +246,11 @@ export function WeaponSelect({ title, value, onChange, active, types, order, loc
               <WeaponIcon type={type} />
               <span className="min-w-0 flex-1">
                 <span className="pa-pixel block text-[8px] text-white">
-                  {type.name} <span className="text-[#c6d2f2]/35">· {type.range}</span>
+                  {type.name} <span className="text-[#c6d2f2]/35">· {type.type.toUpperCase()}</span>
                 </span>
                 <span className="mt-1 block text-[11px] leading-snug text-[#c6d2f2]/50">{type.description}</span>
                 <span className="pa-pixel mt-1 block text-[6px] text-[#7af6c8]/70">
-                  {type.maxAmmo ? `${type.maxAmmo} SHOTS` : "∞ MELEE"} · {type.damage} DMG
+                  {ammoLabel} · {type.damage} DMG · {type.fireRate?.toFixed(2) || "—"} Hz
                 </span>
               </span>
               {locked ? (
@@ -374,25 +376,42 @@ export function LoadoutDetails({
 export function WeaponPreview({ weapon, slot }) {
   if (!weapon) return null;
 
+  const isMelee = weapon.type === "melee";
+  const typeLabel = weapon.type.toUpperCase();
+  const fireRateLabel = weapon.fireRate ? `${weapon.fireRate.toFixed(2)} Hz` : "—";
+  const ammoLabel = isMelee
+    ? "∞ MELEE"
+    : `${weapon.clipSize} / ${weapon.reserveAmmo} (${weapon.maxAmmo} TOTAL)`;
+  const reloadLabel = isMelee ? "N/A" : `${weapon.reloadTime}s`;
+  const specialLabel = weapon.signature && weapon.signature !== "none"
+    ? weapon.signature.replace(/([A-Z])/g, " $1").trim()
+    : "None";
+
   return (
     <div className="border border-[#2a2f52] bg-black/20 p-3">
       <div className="flex items-start gap-3">
         <span className="mt-0.5 grid h-16 w-16 shrink-0 place-items-center border" style={{ borderColor: weapon.color, backgroundColor: `${weapon.color}12` }}>
-          <WeaponSprite sprite={weapon.sprite} size={48} label={`${weapon.name} weapon`} />
+          <WeaponSprite sprite={weapon.sprite} size={48} label={`${weapon.name} weapon`} type={weapon.type} color={weapon.color} />
         </span>
         <div className="min-w-0 flex-1">
           <p className="pa-pixel text-[8px] text-[#4be3ff]/70">{slot} WEAPON</p>
           <p className="pa-pixel mt-1 text-[11px] text-white">{weapon.name}</p>
           <p className="mt-1 text-[10px] leading-snug text-[#c6d2f2]/50">{weapon.description}</p>
           <div className="mt-2 grid grid-cols-2 gap-2 text-[9px]">
+            <span className="text-[#c6d2f2]/50">TYPE</span>
+            <span className="pa-pixel text-[#4be3ff] text-right">{typeLabel}</span>
             <span className="text-[#c6d2f2]/50">RANGE</span>
             <span className="pa-pixel text-[#4be3ff] text-right">{weapon.range}</span>
             <span className="text-[#c6d2f2]/50">DAMAGE</span>
             <span className="pa-pixel text-[#ffd166] text-right">{weapon.damage}</span>
-            <span className="text-[#c6d2f2]/50">AMMO</span>
-            <span className="pa-pixel text-[#7af6c8] text-right">{weapon.maxAmmo ? `${weapon.maxAmmo} SHOTS` : "∞ MELEE"}</span>
             <span className="text-[#c6d2f2]/50">FIRE RATE</span>
-            <span className="pa-pixel text-[#a78bfa] text-right">{weapon.fireRate?.toFixed(2) || "AUTO"} Hz</span>
+            <span className="pa-pixel text-[#a78bfa] text-right">{fireRateLabel}</span>
+            <span className="text-[#c6d2f2]/50">AMMO (CLIP / RESERVE)</span>
+            <span className="pa-pixel text-[#7af6c8] text-right">{ammoLabel}</span>
+            <span className="text-[#c6d2f2]/50">RELOAD</span>
+            <span className="pa-pixel text-[#ff3d8b] text-right">{reloadLabel}</span>
+            <span className="text-[#c6d2f2]/50">SPECIAL</span>
+            <span className="pa-pixel text-[#ffd166] text-right">{specialLabel}</span>
           </div>
         </div>
       </div>

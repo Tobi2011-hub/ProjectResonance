@@ -1,3 +1,18 @@
+// WORLD — art and stages: where sprites live, how they are drawn, how a stage
+// is generated, and everything painted on the canvas each frame.
+// (Four former files: assets, sprites, levels, render.)
+// DEPENDS ON: ./core (VIEW_W, VIEW_H, TILE, ROWS, clamp, WORLD_THEMES, QUALITY_PRESETS),
+//           ./clouds (CLOUD_URLS, THEME_CLOUDS), ./dialogue (TUTORIALS),
+//           ./weapons (WEAPONS), ./entities (drawBlade, drawBullet, drawExplosion)
+// PURPOSE: Level generation (MAIN/RIFTS/POSTGAME stages), palette definitions,
+//          and canvas rendering functions
+//
+// SECTIONS (in order):
+//   1. ASSETS   image paths + animation frame layouts
+//   2. SPRITES  sheet frames, recolouring, character/enemy animation
+//   3. LEVELS   the stage generator and tutorial dialogue
+//   4. RENDER   backgrounds, terrain, hazards, items, characters, shots
+//
 /**
  * ============================================================================
  *  WORLD — art and stages: where sprites live, how they are drawn, how a stage
@@ -20,6 +35,10 @@ import { COINS_PER_CHALLENGE_STAGE, ROWS, RUN_SPEED, TILE, VIEW_H, VIEW_W, clamp
 import { CLOUD_URLS, THEME_CLOUDS } from "./clouds";
 import { TUTORIALS } from "./dialogue";
 import { WEAPONS } from "./weapons";
+// PURPOSE: Mulberry pseudo-random number generator for stage generation.
+// Uses a 32-bit seed and bitwise operations to produce deterministic randomness.
+// Returns a function that produces uniform [0, 1) floats when called repeatedly.
+//
 import { drawBlade, drawBullet, drawExplosion } from "./entities";
 import { getChallengeLevel, CHALLENGES } from "./challenges";
 
@@ -50,6 +69,12 @@ export const ENEMY_ANIMS = {
   idle: { frames: 24, fw: 30, fh: 30, fps: 12 },
   run: { frames: 10, fw: 30, fh: 30, fps: 14 },
   jump: { frames: 28, fw: 30, fh: 30, fps: 16 },
+// PURPOSE: Clamp a value between a minimum and maximum, ensuring integer result.
+// @param value - The value to clamp
+// @param lo - The minimum allowed value  
+// @param hi - The maximum allowed value
+// @returns The clamped value, guaranteed to be within [lo, hi]
+//
   hurt: { frames: 9, fw: 55, fh: 80, fps: 14 },
   death: { frames: 20, fw: 40, fh: 50, fps: 16 },
 };
@@ -82,6 +107,26 @@ Object.entries(CLOUD_URLS).forEach(([set, urls]) => {
   });
 });
 ENEMY_KEYS.forEach((key) => {
+// PURPOSE: Build a stage configuration into a complete level object.
+// Uses mulberry random generator for deterministic terrain generation.
+// Takes a config object with: id, name, theme, width, seed, hard difficulty,
+// and optionally challenge, secretOf, starOf, ability, reward, starCurrency.
+// Returns a level object with: id, name, theme, backdrop, width, spawn,
+//   platforms, movers, trapSpikes, spikes, saws, enemies, stars, accent,
+//   coins, ammo, fruits, challenge, checkpoints, exit, tutorials,
+//   secretOf, starOf, ability, reward, starCurrency
+//
+// The generated level includes:
+// - Platforms and ground segments
+// - Moving platforms (movers)
+// - Spikes and trap spikes
+// - Saws (moving hazards)
+// - Enemies with variants (standard, shielded, flyer, armored, gunner, exo)
+// - Stars (5 collectible + 1 hidden no-death)
+// - Checkpoints
+// - Tutorial dialogue text
+// - Exit position
+//
   MANIFEST[`enemy_${key}`] = `${BASE}/enemy/${key}.png`;
 });
 THEMES.forEach((theme) => {
@@ -232,6 +277,12 @@ export function drawChar(ctx, assets, prefix, animKey, time, dx, dy, dw, dh, fli
   // Add pixel-aligned secondary motion to playable idle/run poses. The sheets
   // supply the main action; this keeps the stance alive at every display size.
   const scale = Math.max(1, Math.min(dw, dh) / 32);
+// PURPOSE: Campaign main stages (9 main + 1 tutorial-accessible).
+// Each entry defines: id, name, theme, width in tiles, seed for generation,
+//   hardness factor (0.0-1.0, higher = harder), and challenge flag.
+// Stages 1-9 are the main campaign, played in order.
+// Challenge stages (1, 3, 5) have additional difficulty tuning.
+//
   const idleBreath = prefix !== "en" && animKey === "idle" ? Math.round((Math.sin(phase) + 1) * 0.5 * scale) : 0;
   const runBounce = prefix !== "en" && animKey === "run" ? Math.round(Math.max(0, Math.sin(phase)) * scale) : 0;
   drawFrame(ctx, source, anim.fw, anim.fh, frame, dx, dy - idleBreath - runBounce, dw, dh, flip);
@@ -276,6 +327,11 @@ function buildStage(cfg) {
   const W = cfg.width;
 
   const platforms = [];
+// PURPOSE: Stage accent colors for UI display, indexed by stage ID.
+// Each stage from 1-26 has a distinct accent color used in the UI for
+// that stage's name, briefing panel, and other visual indicators.
+// Colors are in hex format (e.g., "#75f0b5" is a light green).
+//
   const movers = [];
   const trapSpikes = [];
   const spikes = [];
@@ -341,6 +397,12 @@ function buildStage(cfg) {
       // plateau: a tall cliff with a shelf floating above it
       const len = R(9, 14);
       top = clampInt(top - R(1, 2), 11, 15);
+// PURPOSE: Rift/secret stages (8 stages accessed via portals in main stages).
+// Each entry defines: id, name, theme, width, seed, hardness, and optional
+// secretOf (links to a main stage) and ability (grantable ability).
+// Rifts 11-18 correspond to secret stages behind vault doors in the world map.
+// Ability rifts grant movement abilities: leap, phase, glide, magnet, overdrive.
+//
       ground(x, len, top);
       if (rand() < 0.85) platforms.push([x + 2, top - 4, R(3, 4), 1]);
       x += len;
@@ -367,14 +429,53 @@ function buildStage(cfg) {
   }
 
   // enemies patrol the walkable shelves (sparser now that stages are long)
+  // Use all 8 enemy types from ENEMY_STATS with progression-based distribution
+  const allVariants = ["rusher", "shielded", "flyer", "tank", "ranged", "support", "explosive", "summoner"];
+  
   spans.forEach((span, i) => {
     if (i === 0 || span.len < 6) return;
     const count = Math.max(1, Math.floor(span.len / 18));
     for (let k = 0; k < count; k += 1) {
       const ex = span.x + 2 + Math.floor(((span.len - 3) * (k + 0.5)) / count);
-      const variants = ["standard", "shielded", "flyer", "armored", "gunner", "exo"];
-      const variant = variants[(enemies.length + cfg.id) % variants.length];
-      enemies.push({ x: ex, y: span.top, minX: span.x + 1, maxX: span.end - 1, variant });
+      
+      // Progressively unlock enemy types based on stage difficulty
+      // Early stages: rusher, shielded, flyer
+      // Mid stages: +tank, ranged
+      // Late stages: +support, explosive
+      // Postgame/secret: +summoner
+      let availableVariants = ["rusher", "shielded", "flyer"];
+      if (cfg.hard >= 0.33) availableVariants.push("tank", "ranged");
+      if (cfg.hard >= 0.62) availableVariants.push("support", "explosive");
+      if (cfg.id >= 19 || cfg.secretOf || cfg.postgame) availableVariants.push("summoner");
+      
+      // Create synergies: pair complementary types
+      // Support behind tank/ranged, shielded protecting explosive, summoner with ranged
+      let variant;
+      if (k === 0 && count > 1 && availableVariants.length > 3) {
+        // First enemy on a span: favor anchor types (tank, ranged, shielded)
+        const anchors = availableVariants.filter(v => ["tank", "ranged", "shielded", "support"].includes(v));
+        variant = anchors[(enemies.length + cfg.id) % anchors.length];
+      } else if (k === count - 1 && count > 2 && availableVariants.includes("explosive")) {
+        // Last enemy: sometimes place explosive with shielded before it
+        if (Math.random() < 0.4 && enemies.length > 0) {
+          const prev = enemies[enemies.length - 1];
+          if (prev.variant !== "shielded" && availableVariants.includes("shielded")) {
+            prev.variant = "shielded"; // Convert previous to shielded to protect explosive
+          }
+        }
+        variant = "explosive";
+      } else if (availableVariants.includes("summoner") && Math.random() < 0.2) {
+        variant = "summoner";
+      } else {
+        variant = availableVariants[(enemies.length + cfg.id + k * 7) % availableVariants.length];
+      }
+      
+      // Avoid placing enemies on spikes/traps
+      const spikeAtEx = spikes.some(([sx, sy, sw]) => sy === span.top - 1 && ex >= sx && ex < sx + sw);
+      const trapAtEx = trapSpikes.some(t => t.y === span.top - 1 && ex >= t.x && ex < t.x + t.w);
+      if (!spikeAtEx && !trapAtEx) {
+        enemies.push({ x: ex, y: span.top, minX: span.x + 1, maxX: span.end - 1, variant });
+      }
     }
   });
 
@@ -465,6 +566,13 @@ function buildStage(cfg) {
       const found = [
         [sx + radius, sy],
         [sx - radius, sy],
+// PURPOSE: Post-game (New World) stages (7 stages unlocked after completing
+// the main campaign with all S-ranks and collectibles).
+// These stages are significantly harder than main campaign stages,
+// with hardness values exceeding 1.0 and widths up to 1920 tiles.
+// Each stage has a unique backdrop theme (ash, prism, tempest, etc.).
+// Final stage (26) is the ultimate challenge.
+//
         [sx, sy - radius],
       ].find(([x2, y2]) => y2 > 1 && !solidSet.has(`${x2},${y2}`));
       if (found) {
@@ -548,6 +656,13 @@ const MAIN = [
 
 const STAGE_ACCENTS = {
   1: "#75f0b5",
+// PURPOSE: Boss arena configuration constants.
+// BOSS_ARENA_OFFSET (260) - Number of tiles before the boss arena starts,
+//   used to space the boss arena from the main stage platform.
+// BOSS_ARENA_FLOOR [14, 15, 29, 2] - Platform dimensions for the boss arena:
+//   [x, y, width, height] in tile coordinates.
+// The boss arena is a separate 45x15 tile arena where the boss fight occurs.
+//
   2: "#74baff",
   3: "#ff896e",
   4: "#c18aff",
@@ -631,6 +746,13 @@ const BOSS_STAGE = (() => {
   });
   const midpointGround = approach.platforms
     .filter(([x, , width, height = 1]) => height > 1 && width >= 4 && x < BOSS_ARENA_OFFSET - 8)
+// PURPOSE: Calculate up to 5 star surface positions for a completed level.
+// Stars are placed on the highest reachable shelves, spaced fractionally
+// across the stage width (12%, 30%, 50%, 70%, 88%).
+// For each fraction, finds the surface platform closest to the target x-position.
+// Returns an array of [x, y] positions for each of the 5 stars.
+// If no suitable surface is found, returns a fallback position at the target x.
+//
     .sort(
       (a, b) =>
         Math.abs(a[0] + a[2] / 2 - BOSS_ARENA_OFFSET / 2) -
@@ -644,6 +766,27 @@ const BOSS_STAGE = (() => {
     : null;
   const routeCheckpoints = approach.checkpoints.filter(([x]) => x < BOSS_ARENA_OFFSET - 12);
   if (
+// PURPOSE: The ultimate stage (stage 26), an enhanced version of the boss arena.
+// Combines BOSS_STAGE features with post-game characteristics:
+// - id: 26
+// - name: "Eclipse Heart"
+// - backdrop: "eclipse"
+// - accent: "#b28cff"
+// - starCurrency: true, postgame: true
+// - grandGem: null (no grand gem in ultimate stage)
+// - boss: BOSS_STAGE.boss with ultimate: true
+// - stars: calculated via fiveStars()
+// PURPOSE: Export all game levels in order:
+//   - MAIN stages (9 levels, ids 1-9)
+//   - BOSS_STAGE (level id 10)
+//   - RIFT stages (8 levels, ids 11-18)
+//   - POSTGAME stages (7 levels, ids 19-25)
+//   - ULTIMATE_STAGE (level id 26)
+// Total: 26 regular stages + ultimate = 27 level configurations.
+// The array is constructed by spreading each category in order.
+//
+// Combines boss arena mechanics with post-game stage features.
+//
     midpointCheckpoint &&
     !routeCheckpoints.some(([x]) => Math.abs(x - midpointCheckpoint[0]) < 8)
   ) {
@@ -653,6 +796,13 @@ const BOSS_STAGE = (() => {
 
   const arenaX = (x) => x + BOSS_ARENA_OFFSET;
   const arenaPoint = ([x, y]) => [arenaX(x), y];
+// PURPOSE: Get a level by its ID number.
+// @param id - The level id number (1-26)
+// @returns The level object with matching id, or LEVELS[0] (Rustline Ridge)
+//   as a fallback if no matching level is found.
+// This function is used by the game to look up level configurations
+// when loading a stage, by stage number from the world map or level select.
+//
   const arenaBoss = {
     ...BOSS_ARENA.boss,
     x: arenaX(BOSS_ARENA.boss.x),
@@ -680,7 +830,12 @@ const BOSS_STAGE = (() => {
       ...approach.platforms,
       ...BOSS_ARENA.platforms.map(([x, y, width, height]) => [arenaX(x), y, width, height]),
     ],
-    enemies: approach.enemies.slice(0, 5).map((enemy) => ({ ...enemy, variant: "standard" })),
+    // Approach section: use varied enemy types with progression
+    // Early: rusher, shielded; Mid: tank, ranged; Late: support, explosive
+    enemies: approach.enemies.slice(0, 5).map((enemy, idx) => {
+      const variants = ["rusher", "shielded", "flyer", "tank", "ranged", "support", "explosive"];
+      return { ...enemy, variant: variants[idx % variants.length] };
+    }),
     stars: [],
     coins: [],
     challenge: false,
@@ -766,6 +921,17 @@ const PALETTES = {
     sky: ["#130b06", "#2a160c", "#40200f", "#1a0d07"],
     far: "#3a2314",
     mid: "#291808",
+// PURPOSE: Color palettes for each theme, used to render backgrounds,
+// platforms, and terrain in each world theme.
+// Each theme (green, blue, brown, purple, violet, gray, pink, cyan)
+// has a complete palette with: sky (gradient far/mid/near), far, mid,
+// near, tileTop, tileMid, tileDeep, accent, mote, and silhouette style.
+// The silhouette style determines the background pattern drawn behind the level.
+// Palettes are referenced by level.theme or level.backdrop value.
+//
+// Access pattern: PALETTES[themeName] returns the palette object.
+// Default: PALETTES.green if theme not found.
+//
     near: "#1a0f06",
     tileTop: "#f0a45c",
     tileMid: "#8a5326",
@@ -785,6 +951,14 @@ const PALETTES = {
     tileDeep: "#341a52",
     line: "#e9c2ff",
     accent: "#ff6bd6",
+// PURPOSE: Hash function for generating deterministic visual patterns.
+// Uses sine wave with prime multipliers to produce a pseudo-random value
+// in the range [0, 1). The same input always produces the same output,
+// making it useful for generating repeating patterns that look organic
+// but are completely deterministic.
+// @param n - The input number to hash
+// @returns A float in range [0, 1) suitable for use in pattern generation
+//
     mote: "#e0a8ff",
     silhouette: "crystals",
   },
@@ -817,6 +991,12 @@ const PALETTES = {
   pink: {
     sky: ["#16060f", "#2c0d24", "#48163a", "#1d0719"],
     far: "#48183c",
+// PURPOSE: Get the palette for a given theme name.
+// @param theme - The theme name string (e.g., "green", "blue", "brown")
+// @returns The palette object for the requested theme, or the green palette
+//   as fallback if the theme is not found in PALETTES.
+// This function is called during rendering to determine colors for the level.
+//
     mid: "#320f2a",
     near: "#1e0819",
     tileTop: "#ffa8d4",
@@ -861,6 +1041,29 @@ const hash = (n) => {
 };
 
 function palette(theme) {
+// PURPOSE: Draw a silhouette layer behind the game canvas for atmospheric depth.
+// Each silhouette style uses different shapes and hash-based variation:
+//   "towers" - rectangular blocks with windows, resembling city towers
+//   "crystals" / "spires" - triangular shapes pointing upward
+//   "pipes" - cylindrical pipe segments with black borders
+//   "ruins" - irregular rock formations
+//   "dunes" - wavy ground formations
+//   "petals" - elliptical flower-like shapes
+//
+// The style is determined by the theme. Hash-based variation (using the
+// hash() function) ensures each generation looks different while remaining
+// deterministic for a given theme and camera position.
+//
+// Parameters:
+//   ctx - Canvas 2D context
+//   style - Silhouette style name (determines shape pattern)
+//   color - Primary color for the silhouette
+//   camX - Camera X position (for parallax scrolling effect)
+//   factor - Parallax factor (slower movement for background layers)
+//   baseY - Base Y position for the silhouette ground line
+//   unit - Tile size unit for pattern spacing
+//   height - Maximum height for the silhouette shapes
+//
   return PALETTES[theme] || PALETTES.green;
 }
 
@@ -958,6 +1161,23 @@ function drawBackdropMotif(ctx, engine, pal) {
       ctx.fillStyle = i % 4 === 0 ? "#ffe08a" : "#ff7043";
       ctx.fillRect(Math.round(x), Math.round(y), i % 3 === 0 ? 2 : 1, 2);
     }
+// PURPOSE: Draw the backdrop motif behind the game canvas.
+// This function renders animated background elements that provide visual
+// depth and theme atmosphere. The backdrop style is determined by level.backdrop
+// or level.theme, and changes per world theme:
+//   "ash" / "brown" - Floating particles with pulsing opacity
+//   "prism" / "purple" / "violet" - Colored moving lines
+//   "tempest" / "cyan" / "blue" - Sinusoidal moving lines, occasional lightning bolts
+//   "undertow" / "yellow" - Moving circles (undertow) or horizontal lines (yellow)
+//   "frost" - Moving horizontal lines with frosty colors
+//   "dusk" / "gray" / "eclipse" - Elliptical rings with optional pulse
+//   "solar" / "pink" - Radial gradient with rotating rings
+//   "green" - Moving vertical accent lines
+//
+// The backdrop is drawn each frame with time-based animation and camera
+// parallax for depth effect. Each theme has its own color scheme and
+// animation pattern.
+//
   } else if (style === "prism" || style === "purple" || style === "violet") {
     for (let i = 0; i < 8; i += 1) {
       const x = ((i * 113 - camera.x * 0.09 + VIEW_W) % (VIEW_W + 110)) - 55;

@@ -59,9 +59,10 @@ export function createDefaultSave() {
     weaponLevels: {},
     secretsFound8: [],
     settings: {
-      master: 1,
-      music: 0.45,
-      sfx: 0.7,
+      master: 0.9,
+      music: 0.6,
+      sfx: 0.8,
+      sfxIntensity: "normal",
       shake: true,
       touchControls: true,
       touchControlMode: "joystick",

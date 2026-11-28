@@ -21,6 +21,9 @@ dist-ssr
 .output
 .wrangler
 
+# Screenshots (excluded from build)
+/screenshots
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

@@ -1,3 +1,25 @@
+// MutatorMode — Custom modifier combinations for challenging gameplay.
+// Build your own challenge by selecting mutators from categories: player, enemy, world, misc.
+// Each mutator adds a score multiplier, encouraging strategic stacking for higher scores.
+// DEPENDS ON: ./game/world (getLevel, mulberry32), ./game/core (MUTATOR_BALANCE, loadSave, isWeaponOwned, WEAPON_ORDER, CHARACTERS),
+//           ./components/game/GameUI (GameCanvas, PixelBackdrop),
+//           ./lucide-react (various icons),
+//           react-router-dom (useNavigate),
+//
+// Layout:
+//   Three-tab interface: MODIFIERS (left), PREVIEW (top-right), SETTINGS (bottom-right)
+//   MODIFIERS tab: Toggle mutators on/off, view active modifiers and score multiplier
+//   PREVIEW tab: View seed, stages, lives configuration, stage sequence list
+//   SETTINGS tab: Global settings (ghost, save best score, track times, share seed)
+//
+// Phase states: setup (configure mutators/loadout), run (playing), gameover (ended), result (scoring)
+//
+// Mutator categories:
+//   player: Adjust player stats (HP, damage, abilities)
+//   enemy: Modify enemy stats (HP, speed, damage, affixes)
+//   world: Stage modifications (mirror, bosses only, dash disable)
+//   misc: General gameplay changes (ammo, reload, healing, one-hit)
+//
 /**
  * MUTATOR MODE — Custom modifier combinations.
  * Build your own challenge or play community seeds.
@@ -37,6 +59,10 @@ function MutatorMode() {
     return isWeaponOwned(current, current?.primary) ? current.primary : "buster";
   });
   const [secondary, setSecondary] = useState(() => {
+// All available mutators from balance configuration.
+// Pulled from MUTATOR_BALANCE.mutatorPool and grouped by category for UI display.
+// Each mutator has: id, name, desc, category, scoreMult, and optional gameplay effects.
+//
     const current = loadSave();
     return isWeaponOwned(current, current?.secondary) ? current.secondary : "blade";
   });
@@ -59,6 +85,10 @@ function MutatorMode() {
   // All available mutators from balance
   const allMutators = useMemo(() => MUTATOR_BALANCE.mutatorPool, []);
 
+// Deterministic seeded RNG for mutator stage generation.
+// Uses mulberry32 algorithm with seed constructed from active mutator IDs, stages count, lives, and custom seed.
+// Ensures consistent stage generation for the same mutator configuration.
+//
   // Group mutators by category
   const groupedMutators = useMemo(() => {
     const groups = { player: [], enemy: [], world: [], misc: [] };
@@ -67,6 +97,22 @@ function MutatorMode() {
       groups[cat].push(mut);
     });
     return groups;
+// Apply mutator modifiers to level configuration.
+// Iterates through active mutators and applies their effects to the level object.
+// Supported mutator effects:
+//   enemyHpMult, enemySpeedMult, enemyDmgMult - enemy statistics scaling
+//   forcedAffix - adds elite affix to enemies
+//   mirrorStage - mirrors the level layout
+//   bossesOnly - removes regular enemies, sets challenge mode
+//   disableDash, noAbilities, ammoMult, disableReload - challenge flags
+//   playerHpMult, playerDmgMult - player statistics scaling
+//   disableHealing, oneHit - extreme challenge flags
+//
+// @param lvl - Base level configuration to modify
+// @param mut - Mutator object to apply
+// @param field - Field name for enemy stat scaling
+// @returns Modified level configuration
+//
   }, [allMutators]);
 
   // Calculate total score multiplier
@@ -91,6 +137,11 @@ function MutatorMode() {
     const stageIds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26];
     const rng = mulberry32(runSeed);
     const selected = [...stageIds].sort(() => rng() - 0.5).slice(0, stages);
+// Apply enemy statistic multiplier.
+// Maps enemy HP, speed, or damage fields to their modified values.
+// Uses ceil rounding to ensure values are whole numbers.
+// Default base values: HP=100, speed=60, damage=30 if field not found in enemy data.
+//
     return selected.map((id, i) => ({ id, index: i, level: getLevel(id) }));
   }, [runSeed, stages]);
 
@@ -101,6 +152,12 @@ function MutatorMode() {
   const modifiedLevel = useMemo(() => {
     let lvl = { ...level, stars: [], coins: [], ammo: [], fruits: [], checkpoints: [], tutorials: [] };
     activeMutators.forEach((mut) => {
+// Game phase: "run" - the main gameplay phase for mutator run.
+// Displays the current modified stage with HUD overlay, canvas, and game state.
+// Shows stage progress, timer, score with mutator multiplier, lives, and active mutator display.
+//
+// Mutator HUD displays: run timer, score with multiplier, lives count, and active mutator list.
+//
       if (mut.enemyHpMult) lvl = applyEnemyMult(lvl, mut.enemyHpMult, "hp");
       if (mut.enemySpeedMult) lvl = applyEnemyMult(lvl, mut.enemySpeedMult, "speed");
       if (mut.enemyDmgMult) lvl = applyEnemyMult(lvl, mut.enemyDmgMult, "damage");
@@ -128,6 +185,10 @@ function MutatorMode() {
   }, [level, activeMutators]);
 
   function applyEnemyMult(lvl, mult, field) {
+// Toggle a mutator on or off in the active mutators list.
+// @param mut - Mutator object to toggle
+// @returns New activeMutators array with the mutator added or removed
+//
     return {
       ...lvl,
       enemies: (lvl.enemies || []).map((e) => ({
@@ -136,6 +197,11 @@ function MutatorMode() {
       })),
     };
   }
+// Stage completion handler for mutator runs.
+// Calculates stage score based on payload (kills, damageTaken, maxCombo, parries),
+// applies the score multiplier from active mutators, and records the result.
+// Advances to next stage or marks run as complete.
+//
 
   function mulberry32(a) {
     return function () {
@@ -161,6 +227,21 @@ function MutatorMode() {
     secondary,
     abilities: {},
     abilityLoadout: [],
+// Calculate stage score based on performance metrics.
+// Uses weights from MUTATOR_BALANCE.scoreWeights to distribute score across:
+//   timeScore: Based on remaining time (faster = higher score)
+//   damageScore: Based on damage taken (less damage = higher score)
+//   killScore: Based on number of kills (more kills = higher score)
+//   comboScore: Based on maximum combo count (bigger combo = higher score)
+//   parryScore: Based on number of parries (more parries = higher score)
+//
+// @param payload - Stage completion data: kills, damageTaken, maxCombo, parries
+// @returns Rounded total stage score
+// Restart the mutator run.
+// Resets attempt counter, timer, score, stage results, and sets phase to "run".
+// Same as begin() for continuing with the same mutator configuration.
+//
+//
     checkpoint: null,
   };
 
@@ -168,6 +249,16 @@ function MutatorMode() {
   activeMutators.forEach((mut) => {
     if (mut.disableDash) mutatorSave.challenge = { ...mutatorSave.challenge, disableDash: true };
     if (mut.noAbilities) mutatorSave.challenge = { ...mutatorSave.challenge, noAbilities: true };
+// Transition to setup phase.
+// Returns to the modifier configuration screen allowing mutator changes.
+//
+// Game phase: "run" - the main gameplay phase for mutator runs.
+// Displays the current modified stage with HUD overlay showing score multiplier, active mutators, timer, and lives.
+// Canvas uses modifiedLevel and mutatorSave for gameplay.
+//
+// Active mutators display shows each mutator name with its score multiplier effect,
+// updating dynamically as mutators are toggled on/off.
+//
     if (mut.ammoMult !== undefined) mutatorSave.challenge = { ...mutatorSave.challenge, ammo: mut.ammoMult };
     if (mut.disableReload) mutatorSave.challenge = { ...mutatorSave.challenge, disableReload: true };
     if (mut.playerHpMult !== undefined) mutatorSave.maxHealth = Math.ceil(mutatorSave.maxHealth * mut.playerHpMult);
@@ -216,6 +307,10 @@ function MutatorMode() {
             lives: lives,
             date: Date.now(),
           },
+// Game phase: "gameover" - displayed when player loses all lives.
+// Shows final score with multiplier, modifiers active, and stage breakdown.
+// Provides buttons to retry same seed or return to setup for new mutators.
+//
         },
       });
       setSave(newSave);
@@ -247,6 +342,10 @@ function MutatorMode() {
     setPhase("run");
   };
 
+// Game phase: "result" - displayed when mutator run is complete.
+// Shows final total score, multiplier, modifiers list, and stage breakdown.
+// Provides buttons to retry same seed or start new mutators.
+//
   const goToSetup = () => setPhase("setup");
 
   if (phase === "run") {

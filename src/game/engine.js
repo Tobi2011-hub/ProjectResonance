@@ -31,6 +31,7 @@ import {
   dust as dustFx,
   overlaps,
   normalizeAbilityLoadout,
+  rand,
   ring,
   sfx,
   shake,
@@ -89,6 +90,18 @@ export default class GameEngine {
     this.arcadeState = arcadeState;
     this.difficulty = difficulty;
     this.settings = save.settings || {};
+    this.cheatFlags = save.cheatFlags || [];
+    this.infiniteAmmo = this.cheatFlags.includes("AMMO");
+    this.godMode = this.cheatFlags.includes("GOD");
+    this.infiniteEnergy = this.cheatFlags.includes("MANA");
+    this.oneHitKill = this.cheatFlags.includes("OHKO");
+    this.slowEnemies = this.cheatFlags.includes("SLOW");
+    this.fastGame = this.cheatFlags.includes("FAST");
+    this.lowGravity = this.cheatFlags.includes("LOWG");
+    this.showHitboxes = this.cheatFlags.includes("HITBOXES") || DEBUG_HITBOXES;
+    this.bigHead = this.cheatFlags.includes("BIGHEAD");
+    this.tinyEnemies = this.cheatFlags.includes("TINY");
+    this.rainbowTrail = this.cheatFlags.includes("RAINBOW");
     this.hooks = { ...NO_HOOKS, ...hooks };
 
     this.world = createWorld(level);
@@ -123,6 +136,8 @@ export default class GameEngine {
       abilities: this.abilities,
       maxHealth: this.maxHealth,
       challenge: this.challenge,
+      godMode: this.godMode,
+      infiniteEnergy: this.infiniteEnergy,
     });
     if (arcadeState?.health > 0) this.player.health = Math.min(this.maxHealth, arcadeState.health);
 
@@ -154,7 +169,7 @@ export default class GameEngine {
       ? { x: grandGemPosition[0] * TILE + 8, y: grandGemPosition[1] * TILE + 8, visible: false, taken: false }
       : null;
 
-    this.coinEntities = (level.coins || []).map(([x, y], i) => ({
+this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       x: x * TILE + 8,
       y: y * TILE + 8,
       i,
@@ -162,6 +177,19 @@ export default class GameEngine {
     }));
     this.coinsTotal = this.coinEntities.length;
     this.coinsTaken = 0;
+
+    // Unified Resonance Gauge: fills on kills (10 per kill = 10 kills to fill)
+    // Serves as both energy for abilities and Burst gauge
+    this.resonanceGainPerKill = 10; // 10 kills to fill 100
+    this.overdriveThreshold = 25; // 25% for Overdrive
+    this.overdriveCost = 25; // 25% cost to activate Overdrive
+    this.overdriveDuration = 5.0; // 5 seconds
+    this.overdriveActive = false;
+    this.overdriveTimer = 0;
+    this.overdriveBuff = null; // Active buff type
+    this.burstActive = false;
+    this.burstWeaponCombo = null; // [primary, secondary] when burst activated
+
     this.ammoEntities = (level.ammo || []).map(([x, y], i) => ({
       x: x * TILE + 8,
       y: y * TILE + 8,
@@ -268,14 +296,21 @@ export default class GameEngine {
       enemy.maxShieldHp = enemy.shieldHp;
       enemy.challengeDamageMultiplier = pressure;
     });
-    // Handle boss from level data (for challenge boss rushes)
+    // Handle boss from level data
+    // Campaign boss stages have full position data (x, y, minX, maxX, arenaMinX, arenaMaxX, cameraX)
+    // Challenge boss rushes only have { id, phase } — use createBossFromLevel for those.
     if (level.boss) {
-      this.boss = this.createBossFromLevel(level.boss);
+      if (typeof level.boss.x === "number" && typeof level.boss.y === "number") {
+        this.boss = this.createBoss();
+      } else {
+        this.boss = this.createBossFromLevel(level.boss);
+      }
       this.bossWorld = this.world;
     } else {
       this.boss = null;
     }
     this.bossTriggered = false;
+    this._wasInBossDropZone = false;
     this.bossShieldAdds = [];
     this.phaseAlertTimer = 0;
     this.bossPlatforms = [];
@@ -438,6 +473,7 @@ export default class GameEngine {
 
   start() {
     if (this.running) return;
+    clearVFX();
     this.running = true;
     this.input.attach();
     this.last = performance.now();
@@ -464,7 +500,9 @@ export default class GameEngine {
   tick(ts) {
     if (!this.running) return;
     perfMonitor.beginFrame();
-    const frame = Math.min(0.1, Math.max(0, (ts - this.last) / 1000));
+    let frame = Math.min(0.1, Math.max(0, (ts - this.last) / 1000));
+    // FAST cheat: double game speed
+    if (this.fastGame) frame *= 2;
     this.last = ts;
     this.acc += frame;
     let steps = 0;
@@ -493,7 +531,7 @@ export default class GameEngine {
 
     // Initialize audio on first update after user gesture
     if (!this.audioInitialized && isAudioReady()) {
-      initAudio();
+      initAudio(this.settings?.sfxIntensity);
       this.audioInitialized = true;
       // Start ambient music based on world theme
       if (this.level.worldTheme && !this.challenge && !this.arcade) {
@@ -504,7 +542,7 @@ export default class GameEngine {
     updateAudio(dt);
 
     // Update VFX
-    updateVFX(dt);
+    try { updateVFX(dt); } catch (e) { console.error("[VFX] updateVFX error:", e); }
 
     // Low-health persistent vignette
     if (this.player && this.player.health > 0 && this.player.health <= this.player.maxHealth * 0.25) {
@@ -592,8 +630,23 @@ export default class GameEngine {
     this.updateEnemies(dt);
     this.updateTriggers(dt);
     this.updateBoss(dt);
-    this.resolveParryEvent();
-    this.handleResonanceBurst();
+    // Check for Resonance Burst gauge activation
+    if (this.player.burstActivated) {
+      this.player.burstActivated = false;
+      this.handleResonanceBurst();
+    }
+    // Check for Resonance Overdrive activation
+    if (this.player.overdriveActivated) {
+      this.player.overdriveActivated = false;
+      this.activateOverdrive();
+    }
+    // Update Overdrive timer
+    if (this.overdriveActive) {
+      this.overdriveTimer -= dt;
+      if (this.overdriveTimer <= 0) {
+        this.deactivateOverdrive();
+      }
+    }
     this.handleDashStrike();
     this.updateProjectiles(dt);
     this.updateCamera(dt);
@@ -703,7 +756,7 @@ export default class GameEngine {
           this.entityCap.registerBullet();
           this.bullets.push(shot);
         }
-        if (def.maxAmmo) this.ammo[type] = Math.max(0, belt - 1);
+        if (def.maxAmmo && !this.infiniteAmmo) this.ammo[type] = Math.max(0, belt - 1);
 
         this.player.fireCd = COOLDOWN[type] * this.cooldownMult * (this.player.fireBoost || 1);
         this.player.fireAnim = 0.16;
@@ -734,11 +787,12 @@ export default class GameEngine {
   }
 
   ammoMax(id) {
+    if (this.infiniteAmmo) return Infinity;
     return Math.max(1, Math.round((WEAPONS[id]?.maxAmmo || 0) * (this.dual ? DUAL.ammo : 1) * (this.challenge?.ammo || 1)));
   }
 
   reloadReady() {
-    if (this.arcade || this.challenge?.disableReload) return false;
+    if (this.arcade || this.challenge?.disableReload || this.infiniteAmmo) return false;
     if (this.reloadsUsed >= this.reloadLimit()) return false;
     if (this.abilities.magnet) {
       return this.player.health < this.maxHealth && Boolean(this.reloadAmmoType());
@@ -855,6 +909,11 @@ export default class GameEngine {
         enemy.speed *= explosiveSpeedMult;
       }
       
+      // SLOW cheat: halve enemy speed
+      if (this.slowEnemies) {
+        enemy.speed *= 0.5;
+      }
+      
       // Summoner max summons override
       if (summonerMaxSummons !== undefined && enemy.variant === "summoner") {
         enemy.maxSummons = summonerMaxSummons;
@@ -873,7 +932,7 @@ export default class GameEngine {
         }
       }
       
-      const shot = enemy.update(dt, this.world, this.player);
+      const shot = enemy.update(dt, this.world, this.player, this);
       
       // Insert enemy into collision grid for broadphase
       this.collisionGrid.insert(enemy);
@@ -881,10 +940,10 @@ export default class GameEngine {
       // Telegraph visual indicators
       if (enemy.telegraphActive && enemy.telegraphTimer > 0) {
         const progress = 1 - (enemy.telegraphTimer / (enemy.telegraphMs / 1000));
-        // Windup flash effect
-        const flashAlpha = 0.3 + Math.sin(Date.now() * 0.015) * 0.2;
+        // Windup flash effect - more subtle
+        const flashAlpha = 0.15 + Math.sin(Date.now() * 0.015) * 0.1;
         ring(this.effects, enemy.x + enemy.w / 2, enemy.y + enemy.h / 2, 
-             16 + progress * 24, enemy.variantStyle?.accent || "#ff5a6e", flashAlpha);
+             8 + progress * 12, enemy.variantStyle?.accent || "#ff5a6e", flashAlpha);
         // Telegraph sound plays in enemy update (sfx calls)
       }
       
@@ -965,16 +1024,10 @@ export default class GameEngine {
     }
     this.boss.update(dt, this.player, this);
     
-    // Boss telegraph visual indicators
+    // Boss telegraph visual indicators - precise hitbox indicators
     if (this.boss.telegraphActive && this.boss.telegraphTimer > 0) {
       const progress = 1 - (this.boss.telegraphTimer / (this.boss.telegraphMs / 1000));
-      const attackColor = this.getAttackTelegraphColor(this.boss.telegraphAttack);
-      const flashAlpha = 0.4 + Math.sin(Date.now() * 0.012) * 0.25;
-      ring(this.effects, this.boss.x + this.boss.w / 2, this.boss.y + this.boss.h / 2, 
-           24 + progress * 40, attackColor, flashAlpha);
-      // Inner pulse
-      ring(this.effects, this.boss.x + this.boss.w / 2, this.boss.y + this.boss.h / 2, 
-           12 + progress * 20, attackColor, flashAlpha * 0.6);
+      this.drawBossTelegraph(this.boss.telegraphAttack, progress, this.boss.telegraphTimer);
     }
     
     if (this.boss.exoshield && this.bossShieldAdds.every((enemy) => !enemy.alive)) {
@@ -1002,6 +1055,149 @@ export default class GameEngine {
     }
   }
 
+  /** Draw precise telegraph for boss attacks showing actual hitbox areas. */
+  drawBossTelegraph(attack, progress, timeRemaining) {
+    const boss = this.boss;
+    if (!boss) return;
+    const cx = boss.x + boss.w / 2;
+    const cy = boss.y + boss.h / 2;
+    const color = this.getAttackTelegraphColor(attack);
+    const flashAlpha = 0.35 + Math.sin(Date.now() * 0.02) * 0.15;
+    const warnFlash = timeRemaining < 0.15 && Math.floor(Date.now() * 0.008) % 2 === 0; // Quick flash before hit
+    const alpha = warnFlash ? 0.6 : flashAlpha;
+
+    switch (attack) {
+      case "dash": {
+        // Horizontal line along boss's charge path
+        const dashDir = boss.facing;
+        const dashDist = boss.phase === 3 ? 520 : boss.phase === 2 ? 440 : 360;
+        const endX = cx + dashDir * dashDist * 0.8;
+        const y = boss.y + boss.h * 0.6;
+        const h = boss.h * 0.4;
+        // Danger zone rectangle
+        const x1 = Math.min(cx, endX) - 20;
+        const x2 = Math.max(cx, endX) + 20;
+        this.effects.telegraphs.push({
+          type: "telegraphRect",
+          x: x1, y: y - h/2, w: x2 - x1, h: h,
+          color, alpha, progress, timeRemaining
+        });
+        // Arrow indicator at boss position
+        this.effects.telegraphs.push({
+          type: "telegraphArrow",
+          x: cx, y: y, dir: dashDir, color, alpha: alpha * 0.8
+        });
+        break;
+      }
+      case "spread": {
+        // Cone in front of boss showing projectile spread
+        const spreadAngle = Math.PI / 3; // 60 degrees
+        const range = 400;
+        this.effects.telegraphs.push({
+          type: "telegraphCone",
+          x: cx, y: cy, angle: boss.facing > 0 ? 0 : Math.PI,
+          spread: spreadAngle, range, color, alpha, progress
+        });
+        break;
+      }
+      case "leap": {
+        // Circle at predicted landing point
+        const player = this.player;
+        const landX = clamp(player.centerX, boss.minX + 80, boss.maxX - 80);
+        const landY = boss.groundY - boss.h;
+        const radius = 80;
+        this.effects.telegraphs.push({
+          type: "telegraphCircle",
+          x: landX, y: landY, radius, color, alpha, progress, timeRemaining
+        });
+        // Falling indicator from boss
+        this.effects.telegraphs.push({
+          type: "telegraphLine",
+          x1: cx, y1: cy, x2: landX, y2: landY,
+          color, alpha: alpha * 0.4, dashed: true
+        });
+        break;
+      }
+      case "teleport": {
+        // Show teleport destination + dash path
+        const player = this.player;
+        const side = player.centerX > cx ? -1 : 1;
+        const destX = clamp(player.centerX + side * 150 - boss.w / 2, boss.minX, boss.maxX - boss.w);
+        const destY = boss.groundY - boss.h;
+        // Destination marker
+        this.effects.telegraphs.push({
+          type: "telegraphCircle",
+          x: destX + boss.w/2, y: destY + boss.h/2, radius: 40, color, alpha, progress
+        });
+        // Dash path from destination
+        const dashDir = -side;
+        const endX = destX + boss.w/2 + dashDir * 440 * 0.7;
+        this.effects.telegraphs.push({
+          type: "telegraphRect",
+          x: Math.min(destX + boss.w/2, endX) - 20,
+          y: destY + boss.h * 0.2, w: Math.abs(endX - (destX + boss.w/2)) + 40, h: boss.h * 0.5,
+          color, alpha: alpha * 0.6, progress
+        });
+        break;
+      }
+      case "rain": {
+        // Vertical columns where projectiles will fall
+        const cols = 6;
+        const arenaW = boss.maxX - boss.minX;
+        for (let i = 0; i < cols; i++) {
+          const colX = boss.minX + (arenaW / cols) * i + (arenaW / cols) * 0.5;
+          this.effects.telegraphs.push({
+            type: "telegraphRect",
+            x: colX - 16, y: boss.groundY - 300, w: 32, h: 300,
+            color, alpha: alpha * 0.5, progress
+          });
+        }
+        break;
+      }
+      case "sweep": {
+        // Line from boss to player
+        const player = this.player;
+        const angle = Math.atan2(player.centerY - cy, player.centerX - cx);
+        this.effects.telegraphs.push({
+          type: "telegraphLine",
+          x1: cx, y1: cy, x2: player.centerX, y2: player.centerY,
+          color, alpha, width: 8, timeRemaining
+        });
+        break;
+      }
+      case "void-sweep": {
+        // Wave pattern - multiple horizontal bands
+        const bands = 3;
+        for (let i = 0; i < bands; i++) {
+          const y = boss.groundY - boss.h * 0.5 - i * 100;
+          this.effects.telegraphs.push({
+            type: "telegraphRect",
+            x: boss.minX, y: y - 30, w: boss.maxX - boss.minX, h: 60,
+            color, alpha: alpha * (0.3 + i * 0.1), progress
+          });
+        }
+        break;
+      }
+      case "gravity-well": {
+        // Circle at well center with pull radius
+        const player = this.player;
+        const wellX = player.centerX;
+        const wellY = player.centerY;
+        const pullRadius = 180;
+        this.effects.telegraphs.push({
+          type: "telegraphCircle",
+          x: wellX, y: wellY, radius: pullRadius, color, alpha, progress, timeRemaining
+        });
+        // Inner danger zone
+        this.effects.telegraphs.push({
+          type: "telegraphCircle",
+          x: wellX, y: wellY, radius: pullRadius * 0.4, color, alpha: alpha * 0.8, progress
+        });
+        break;
+      }
+    }
+  }
+
   updateProjectiles(dt) {
     // --- Melee blades (active-frame hitboxes) ---
     this.blades = this.blades.filter((blade) => {
@@ -1016,6 +1212,21 @@ export default class GameEngine {
           this.damageArea(blade.hitbox, blade.damage, blade.x, blade.y, blade.hits);
         }
         return blade.life > 0;
+      }
+      // Regular melee blades: update hitbox to follow player during active frames.
+      // This ensures the hitbox stays attached to the player's attack animation.
+      const isRegularMelee = !blade.isChargeShot && blade.signature !== "orbitingBlade";
+      if (isRegularMelee) {
+        const facing = this.player.facing || 1;
+        const reach = (WEAPONS[blade.weapon]?.reach || 68) + (this.player.character === "pm" ? 8 : 0);
+        blade.hitbox = {
+          x: facing > 0 ? this.player.x + this.player.w - 4 : this.player.x - reach + 4,
+          y: this.player.y - 10,
+          w: reach,
+          h: this.player.h + 22,
+        };
+        blade.originX = this.player.centerX + facing * 10;
+        blade.originY = this.player.y + this.player.h * 0.45;
       }
       const elapsed = blade.max - blade.life;
       const inActive = elapsed >= blade.windup && elapsed <= blade.windup + blade.active;
@@ -1180,6 +1391,7 @@ export default class GameEngine {
       if (alive && this.boss && this.boss.active && !(bullet.kind === "boomerang" && bullet.bossHit) && overlaps(rect, this.boss)) {
         const wasVulnerable = this.boss.vulnerable;
         let damage = bullet.damage;
+        if (this.oneHitKill) damage = this.boss.maxHp + 1;
         if (bullet.armorBreak && this.boss.exoshield) {
           this.boss.exoshield = false;
           this.boss.shieldCooldown = 5.2;
@@ -1467,6 +1679,10 @@ export default class GameEngine {
   }
 
   hitEnemy(enemy, amount, x, y) {
+    // OHKO cheat: instant kill
+    if (this.oneHitKill) {
+      amount = enemy.maxHp + 1;
+    }
     const impactX = enemy.x + enemy.w / 2;
     const impactY = enemy.y + enemy.h / 2;
     const killed = enemy.damage(amount, x ?? this.player.centerX);
@@ -1489,6 +1705,18 @@ export default class GameEngine {
       createShockRing(this.player.centerX, this.player.centerY, "#ff3d8b", 40, 0.4);
       ring(this.effects, this.player.centerX, this.player.centerY, 20, "#ff3d8b", 0.3);
       burst(this.effects, this.player.centerX, this.player.centerY, { count: 8, color: "#ff3d8b", speed: 100, life: 0.4 });
+    }
+    // Unified Resonance Gauge: fill on kill (adds to player energy)
+    if (killed) {
+      const gained = this.player.addEnergy(this.resonanceGainPerKill);
+      // Visual feedback on gauge fill
+      if (this.player.energy >= this.player.maxEnergy) {
+        playSFX("checkpoint");
+        createBurst(this.player.centerX, this.player.centerY, "#ffd166", 16, 200, 0.6, true);
+        createShockRing(this.player.centerX, this.player.centerY, "#ffd166", 50, 0.5);
+      } else if (gained > 0) {
+        createSpark(this.player.centerX, this.player.centerY, "#ffd166", { x: rand(-20, 20), y: rand(-40, -10) }, 0.3);
+      }
     }
     burst(this.effects, impactX, impactY, { count: killed ? 18 : 10, color: killed ? "#7af6c8" : "#ffffff", speed: killed ? 170 : 120, life: 0.4 });
     spark(this.effects, impactX, impactY, this.player.facing, { color: killed ? "#9bf7d3" : "#ffffff", count: killed ? 12 : 8 });
@@ -1558,7 +1786,10 @@ export default class GameEngine {
       shake(this.effects, 4);
       ring(this.effects, impactX, impactY, 18, "#7af6c8", 0.28);
       this.refundAmmo(2);
-      this.hooks.onScore(this.arcade ? 500 : 100);
+      // Award score in all modes (arcade gets bonus)
+      const scorePerKill = this.arcade ? 500 : 100;
+      this.hooks.onScore(scorePerKill);
+      this.burstGauge = Math.min(this.burstGaugeMax, this.burstGauge + 5); // Build burst gauge on kills
     } else {
       sfx("hit");
       shake(this.effects, 2.5);
@@ -1575,6 +1806,8 @@ export default class GameEngine {
       const energyGain = energySiphonRank >= 2 ? 8 : 4;
       this.player.addEnergy(energyGain);
     }
+    // Award score for boss hits
+    this.hooks.onScore(this.arcade ? 200 : 50);
     burst(this.effects, x, y, { count: 16, color: this.boss?.phaseTwo ? "#ff9f45" : "#fff6c9", speed: 190, life: 0.42 });
     spark(this.effects, x, y, Math.sign(x - this.player.centerX) || this.player.facing, { color: "#ffffff", count: 12, speed: 280 });
     ring(this.effects, x, y, 28, this.boss?.phaseTwo ? "#ff9f45" : "#ff3d8b", 0.28);
@@ -1640,69 +1873,674 @@ export default class GameEngine {
     return true;
   }
 
-  /** Turn a pending parry event (set by player.hurt) into VFX, hitstop and shake. */
-  resolveParryEvent() {
-    const ev = this.player.parryEvent;
-    if (!ev) return; // nothing to resolve this frame
-    this.player.parryEvent = null; // consume the event
-    if (ev === "perfect") {
-      // Perfect parry: bright flash, strong hitstop, energy already refunded.
-      playSFX("parry");
-      this.hitstop = Math.max(this.hitstop, 0.12);
-      shake(this.effects, 8);
-      ring(this.effects, this.player.centerX, this.player.centerY, 30, "#7af6c8", 0.3);
-      addFlash(this.effects, this.player.centerX, this.player.centerY, 34, "#ffffff");
-      burst(this.effects, this.player.centerX, this.player.centerY, { count: 16, color: "#7af6c8", speed: 200, life: 0.4 });
-      createBurst(this.player.centerX, this.player.centerY, "#7af6c8", 20, 200, 0.5, true);
-      createShockRing(this.player.centerX, this.player.centerY, "#7af6c8", 80, 0.5);
-      // resonantShield rank 1: perfect parry creates a damaging pulse
-      if (this.player.abilityRank("resonantShield") >= 1) {
-        const pulseDamage = this.player.abilityRank("resonantShield") >= 2 ? 30 : 18;
-        const pulseRadius = this.player.abilityRank("resonantShield") >= 2 ? 48 : 36;
-        this.damageArea(
-          { x: this.player.centerX - pulseRadius, y: this.player.centerY - pulseRadius, w: pulseRadius * 2, h: pulseRadius * 2 },
-          pulseDamage,
-          this.player.centerX,
-          this.player.centerY
-        );
-        ring(this.effects, this.player.centerX, this.player.centerY, pulseRadius, "#4be3ff", 0.4);
-        burst(this.effects, this.player.centerX, this.player.centerY, { count: 20, color: "#4be3ff", speed: 220, life: 0.5 });
-        playSFX("abilityActivate", "resonantShield");
-      }
-    } else {
-      // Normal block: small guard spark, no hitstop.
-      sfx("guard");
-      spark(this.effects, this.player.centerX + this.player.facing * 10, this.player.centerY, this.player.facing, { color: "#ffd166", count: 8 });
-      playSFX("parry");
-      createSpark(this.player.centerX + this.player.facing * 10, this.player.centerY, "#ffd166", { x: this.player.facing * 50, y: -30 }, 0.2);
-    }
-    this.pushHud(true); // energy/combo changed
+/** Handle Resonance Burst activation: unleashes weapon-based ultimate (consumes full gauge). */
+  handleResonanceBurst() {
+    if (!this.player.burstReady) return;
+    if (this.player.energy < this.player.maxEnergy) return;
+    this.player.burstReady = false;
+    this.player.energy = 0; // Consume full resonance gauge
+    this.burstActive = true;
+    this.burstWeaponCombo = [this.weapons[0], this.weapons[1]];
+    
+    // Determine burst type based on weapon combination
+    const primary = this.weapons[0];
+    const secondary = this.weapons[1];
+    const isDual = primary === secondary;
+    
+    this.executeWeaponBurst(primary, secondary, isDual);
+    playSFX("abilityActivate", "resonanceBurst");
+    createBurst(this.player.centerX, this.player.centerY, "#ffd166", 40, 400, 1.0, true);
+    createShockRing(this.player.centerX, this.player.centerY, "#ffd166", 120, 0.8);
+    createVignette(0.8, "#ffd166", 0.6);
+    shake(this.effects, 10);
+    this.hitstop = Math.max(this.hitstop, 0.15);
+    this.pushHud(true);
   }
 
-  /** Handle resonanceBurst ability: creates a large damaging energy wave. */
-  handleResonanceBurst() {
-    if (!this.player.resonanceBurstReady) return;
-    this.player.resonanceBurstReady = false;
-    const rank = this.player.abilityRank("resonanceBurst");
-    if (rank >= 1) {
-      const damage = rank >= 2 ? 40 : 28;
-      const radius = rank >= 2 ? 72 : 56;
+  /** Execute weapon-specific burst attack based on primary/secondary combination. */
+  executeWeaponBurst(primary, secondary, isDual) {
+    const rank = this.player.abilityRank("resonanceBurst") || 1;
+    const dmgMult = rank >= 2 ? 1.5 : 1.0;
+    const baseDamage = 35 * dmgMult;
+    const baseRadius = rank >= 2 ? 80 : 60;
+    
+    // Weapon combination signatures
+    const comboKey = isDual ? `${primary}_dual` : `${primary}_${secondary}`;
+    
+    switch (comboKey) {
+      // Buster combinations
+      case "buster_buster":
+      case "buster_dual": {
+        // Overcharge: massive penetrating beam
+        const damage = baseDamage * 2;
+        const radius = baseRadius * 1.5;
+        this.damageArea(
+          { x: this.player.centerX - radius, y: this.player.centerY - radius, w: radius * 2, h: radius * 2 },
+          damage, this.player.centerX, this.player.centerY
+        );
+        // Additional horizontal beam
+        this.damageArea(
+          { x: this.player.x - 400, y: this.player.centerY - 30, w: 800, h: 60 },
+          damage, this.player.centerX, this.player.centerY
+        );
+        ring(this.effects, this.player.centerX, this.player.centerY, radius, "#ffd166", 0.6);
+        break;
+      }
+      case "buster_blade": {
+        // Shockwave Slash: forward wave + melee burst
+        this.damageArea(
+          { x: this.player.centerX, y: this.player.centerY - baseRadius, w: baseRadius * 2, h: baseRadius * 2 },
+          baseDamage * 1.5, this.player.centerX, this.player.centerY
+        );
+        this.damageArea(
+          { x: this.player.centerX - baseRadius, y: this.player.centerY - baseRadius, w: baseRadius * 2, h: baseRadius * 2 },
+          baseDamage, this.player.centerX, this.player.centerY
+        );
+        break;
+      }
+      case "buster_plasma": {
+        // Plasma Storm: multiple plasma orbs
+        for (let i = 0; i < 5; i++) {
+          setTimeout(() => {
+            const angle = (Math.PI * 2 * i) / 5;
+            this.damageArea(
+              { x: this.player.centerX + Math.cos(angle) * baseRadius - 40, y: this.player.centerY + Math.sin(angle) * baseRadius - 40, w: 80, h: 80 },
+              baseDamage, this.player.centerX, this.player.centerY
+            );
+          }, i * 80);
+        }
+        break;
+      }
+      case "buster_cyclone": {
+        // Cyclone Barrage: rapid fire in all directions
+        for (let i = 0; i < 12; i++) {
+          const angle = (Math.PI * 2 * i) / 12;
+          this.spawnBurstProjectile(angle, baseDamage * 0.6);
+        }
+        break;
+      }
+      case "buster_rail": {
+        // Railgun Overcharge: piercing beam across screen
+        this.damageArea(
+          { x: 0, y: this.player.centerY - 40, w: this.level.width * TILE, h: 80 },
+          baseDamage * 2, this.player.centerX, this.player.centerY
+        );
+        break;
+      }
+      case "buster_seeker": {
+        // Seeker Swarm: homing projectiles to all enemies
+        this.enemies.forEach((enemy) => {
+          if (enemy.alive) {
+            this.spawnHomingProjectile(enemy, baseDamage);
+          }
+        });
+        if (this.boss && this.boss.active) {
+          this.spawnHomingProjectile(this.boss, baseDamage * 2);
+        }
+        break;
+      }
+      case "buster_lance": {
+        // Lance Charge: forward thrust with extended reach
+        this.damageArea(
+          { x: this.player.centerX, y: this.player.centerY - baseRadius * 1.5, w: baseRadius, h: baseRadius * 3 },
+          baseDamage * 2, this.player.centerX, this.player.centerY
+        );
+        break;
+      }
+      
+      // Blade combinations
+      case "blade_blade":
+      case "blade_dual": {
+        // Blade Storm: 360° spinning slash
+        for (let i = 0; i < 3; i++) {
+          setTimeout(() => {
+            this.damageArea(
+              { x: this.player.centerX - baseRadius, y: this.player.centerY - baseRadius, w: baseRadius * 2, h: baseRadius * 2 },
+              baseDamage, this.player.centerX, this.player.centerY
+            );
+            ring(this.effects, this.player.centerX, this.player.centerY, baseRadius * (0.8 + i * 0.2), "#ffd166", 0.4);
+          }, i * 120);
+        }
+        break;
+      }
+      case "blade_plasma": {
+        // Plasma Cutter: plasma-infused melee
+        this.damageArea(
+          { x: this.player.centerX - baseRadius, y: this.player.centerY - baseRadius, w: baseRadius * 2, h: baseRadius * 2 },
+          baseDamage * 1.8, this.player.centerX, this.player.centerY
+        );
+        // Leave plasma pools
+        for (let i = 0; i < 4; i++) {
+          const angle = (Math.PI * 2 * i) / 4;
+          this.spawnPlasmaPool(
+            this.player.centerX + Math.cos(angle) * baseRadius * 0.7,
+            this.player.centerY + Math.sin(angle) * baseRadius * 0.7,
+            baseDamage
+          );
+        }
+        break;
+      }
+      case "blade_cyclone": {
+        // Cyclone Blade: spinning vortex
+        for (let i = 0; i < 8; i++) {
+          const angle = (Math.PI * 2 * i) / 8;
+          this.spawnBurstProjectile(angle, baseDamage * 0.8);
+        }
+        break;
+      }
+      case "blade_rail": {
+        // Rail Blade: charged slash with armor pierce
+        this.damageArea(
+          { x: this.player.centerX - baseRadius * 0.5, y: this.player.centerY - baseRadius * 2, w: baseRadius, h: baseRadius * 4 },
+          baseDamage * 2.5, this.player.centerX, this.player.centerY
+        );
+        break;
+      }
+      case "blade_seeker": {
+        // Seeker Blade: teleporting strikes
+        const targets = [...this.enemies.filter(e => e.alive)];
+        if (this.boss && this.boss.active) targets.push(this.boss);
+        targets.slice(0, 5).forEach((target, i) => {
+          setTimeout(() => {
+            createBurst(target.x + target.w/2, target.y + target.h/2, "#ffd166", 12, 200, 0.5, true);
+            this.damageArea({ x: target.x, y: target.y, w: target.w, h: target.h }, baseDamage * 2, this.player.centerX, this.player.centerY);
+          }, i * 100);
+        });
+        break;
+      }
+      case "blade_lance": {
+        // Lance Blade: extended reach combo
+        this.damageArea(
+          { x: this.player.centerX - baseRadius * 0.5, y: this.player.centerY - baseRadius * 2.5, w: baseRadius, h: baseRadius * 5 },
+          baseDamage * 2, this.player.centerX, this.player.centerY
+        );
+        break;
+      }
+      
+      // Plasma combinations
+      case "plasma_plasma":
+      case "plasma_dual": {
+        // Plasma Nova: massive explosion
+        this.damageArea(
+          { x: this.player.centerX - baseRadius * 2, y: this.player.centerY - baseRadius * 2, w: baseRadius * 4, h: baseRadius * 4 },
+          baseDamage * 1.5, this.player.centerX, this.player.centerY
+        );
+        // Lingering plasma field
+        this.spawnPlasmaPool(this.player.centerX, this.player.centerY, baseDamage * 2, baseRadius * 1.5, 5.0);
+        break;
+      }
+      case "plasma_cyclone": {
+        // Plasma Cyclone: rotating plasma beams
+        for (let i = 0; i < 6; i++) {
+          const angle = (Math.PI * 2 * i) / 6;
+          this.spawnPlasmaBeam(angle, baseDamage);
+        }
+        break;
+      }
+      case "plasma_rail": {
+        // Plasma Rail: charged plasma shot
+        this.damageArea(
+          { x: this.player.centerX, y: this.player.centerY - 30, w: 800, h: 60 },
+          baseDamage * 3, this.player.centerX, this.player.centerY
+        );
+        break;
+      }
+      case "plasma_seeker": {
+        // Plasma Seeker: homing plasma orbs
+        for (let i = 0; i < 8; i++) {
+          const angle = (Math.PI * 2 * i) / 8;
+          this.spawnHomingPlasma(angle, baseDamage * 0.8);
+        }
+        break;
+      }
+      case "plasma_lance": {
+        // Plasma Lance: plasma-infused thrust
+        this.damageArea(
+          { x: this.player.centerX, y: this.player.centerY - baseRadius * 2, w: baseRadius, h: baseRadius * 4 },
+          baseDamage * 2, this.player.centerX, this.player.centerY
+        );
+        this.spawnPlasmaPool(this.player.centerX + this.player.facing * baseRadius, this.player.centerY, baseDamage * 1.5);
+        break;
+      }
+      
+      // Cyclone combinations
+      case "cyclone_cyclone":
+      case "cyclone_dual": {
+        // Cyclone Barrage: 360° bullet hell
+        for (let wave = 0; wave < 3; wave++) {
+          setTimeout(() => {
+            for (let i = 0; i < 16; i++) {
+              const angle = (Math.PI * 2 * i) / 16 + wave * 0.2;
+              this.spawnBurstProjectile(angle, baseDamage * 0.7);
+            }
+          }, wave * 200);
+        }
+        break;
+      }
+      case "cyclone_rail": {
+        // Rail Cyclone: spread of rail shots
+        for (let i = 0; i < 8; i++) {
+          const angle = (Math.PI * 2 * i) / 8;
+          this.spawnRailProjectile(angle, baseDamage);
+        }
+        break;
+      }
+      case "cyclone_seeker": {
+        // Seeker Cyclone: homing spread
+        for (let i = 0; i < 12; i++) {
+          const angle = (Math.PI * 2 * i) / 12;
+          this.spawnHomingProjectileFromAngle(angle, baseDamage * 0.6);
+        }
+        break;
+      }
+      case "cyclone_lance": {
+        // Cyclone Lance: spinning thrust
+        for (let i = 0; i < 3; i++) {
+          setTimeout(() => {
+            this.damageArea(
+              { x: this.player.centerX - baseRadius, y: this.player.centerY - baseRadius, w: baseRadius * 2, h: baseRadius * 2 },
+              baseDamage * 1.2, this.player.centerX, this.player.centerY
+            );
+          }, i * 150);
+        }
+        break;
+      }
+      
+      // Rail combinations
+      case "rail_rail":
+      case "rail_dual": {
+        // Rail Cannon: screen-wide piercing beam
+        this.damageArea(
+          { x: 0, y: this.player.centerY - 50, w: this.level.width * TILE, h: 100 },
+          baseDamage * 3, this.player.centerX, this.player.centerY
+        );
+        break;
+      }
+      case "rail_seeker": {
+        // Rail Seeker: piercing homing shots
+        const targets = [...this.enemies.filter(e => e.alive)];
+        if (this.boss && this.boss.active) targets.push(this.boss);
+        targets.forEach((target) => {
+          this.spawnRailToTarget(target, baseDamage * 2);
+        });
+        break;
+      }
+      case "rail_lance": {
+        // Rail Lance: charged piercing thrust
+        this.damageArea(
+          { x: this.player.centerX, y: this.player.centerY - baseRadius * 2, w: baseRadius, h: baseRadius * 4 },
+          baseDamage * 3, this.player.centerX, this.player.centerY
+        );
+        break;
+      }
+      
+      // Seeker combinations
+      case "seeker_seeker":
+      case "seeker_dual": {
+        // Seeker Swarm: massive homing volley
+        const targets = [...this.enemies.filter(e => e.alive)];
+        if (this.boss && this.boss.active) targets.push(this.boss);
+        targets.forEach((target) => {
+          for (let i = 0; i < 3; i++) {
+            setTimeout(() => this.spawnHomingProjectile(target, baseDamage * 0.6), i * 60);
+          }
+        });
+        break;
+      }
+      case "seeker_lance": {
+        // Seeker Lance: homing thrust
+        const targets = [...this.enemies.filter(e => e.alive)];
+        if (this.boss && this.boss.active) targets.push(this.boss);
+        targets.slice(0, 3).forEach((target) => {
+          this.spawnHomingProjectile(target, baseDamage * 1.5);
+        });
+        break;
+      }
+      
+      // Lance combinations
+      case "lance_lance":
+      case "lance_dual": {
+        // Lance Charge: massive forward thrust
+        this.damageArea(
+          { x: this.player.centerX, y: this.player.centerY - baseRadius * 3, w: baseRadius, h: baseRadius * 6 },
+          baseDamage * 3, this.player.centerX, this.player.centerY
+        );
+        break;
+      }
+      
+      default: {
+        // Generic burst: radial damage
+        this.damageArea(
+          { x: this.player.centerX - baseRadius, y: this.player.centerY - baseRadius, w: baseRadius * 2, h: baseRadius * 2 },
+          baseDamage, this.player.centerX, this.player.centerY
+        );
+        ring(this.effects, this.player.centerX, this.player.centerY, baseRadius, "#ffd166", 0.5);
+        break;
+      }
+    }
+  }
+  
+  /** Activate Resonance Overdrive: temporary weapon-combo buff for 5s at 25% cost. */
+  activateOverdrive() {
+    if (this.overdriveActive) return;
+    if (this.player.energy < this.overdriveThreshold) return;
+    // overdriveMastery ability: rank 2 reduces cost to 20% (20 energy), rank 1 adds +1s duration
+    const masteryRank = this.player.abilityRank("overdriveMastery") || 0;
+    const cost = masteryRank >= 2 ? 20 : this.overdriveCost;
+    const duration = masteryRank >= 1 ? this.overdriveDuration + 1 : this.overdriveDuration;
+    // Spend energy
+    this.player.energy = Math.max(0, this.player.energy - cost);
+    this.overdriveActive = true;
+    this.overdriveTimer = duration;
+    // Determine buff based on weapon combination
+    const primary = this.weapons[0];
+    const secondary = this.weapons[1];
+    const isDual = primary === secondary;
+    this.overdriveBuff = this.getOverdriveBuff(primary, secondary, isDual);
+    // Apply buff
+    this.applyOverdriveBuff(this.overdriveBuff, true);
+    // resonantShield: perfect parry creates a damaging pulse on Overdrive activation
+    const resonantRank = this.player.abilityRank("resonantShield") || 0;
+    if (resonantRank >= 1) {
+      const pulseDamage = resonantRank >= 2 ? 30 : 18;
+      const pulseRadius = resonantRank >= 2 ? 48 : 36;
       this.damageArea(
-        { x: this.player.centerX - radius, y: this.player.centerY - radius, w: radius * 2, h: radius * 2 },
-        damage,
+        { x: this.player.centerX - pulseRadius, y: this.player.centerY - pulseRadius, w: pulseRadius * 2, h: pulseRadius * 2 },
+        pulseDamage,
         this.player.centerX,
         this.player.centerY
       );
-      playSFX("abilityActivate", "resonanceBurst");
-      createBurst(this.player.centerX, this.player.centerY, "#4be3ff", 30, 300, 0.8, true);
-      createShockRing(this.player.centerX, this.player.centerY, "#4be3ff", radius + 20, 0.7);
-      createVignette(0.8, "#4be3ff", 0.4);
-      ring(this.effects, this.player.centerX, this.player.centerY, radius, "#4be3ff", 0.5);
-      burst(this.effects, this.player.centerX, this.player.centerY, { count: 24, color: "#4be3ff", speed: 250, life: 0.6 });
-      shake(this.effects, 10);
-      this.hitstop = Math.max(this.hitstop, 0.15);
-      sfx("plasma");
+      ring(this.effects, this.player.centerX, this.player.centerY, pulseRadius, "#4be3ff", 0.4);
+      burst(this.effects, this.player.centerX, this.player.centerY, { count: 20, color: "#4be3ff", speed: 220, life: 0.5 });
+      playSFX("abilityActivate", "resonantShield");
     }
+    // pulseWave: release a radial wave on Overdrive activation
+    const pulseRank = this.player.abilityRank("pulseWave") || 0;
+    if (pulseRank >= 1) {
+      const waveRadius = pulseRank >= 2 ? 120 : 60;
+      this.damageArea(
+        { x: this.player.centerX - waveRadius, y: this.player.centerY - waveRadius, w: waveRadius * 2, h: waveRadius * 2 },
+        25 * (pulseRank >= 2 ? 1.5 : 1),
+        this.player.centerX,
+        this.player.centerY
+      );
+      ring(this.effects, this.player.centerX, this.player.centerY, waveRadius, "#00ffff", 0.5);
+      burst(this.effects, this.player.centerX, this.player.centerY, { count: 30, color: "#00ffff", speed: 300, life: 0.6 });
+      playSFX("abilityActivate", "pulseWave");
+    }
+    // Visual feedback
+    playSFX("abilityActivate", "overdrive");
+    createBurst(this.player.centerX, this.player.centerY, "#00ffff", 30, 300, 0.8, true);
+    createShockRing(this.player.centerX, this.player.centerY, "#00ffff", 80, 0.6);
+    createVignette(0.5, "#00ffff", 0.4);
+    shake(this.effects, 6);
+    this.hitstop = Math.max(this.hitstop, 0.1);
+    this.pushHud(true);
+  }
+  
+  /** Deactivate Resonance Overdrive and remove buff. */
+  deactivateOverdrive() {
+    if (!this.overdriveActive) return;
+    this.applyOverdriveBuff(this.overdriveBuff, false);
+    this.overdriveActive = false;
+    this.overdriveTimer = 0;
+    this.overdriveBuff = null;
+    this.pushHud(true);
+  }
+  
+  /** Get Overdrive buff type based on weapon combination. */
+  getOverdriveBuff(primary, secondary, isDual) {
+    const comboKey = isDual ? `${primary}_dual` : `${primary}_${secondary}`;
+    // Buff types: 'fireRate', 'dashSpeed', 'shield', 'damage', 'moveSpeed', 'energyRegen'
+    switch (comboKey) {
+      // Buster combinations - Fire Rate
+      case "buster_buster":
+      case "buster_dual":
+      case "buster_blade":
+      case "buster_plasma":
+      case "buster_cyclone":
+      case "buster_rail":
+      case "buster_seeker":
+      case "buster_lance":
+        return { type: 'fireRate', multiplier: 1.5, color: '#ffd166', name: 'RAPID FIRE' };
+      
+      // Blade combinations - Dash Speed/Cooldown
+      case "blade_blade":
+      case "blade_dual":
+      case "blade_plasma":
+      case "blade_cyclone":
+      case "blade_rail":
+      case "blade_seeker":
+      case "blade_lance":
+        return { type: 'dashSpeed', multiplier: 0.5, color: '#ff6b6b', name: 'SWIFT STRIKE' };
+      
+      // Plasma combinations - Temporary Shield
+      case "plasma_plasma":
+      case "plasma_dual":
+      case "plasma_cyclone":
+      case "plasma_rail":
+      case "plasma_seeker":
+      case "plasma_lance":
+        return { type: 'shield', shieldHp: 150, color: '#a78bfa', name: 'VOID BARRIER' };
+      
+      // Cyclone combinations - Damage Boost
+      case "cyclone_cyclone":
+      case "cyclone_dual":
+      case "cyclone_rail":
+      case "cyclone_seeker":
+      case "cyclone_lance":
+        return { type: 'damage', multiplier: 1.4, color: '#ff8a3d', name: 'OVERCHARGE' };
+      
+      // Rail combinations - Move Speed
+      case "rail_rail":
+      case "rail_dual":
+      case "rail_seeker":
+      case "rail_lance":
+        return { type: 'moveSpeed', multiplier: 1.3, color: '#4be3ff', name: 'PHASE SHIFT' };
+      
+      // Seeker combinations - Energy Regen
+      case "seeker_seeker":
+      case "seeker_dual":
+      case "seeker_lance":
+        return { type: 'energyRegen', multiplier: 3.0, color: '#7af6c8', name: 'RESONANCE FLOW' };
+      
+      // Lance combinations - Fire Rate (default fallback)
+      case "lance_lance":
+      case "lance_dual":
+        return { type: 'fireRate', multiplier: 1.3, color: '#ffd166', name: 'RAPID FIRE' };
+      
+      default:
+        return { type: 'fireRate', multiplier: 1.25, color: '#ffd166', name: 'RAPID FIRE' };
+    }
+  }
+  
+  /** Apply or remove Overdrive buff. */
+  applyOverdriveBuff(buff, apply) {
+    if (!buff) return;
+    const p = this.player;
+    switch (buff.type) {
+      case 'fireRate':
+        p.fireBoost = apply ? buff.multiplier : 1;
+        if (apply) p.fireBoostTimer = this.overdriveDuration;
+        break;
+      case 'dashSpeed':
+        p.dashCd = apply ? p.dashCd * buff.multiplier : p.dashCd / buff.multiplier;
+        break;
+      case 'shield':
+        if (apply) {
+          p.shieldTimer = this.overdriveDuration;
+          p.maxShieldHp = buff.shieldHp;
+          p.shieldHp = buff.shieldHp;
+        } else {
+          p.shieldTimer = 0;
+          p.shieldHp = 0;
+        }
+        break;
+      case 'damage':
+        p.damageBoost = apply ? buff.multiplier : 1;
+        if (apply) p.damageBoostTimer = this.overdriveDuration;
+        break;
+      case 'moveSpeed':
+        p.speedBoost = apply ? buff.multiplier : 1;
+        if (apply) p.speedBoostTimer = this.overdriveDuration;
+        break;
+      case 'energyRegen':
+        // Handled in player update by checking overdriveActive
+        break;
+    }
+  }
+  
+  /** Spawn a burst projectile in a direction. */
+  spawnBurstProjectile(angle, damage) {
+    if (!this.entityCap.canSpawnEnemyBullet()) return;
+    this.entityCap.registerEnemyBullet();
+    this.enemyBullets.push({
+      kind: "burst",
+      x: this.player.centerX,
+      y: this.player.centerY,
+      vx: Math.cos(angle) * 400,
+      vy: Math.sin(angle) * 400,
+      w: 12,
+      h: 12,
+      damage: Math.round(damage),
+      life: 1.5,
+      color: "#ffd166",
+      pierce: true,
+    });
+  }
+  
+  /** Spawn a homing projectile toward a target. */
+  spawnHomingProjectile(target, damage) {
+    if (!this.entityCap.canSpawnEnemyBullet()) return;
+    this.entityCap.registerEnemyBullet();
+    this.enemyBullets.push({
+      kind: "homing",
+      x: this.player.centerX,
+      y: this.player.centerY,
+      vx: 0,
+      vy: 0,
+      w: 16,
+      h: 16,
+      damage: Math.round(damage),
+      life: 3.0,
+      target: target,
+      speed: 350,
+      color: "#ffd166",
+      pierce: false,
+    });
+  }
+  
+  /** Spawn a homing projectile from an angle. */
+  spawnHomingProjectileFromAngle(angle, damage) {
+    if (!this.entityCap.canSpawnEnemyBullet()) return;
+    this.entityCap.registerEnemyBullet();
+    this.enemyBullets.push({
+      kind: "homing_angle",
+      x: this.player.centerX,
+      y: this.player.centerY,
+      vx: Math.cos(angle) * 350,
+      vy: Math.sin(angle) * 350,
+      w: 14,
+      h: 14,
+      damage: Math.round(damage),
+      life: 2.5,
+      targetAngle: angle,
+      color: "#ffd166",
+      pierce: false,
+    });
+  }
+  
+  /** Spawn a rail projectile toward a target. */
+  spawnRailProjectile(angle, damage) {
+    if (!this.entityCap.canSpawnEnemyBullet()) return;
+    this.entityCap.registerEnemyBullet();
+    this.enemyBullets.push({
+      kind: "rail",
+      x: this.player.centerX,
+      y: this.player.centerY,
+      vx: Math.cos(angle) * 800,
+      vy: Math.sin(angle) * 800,
+      w: 8,
+      h: 8,
+      damage: Math.round(damage),
+      life: 1.0,
+      armorBreak: true,
+      pierce: true,
+      color: "#4be3ff",
+    });
+  }
+  
+  /** Spawn a plasma pool at a location. */
+  spawnPlasmaPool(x, y, damage, radius = 48, duration = 3.0) {
+    this.movers.push({
+      x: x - radius,
+      y: y - radius,
+      w: radius * 2,
+      h: radius * 2,
+      type: "plasmaPool",
+      damage: damage,
+      life: duration,
+      color: "#a78bfa",
+    });
+  }
+  
+  /** Spawn a plasma beam. */
+  spawnPlasmaBeam(angle, damage) {
+    if (!this.entityCap.canSpawnEnemyBullet()) return;
+    this.entityCap.registerEnemyBullet();
+    this.enemyBullets.push({
+      kind: "plasmaBeam",
+      x: this.player.centerX,
+      y: this.player.centerY,
+      vx: Math.cos(angle) * 500,
+      vy: Math.sin(angle) * 500,
+      w: 20,
+      h: 20,
+      damage: Math.round(damage),
+      life: 2.0,
+      color: "#a78bfa",
+      pierce: true,
+    });
+  }
+  
+  /** Spawn homing plasma. */
+  spawnHomingPlasma(angle, damage) {
+    if (!this.entityCap.canSpawnEnemyBullet()) return;
+    this.entityCap.registerEnemyBullet();
+    this.enemyBullets.push({
+      kind: "homingPlasma",
+      x: this.player.centerX,
+      y: this.player.centerY,
+      vx: Math.cos(angle) * 300,
+      vy: Math.sin(angle) * 300,
+      w: 18,
+      h: 18,
+      damage: Math.round(damage),
+      life: 4.0,
+      color: "#a78bfa",
+      pierce: false,
+    });
+  }
+  
+  /** Spawn rail to specific target. */
+  spawnRailToTarget(target, damage) {
+    if (!this.entityCap.canSpawnEnemyBullet()) return;
+    this.entityCap.registerEnemyBullet();
+    const angle = Math.atan2(target.y + target.h/2 - this.player.centerY, target.x + target.w/2 - this.player.centerX);
+    this.enemyBullets.push({
+      kind: "rail",
+      x: this.player.centerX,
+      y: this.player.centerY,
+      vx: Math.cos(angle) * 1000,
+      vy: Math.sin(angle) * 1000,
+      w: 10,
+      h: 10,
+      damage: Math.round(damage),
+      life: 1.0,
+      armorBreak: true,
+      pierce: true,
+      color: "#4be3ff",
+    });
   }
 
   /** Handle dashStrike ability: damages enemies the player dashes through. */
@@ -1867,6 +2705,17 @@ export default class GameEngine {
       );
       const hitByTrap = this.traps.some((trap) => trap.active && overlaps(trap, this.player));
       if (hitBySpike || hitByBossSpike || hitByTrap) this.hurtBySpike();
+
+      // Enemy contact damage
+      this.enemies.forEach((enemy) => {
+        if (!enemy.alive || enemy.dying) return;
+        if (enemy.contactDamage <= 0) return;
+        if (enemy.contactCooldown > 0) return;
+        if (overlaps(enemy, this.player)) {
+          this.player.hurt(enemy.contactDamage * (this.challenge?.incoming || 1), enemy.x + enemy.w / 2);
+          enemy.contactCooldown = 0.5; // 0.5s cooldown between contact damage
+        }
+      });
     }
 
     this.saws.forEach((saw) => {
@@ -1899,16 +2748,32 @@ export default class GameEngine {
       if (overlaps(exitRect, this.player)) this.finishStage();
     }
 
+    // Campaign boss trigger: player drops into arena
     if (
       this.level.boss &&
+      typeof this.level.boss.x === "number" &&
       !this.bossTriggered &&
-      this.player.vy > 0 &&
       this.player.centerY >= this.level.boss.triggerY * TILE &&
       this.player.centerX >= this.level.boss.dropMinX * TILE &&
-      this.player.centerX <= this.level.boss.dropMaxX * TILE
+      this.player.centerX <= this.level.boss.dropMaxX * TILE &&
+      (this.player.vy > 0 || !this._wasInBossDropZone)
     ) {
       this.triggerBoss();
     }
+    // Challenge boss rush: trigger immediately (no approach section)
+    if (
+      this.challenge?.boss &&
+      !this.bossTriggered &&
+      this.boss
+    ) {
+      this.triggerBoss();
+    }
+    this._wasInBossDropZone =
+      this.level.boss &&
+      typeof this.level.boss.x === "number" &&
+      this.player.centerX >= this.level.boss.dropMinX * TILE &&
+      this.player.centerX <= this.level.boss.dropMaxX * TILE &&
+      this.player.centerY >= this.level.boss.triggerY * TILE;
 
     if (this.grandGem?.visible && !this.grandGem.taken) {
       this.attractPickup(this.grandGem, dt);
@@ -1981,7 +2846,12 @@ export default class GameEngine {
     this.world.closeDoor();
     this.doorProgress = 0.02;
     this.camera.locked = true;
-    this.camera.target = clamp(this.level.boss.cameraX, 0, this.level.width * TILE - VIEW_W);
+    // Campaign boss: use cameraX from level data. Challenge boss: center on boss.
+    if (typeof this.level.boss?.cameraX === "number") {
+      this.camera.target = clamp(this.level.boss.cameraX, 0, this.level.width * TILE - VIEW_W);
+    } else if (this.boss) {
+      this.camera.target = clamp(this.boss.x + this.boss.w / 2 - VIEW_W / 2, 0, this.level.width * TILE - VIEW_W);
+    }
     this.player.vx = 0;
     this.boss.activate(true);
     playSFX("bossIntro");
@@ -1995,8 +2865,14 @@ export default class GameEngine {
   }
 
   resetBossEncounter() {
-    this.boss = this.createBoss();
+    // Recreate boss using the same method as initial spawn
+    if (typeof this.level.boss.x === "number" && typeof this.level.boss.y === "number") {
+      this.boss = this.createBoss();
+    } else if (this.challenge?.boss) {
+      this.boss = this.createBossFromLevel(this.challenge.boss);
+    }
     this.bossTriggered = false;
+    this._wasInBossDropZone = false;
     this.bossDefeated = false;
     this.phaseAlertTimer = 0;
     this.bossPlatforms = [];
@@ -2299,9 +3175,11 @@ export default class GameEngine {
       slot: this.slot,
       weapons: [...this.weapons],
       dual: this.dual,
+      character: this.player.character,
       ammo: def.maxAmmo ? this.ammo[weaponType] : null,
       maxAmmo: def.maxAmmo ? this.ammoMax(weaponType) : null,
       ammoEmpty: Boolean(def.maxAmmo) && (this.ammo[weaponType] || 0) <= 0,
+      infiniteAmmo: this.infiniteAmmo,
       reloadReady: this.reloadReady(),
       reloadsUsed: this.reloadsUsed,
       reloadLimit: this.reloadLimit(),
@@ -2315,7 +3193,10 @@ export default class GameEngine {
       maxEnergy: this.player.maxEnergy,
       combo: this.player.combo,
       maxCombo: this.player.maxCombo,
-      parryReady: this.player.parryCd <= 0,
+      overdriveReady: this.player.energy >= 25,
+      overdriveActive: this.overdriveActive,
+      overdriveTimer: this.overdriveTimer,
+      overdriveDuration: this.overdriveDuration,
       respawning: this.respawning,
       bossVisible: Boolean(this.boss && this.bossTriggered && !this.bossDefeated),
       bossHp: this.boss ? this.boss.hp : 0,
@@ -2332,6 +3213,11 @@ export default class GameEngine {
       activeEnemies: entityCap.activeEnemies,
       activeBullets: entityCap.activeBullets,
       activeEnemyBullets: entityCap.activeEnemyBullets,
+      // Resonance Burst gauge
+      burstGauge: this.burstGauge,
+      burstGaugeMax: this.burstGaugeMax,
+      burstReady: this.burstGauge >= this.burstGaugeMax,
+      burstReady: this.burstGauge >= this.burstGaugeMax,
     };
   }
 
@@ -2354,7 +3240,12 @@ export default class GameEngine {
       hud.dashReady,
       hud.energy,
       hud.combo,
-      hud.parryReady,
+      hud.overdriveReady,
+      hud.overdriveActive,
+      hud.overdriveTimer,
+      hud.burstGauge,
+      hud.burstGaugeMax,
+      hud.burstReady,
       Math.round(hud.bossHp),
       hud.respawning,
       hud.bossVisible,
@@ -2412,7 +3303,7 @@ export default class GameEngine {
     drawPlayer(ctx, this);
     drawProjectiles(ctx, this);
     drawEffects(ctx, this.effects, this.camera.x, this.camera.y);
-    drawVFX(ctx, this.camera);
+    try { drawVFX(ctx, this.camera); } catch (e) { console.error("[VFX] drawVFX error:", e); }
     if (this.debugOverlay) this.debugOverlay.draw(ctx, this);
 
     this.camera.x = smoothX;

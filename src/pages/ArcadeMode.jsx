@@ -1,3 +1,26 @@
+// ArcadeMode — plays one of several arcade variants: classic, endless, daily, bossRush, gauntlet.
+// Each mode has its own rules, stage sequencing, scoring, and emblem requirements.
+// DEPENDS ON: ./game/world (getLevel), ./game/core (ARCADE_BALANCE, ARCADE_MODES, ARCADE_REWARDS, loadSave, isWeaponOwned, WEAPON_ORDER),
+//           ./components/game/GameUI (GameCanvas, PixelBackdrop),
+//           ./lucide-react (various icons),
+//           react-router-dom (useNavigate, useSearchParams)
+//
+// Mode overview:
+//   classic    - 9 fixed stages, earn arcade emblem on completion
+//   endless    - procedurally generated stages, difficulty scales forever
+//   daily      - same seed for all players, one attempt per day
+//   bossRush   - pure boss encounters, earn boss emblems
+//   gauntlet   - 40% elite affix chance, requires SS rank on all campaign stages
+//
+// Key functions:
+//   generateEndlessStage(seed, index) - creates a procedurally generated stage
+//   mulberry32(a) - simple seeded RNG for endless stage generation
+//   getDailySeed() - gets seed based on current date
+//   begin() - starts a new arcade run
+//   finishStage(payload) - handles stage completion and scoring
+//   restart() - restarts from stage 1
+//   continueWithGem() - continues from current stage using a gem
+//
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Award, Play, RotateCcw, Skull, Trophy, Clock, Zap, Calendar, Repeat } from "lucide-react";
@@ -37,6 +60,13 @@ function generateEndlessStage(seed, index) {
     });
   }
   
+/**
+ * Default character selection for arcade mode.
+ * Owns the character if it's unlocked in the save data, otherwise defaults to 0.
+ * @param save - Current save data from localStorage
+ * @param current - Current character index from save
+ * @returns Valid character index (0 if none owned)
+ */
   return level;
 }
 
@@ -52,6 +82,10 @@ function mulberry32(a) {
 
 // Get daily seed from date
 function getDailySeed() {
+// Owned weapons list, computed from save data.
+// Filters WEAPON_ORDER to only include weapons the player owns.
+// Used for the loadout screen in arcade mode setup.
+//
   const today = new Date();
   return today.getFullYear() * 10000 + (today.getMonth() + 1) * 100 + today.getDate();
 }
@@ -78,6 +112,17 @@ export default function ArcadeMode() {
   const [phase, setPhase] = useState("setup");
   const [arcadeState, setArcadeState] = useState(null);
   const [score, setScore] = useState(0);
+// Mode unlock conditions, checked against current save data.
+// @param modeId - The mode identifier string ("classic", "endless", "daily", "bossRush", "gauntlet")
+// @param save - Current save data
+// @returns boolean indicating if the mode is unlocked
+//
+// Unlock conditions:
+//   classic      - always unlocked
+//   endless/daily - requires arcade emblem (beaten classic mode)
+//   bossRush     - requires voidCore boss emblem
+//   gauntlet     - requires S/SS/VOID rank on all campaign stages
+//
   const [gemsSpent, setGemsSpent] = useState(0);
   const [runTimer, setRunTimer] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -87,6 +132,10 @@ export default function ArcadeMode() {
   
   const ownedWeapons = useMemo(() => WEAPON_ORDER.filter((id) => isWeaponOwned(save, id)), [save]);
   const modeConfig = ARCADE_MODES[mode];
+// Arcade save state, merged from current save with arcade-specific defaults.
+// Includes character, weapons, and abilities unlocked based on stage progress.
+// Used when starting or continuing an arcade run.
+//
   const modeReward = ARCADE_REWARDS[`${mode}Clear`] || ARCADE_REWARDS.classicClear;
   const maxStages = modeConfig.stages;
   const level = useMemo(() => {
@@ -113,6 +162,12 @@ export default function ArcadeMode() {
   
   const isModeUnlocked = useCallback((modeId) => {
     if (modeId === "classic") return true;
+// Stage completion handler.
+// Updates score, tracks kills and no-damage stages, advances stage index,
+// awards arcade emblem for classic mode victory, or transitions to victory state.
+//
+// @param payload - Stage completion data: kills, noDamage, health, ammo, lives
+//
     if (modeId === "endless" || modeId === "daily") return save.arcadeEmblem === true;
     if (modeId === "bossRush") return save.bossEmblems?.includes("voidCore") === true;
     if (modeId === "gauntlet") {
@@ -157,6 +212,10 @@ export default function ArcadeMode() {
     setRunSeed(Math.floor(Math.random() * 1000000));
     setPhase("run");
   };
+// Game phase: "run" - the main gameplay phase.
+// Displays the current stage with HUD overlay, canvas, and game state.
+// Shows stage progress, timer, score, and lives in the UI overlay.
+//
   
   const finishStage = (payload) => {
     setTotalKills(prev => prev + (payload.kills || 0));
@@ -333,6 +392,10 @@ export default function ArcadeMode() {
                   <select value={weapon} onChange={(event) => (slot ? setSecondary(event.target.value) : setPrimary(event.target.value))} className="bg-[#0c1024] border border-[#4be3ff]/30 px-3 py-3 text-[9px] text-white">
                     {ownedWeapons.map((id) => (
                       <option key={id} value={id} disabled={id === (slot ? primary : secondary)}>
+// Game phase: "gameover" - displayed when player loses all lives.
+// Shows final score, kills, no-damage stages count, and options to continue with gem,
+// restart from stage 1, or change mode/loadout.
+//
                         {WEAPONS[id].name}{id === (slot ? primary : secondary) ? " · ALREADY PICKED" : ""}
                       </option>
                     ))}
@@ -359,6 +422,12 @@ export default function ArcadeMode() {
             </div>
             
             <button 
+// Game phase: "victory" - displayed when player completes all stages in a mode.
+// Shows emblem awarded, final score, kills, no-damage stages, and eligibility notes.
+// Provides button to return to main menu.
+//
+// @param modeConfig - The mode configuration object with name, description, stages, etc.
+//
               onClick={begin} 
               disabled={!ownedWeapons.length || (ARCADE_BALANCE.requireTwoWeapons && primary === secondary) || !isModeUnlocked(mode)}
               className="pa-pixel mt-7 flex min-h-12 w-full items-center justify-center gap-2 bg-[#ff3d8b] px-5 py-3 text-[9px] text-[#05060d] disabled:opacity-40"

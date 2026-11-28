@@ -25,6 +25,7 @@ import {
   CheatsPanel,
   ManualPanel,
   CreditsPanel,
+  SecretHintsPanel,
 } from "@/components/title/TitlePanels";
 import {
   CHARACTERS,
@@ -43,7 +44,7 @@ import {
   visibleStoryMaxStars,
   writeSave,
 } from "@/game/core";
-import { TITLE_MENU, MAIN_MODE_PANEL, EXTRAS_TABS, getUnlockedMenu } from "@/data/menu";
+import { TITLE_MENU, MAIN_MODE_PANEL, EXTRAS_TABS, getUnlockedMenu, isSecretHintsUnlocked, setSecretHintsUnlocked } from "@/data/menu";
 import { getUnlockedExtraModes as getExtraModes } from "@/data/modes";
 
 const buildKeyHints = (controls) => {
@@ -330,7 +331,19 @@ export default function Title() {
 
   const updateSettings = (patch) => {
     if (patch.cheatCode) {
-      const next = writeSave({ cheatCode: patch.cheatCode });
+      const code = patch.cheatCode;
+      if (code === "CPD") {
+        // Secret Hints unlock - permanent, global, doesn't disable records
+        const alreadyUnlocked = isSecretHintsUnlocked();
+        setSecretHintsUnlocked(true);
+        const next = writeSave({ cheatCode: code }); // Still track in save for UI
+        setSave(next);
+        setSlots(listSaveSlots());
+        // Show feedback via a notice - we'll need to trigger a re-render
+        // The panel will show the feedback based on the global state
+        return;
+      }
+      const next = writeSave({ cheatCode: code });
       setSave(next);
       setSlots(listSaveSlots());
       return;
@@ -534,6 +547,7 @@ export default function Title() {
               }}
               onChange={updateSettings}
               onBack={() => setPanel(null)}
+              secretHintsUnlocked={isSecretHintsUnlocked()}
             />
           )}
 
@@ -579,6 +593,7 @@ export default function Title() {
           }} onBack={() => setPanel("extras")} />}
           {panel === "manual" && <ManualPanel save={save} onBack={() => setPanel("extras")} />}
           {panel === "credits" && <CreditsPanel save={save} onBack={() => setPanel("extras")} />}
+          {panel === "secretHints" && <SecretHintsPanel save={save} onBack={() => setPanel("extras")} />}
         </div>
       ) : null}
     </div>

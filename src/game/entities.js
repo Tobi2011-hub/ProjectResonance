@@ -437,13 +437,14 @@ export function drawBlade(ctx, blade, camX, camY) {
 export function drawBullet(ctx, bullet, camX, camY) {
   const x = bullet.x - camX;
   const y = bullet.y - camY;
+  const bulletColor = bullet.color || "#ffd166"; // fallback yellow
   ctx.save();
   if (bullet.kind === "boomerang") {
     ctx.translate(x + bullet.w / 2, y + bullet.h / 2);
     ctx.rotate(Math.atan2(bullet.vy, bullet.vx) + bullet.life * 11);
-    ctx.shadowColor = bullet.color;
+    ctx.shadowColor = bulletColor;
     ctx.shadowBlur = 12;
-    ctx.fillStyle = bullet.color;
+    ctx.fillStyle = bulletColor;
     ctx.beginPath();
     ctx.moveTo(-10, -5);
     ctx.lineTo(1, -8);
@@ -459,9 +460,9 @@ export function drawBullet(ctx, bullet, camX, camY) {
   } else if (bullet.kind === "seeker") {
     ctx.translate(x + bullet.w / 2, y + bullet.h / 2);
     ctx.rotate(Math.atan2(bullet.vy, bullet.vx));
-    ctx.shadowColor = bullet.color;
+    ctx.shadowColor = bulletColor;
     ctx.shadowBlur = 10;
-    ctx.fillStyle = bullet.color;
+    ctx.fillStyle = bulletColor;
     ctx.fillRect(-6, -4, 12, 8);
     ctx.beginPath();
     ctx.moveTo(6, -4);
@@ -471,13 +472,13 @@ export function drawBullet(ctx, bullet, camX, camY) {
     ctx.fill();
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(-2, -2, 7, 4);
-    ctx.fillStyle = bullet.color;
+    ctx.fillStyle = bulletColor;
     ctx.fillRect(-10, -2, 4, 4);
   } else if (bullet.kind === "plasma") {
     const r = 9 + Math.sin(bullet.life * 46) * 1.4;
     const gradient = ctx.createRadialGradient(x + 6, y + 6, 1, x + 6, y + 6, r * 2.4);
     gradient.addColorStop(0, "#ffffff");
-    gradient.addColorStop(0.35, bullet.color);
+    gradient.addColorStop(0.35, bulletColor);
     gradient.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = gradient;
     ctx.fillRect(x - r * 2, y - r * 2, r * 4, r * 4);
@@ -485,6 +486,13 @@ export function drawBullet(ctx, bullet, camX, camY) {
     ctx.fillRect(x - bullet.facing * 14, y + 4, 14, 3);
     ctx.fillStyle = "#eafff7";
     ctx.fillRect(x + 3, y + 3, 6, 6);
+  } else if (bullet.kind === "buster") {
+    // Default buster-type: fast piercing laser round
+    ctx.fillStyle = bulletColor;
+    ctx.shadowColor = bulletColor;
+    ctx.shadowBlur = 6;
+    ctx.fillRect(x, y, bullet.w, bullet.h);
+    ctx.shadowBlur = 0;
   } else if (bullet.kind === "enemy") {
     const r = bullet.r || 5;
     const color = bullet.color || "#ff5aa6";
@@ -569,7 +577,7 @@ export function drawExplosion(ctx, explosion, camX, camY) {
 // ---------------------------------------------------------------------------
 
 export class Player {
-  constructor(tx, ty, { character = "vg", armor, abilities = {}, maxHealth = MAX_HEALTH, challenge = null } = {}) {
+  constructor(tx, ty, { character = "vg", armor, abilities = {}, maxHealth = MAX_HEALTH, challenge = null, godMode = false, infiniteEnergy = false } = {}) {
     this.w = PLAYER_W;
     this.h = PLAYER_H;
     this.maxHealth = maxHealth;
@@ -605,6 +613,8 @@ export class Player {
     this.armor = armor;
     this.abilities = { ...abilities };
     this.challenge = challenge;
+    this.godMode = godMode;
+    this.infiniteEnergy = infiniteEnergy;
     this.maxExtraJumps = Number(this.abilities.leap) >= 2 ? 2 : 1;
     this.extraJumps = this.maxExtraJumps;
     this.dashVertical = 0;
@@ -618,23 +628,19 @@ export class Player {
     this.shieldTimer = 0;
     this.regenTimer = 0;
     // --- new Phase 2 mechanics state ---
-    this.maxEnergy = ENERGY.max;          // Resonance energy meter capacity
+    this.maxEnergy = ENERGY.max;          // Resonance energy meter capacity (also Burst gauge)
     this.energy = ENERGY.max;             // current energy (starts full)
     this.combo = 0;                       // current combo hit count
     this.comboTimer = 0;                  // time left before combo decays
     this.maxCombo = 0;                    // best combo this run (for ranking)
-    this.parryTime = 0;                   // remaining parry stance time
-    this.parryCd = 0;                     // parry cooldown lockout
-    this.parryPerfect = false;            // is the current stance still in perfect window
-    this.parryEvent = null;              // "perfect" | "block" | null, read by engine for VFX
+    // Parry system replaced by Resonance Overdrive
+    this.overdriveActivated = false;      // input flag for Overdrive activation
     this.airCombo = 0;                    // consecutive hits landed while airborne
     this.airComboArmed = false;           // finisher is ready on the next air hit
-    // --- new ability state ---
+// --- new ability state ---
     this.extraAirDashes = this.abilityRank("airDash"); // airDash ability
     this.dashStrikeActive = false;        // dashStrike: dash deals damage
-    this.resonantPulseReady = false;      // resonantShield: pulse on perfect parry
-    this.autoParryTimer = 0;              // perfectParry: auto-parry on fatal hit
-    this.resonanceBurstCd = 0;            // resonanceBurst cooldown
+    this.autoParryTimer = 0;              // overdriveMastery: auto-overdrive on fatal hit
   }
 
   get tint() {
@@ -662,6 +668,7 @@ export class Player {
 
   /** Try to spend energy; returns true if the cost was paid. */
   spendEnergy(cost) {
+    if (this.infiniteEnergy) return true; // infinite energy cheat
     if (!cost || cost <= 0) return true; // free attacks always succeed
     if (this.energy < cost) return false; // not enough energy: attack fails
     this.energy -= cost; // pay the cost
@@ -714,16 +721,11 @@ export class Player {
     if (this.damageBoostTimer > 0) this.damageBoostTimer -= dt; else this.damageBoost = 1;
     if (this.fireBoostTimer > 0) this.fireBoostTimer -= dt; else this.fireBoost = 1;
     if (this.shieldTimer > 0) this.shieldTimer -= dt;
-    // --- new mechanic timers ---
-    this.addEnergy(ENERGY.regenPerSec * dt); // passive energy recharge
+    // --- mechanic timers ---
+    // Passive energy recharge (boosted during Overdrive energyRegen)
+    const energyRegenMult = (this.overdriveActive && this.engine?.overdriveBuff?.type === 'energyRegen') ? this.engine.overdriveBuff.multiplier : 1;
+    this.addEnergy(ENERGY.regenPerSec * energyRegenMult * dt);
     if (this.comboTimer > 0) this.comboTimer -= dt; else this.combo = 0; // combo decay
-    if (this.parryCd > 0) this.parryCd -= dt; // parry cooldown
-    if (this.parryTime > 0) {
-      this.parryTime -= dt; // advance the parry stance
-      // the stance is "perfect" only during its front window
-      this.parryPerfect = this.parryTime > PARRY.stanceTime - PARRY.perfectWindow;
-      if (this.parryTime <= 0) this.parryPerfect = false; // stance ended
-    }
     if (this.regenTimer > 0) {
       this.regenTimer -= dt;
       this.heal(dt * 9);
@@ -732,7 +734,6 @@ export class Player {
 
     // --- Ability timers ---
     if (this.autoParryTimer > 0) this.autoParryTimer -= dt;
-    if (this.resonanceBurstCd > 0) this.resonanceBurstCd -= dt;
     // quickReload: reduce reload cooldown (handled in engine via ability rank)
     // energySiphon: handled on hit in engine
 
@@ -754,38 +755,13 @@ export class Player {
           ? 1
           : 0
         : 0;
-    // Parry: tap the parry key to enter a short defensive stance (perfect window
-    // at the front). Blocked while dashing or on cooldown.
-    // perfectParry rank 2: auto-parry on fatal hit
-    const perfectParryRank = this.abilityRank("perfectParry");
-    const parryStanceTime = perfectParryRank >= 1 ? PARRY.stanceTime + 0.05 : PARRY.stanceTime;
-    const parryCooldown = perfectParryRank >= 1 ? PARRY.stanceTime + PARRY.cooldown : PARRY.stanceTime + PARRY.cooldown;
-    if (input.wasPressed("parry") && this.parryCd <= 0 && this.dashTime <= 0 && !this.challenge?.disableParry) {
-      this.parryTime = parryStanceTime; // open the stance
-      this.parryCd = parryCooldown; // total lockout
-      this.parryPerfect = true; // the opening frames are the perfect window
-      this.parryEvent = null; // clear any stale event
-      sfx("guard"); // audible cue that the stance opened
-      // resonantShield rank 1: perfect parry creates pulse
-      if (this.abilityRank("resonantShield") >= 1) {
-        this.resonantPulseReady = true;
-      }
-    }
-    // perfectParry rank 2: auto-parry on fatal hit (once per 10s)
-    if (perfectParryRank >= 2 && this.autoParryTimer <= 0 && this.health <= this.maxHealth * 0.25 && this.invuln <= 0) {
-      this.parryTime = parryStanceTime;
-      this.parryCd = parryCooldown;
-      this.parryPerfect = true;
-      this.parryEvent = null;
-      this.autoParryTimer = 10.0;
-      playSFX("abilityActivate", "perfectParry");
-      createVignette(0.8, "#ffd166", 0.5);
-      createBurst(this.centerX, this.centerY, "#ffd166", 24, 250, 0.6, true);
-      createShockRing(this.centerX, this.centerY, "#ffd166", 80, 0.5);
-      sfx("guard");
+    // Resonance Overdrive: activate when gauge >= 25% and input pressed
+    if (input.wasPressed("parry") && this.energy >= 25 && !this.challenge?.disableAbilities) {
+      this.overdriveActivated = true;
+      sfx("select");
       if (engine?.effects) {
-        ring(engine.effects, this.centerX, this.centerY, 40, "#ffd166", 0.3);
-        addFlash(engine.effects, this.centerX, this.centerY, 40, "#ffd166");
+        ring(engine.effects, this.centerX, this.centerY, 40, "#00ffff", 0.3);
+        addFlash(engine.effects, this.centerX, this.centerY, 32, "#00ffff");
       }
     }
 
@@ -873,9 +849,11 @@ export class Player {
 
       // Asymmetric gravity: rising is lighter than falling, which reads as a
       // real jump arc instead of the old floaty one.
-      const gravity = this.vy < 0 ? GRAVITY_RISE : GRAVITY_FALL;
+      const gravityRise = engine?.lowGravity ? GRAVITY_RISE * 0.4 : GRAVITY_RISE;
+      const gravityFall = engine?.lowGravity ? GRAVITY_FALL * 0.4 : GRAVITY_FALL;
+      const gravity = this.vy < 0 ? gravityRise : gravityFall;
       this.vy = Math.min(MAX_FALL, this.vy + gravity * dt);
-      if (!jumpHeld && this.vy < 0) this.vy += GRAVITY_RISE * (JUMP_CUT - 1) * dt;
+      if (!jumpHeld && this.vy < 0) this.vy += gravityRise * (JUMP_CUT - 1) * dt;
     }
 
     if (input.wasPressed("jump")) this.jumpBuffer = JUMP_BUFFER;
@@ -948,28 +926,23 @@ export class Player {
       engine.effects.afterimage = { x: this.x, y: this.y, facing: this.facing, life: 0.22 };
     }
 
-    const hitX = moveActorX(this, this.vx * dt, world);
+const hitX = moveActorX(this, this.vx * dt, world);
     if (hitX) {
-// resonanceBurst: press burst key to unleash an energy blast (costs energy, has cooldown)
-    const resonanceBurstRank = this.abilityRank("resonanceBurst");
-    if (resonanceBurstRank >= 1 && input.wasPressed("burst") && this.resonanceBurstCd <= 0 && !this.challenge?.disableAbilities) {
-      const energyCost = resonanceBurstRank >= 2 ? 30 : 40;
-      if (this.spendEnergy(energyCost)) {
-        this.resonanceBurstCd = resonanceBurstRank >= 2 ? 4.0 : 6.0;
-        this.dashTime = 0; // cancel any dash
-        this.dashVertical = 0;
+      // Resonance Burst gauge activation (replaces old resonanceBurst ability)
+      // Burst is now gauge-based: fills on kills, unleashes weapon-specific ultimate when full
+      if (input.wasPressed("burst") && engine?.burstGauge >= engine?.burstGaugeMax && !this.challenge?.disableAbilities) {
         this.vx = 0;
         this.vy = 0;
-        // The actual burst effect is created in engine.resolveParryEvent or we need to emit an event
-        // We'll set a flag for the engine to create the burst effect
-        this.resonanceBurstReady = true;
+        this.dashTime = 0;
+        this.dashVertical = 0;
+        // Signal engine to activate burst
+        this.burstActivated = true;
         sfx("plasma");
         if (engine?.effects) {
-          ring(engine.effects, this.centerX, this.centerY, resonanceBurstRank >= 2 ? 72 : 56, "#4be3ff", 0.5);
-          addFlash(engine.effects, this.centerX, this.centerY, resonanceBurstRank >= 2 ? 64 : 48, "#4be3ff");
+          ring(engine.effects, this.centerX, this.centerY, 72, "#ffd166", 0.6);
+          addFlash(engine.effects, this.centerX, this.centerY, 64, "#ffd166");
         }
       }
-    }
 
     if (this.dashTime > 0) {
         this.dashTime = 0;
@@ -1026,23 +999,9 @@ export class Player {
   }
 
   hurt(amount, fromX) {
+    if (this.godMode) return false;
     if (this.invuln > 0 || this.dead) return false;
-    // Parry resolution happens before any damage is applied.
-    if (this.parryTime > 0) {
-      if (this.parryPerfect) {
-        // PERFECT PARRY: no damage, refund energy, flag for engine VFX.
-        this.parryTime = 0;
-        this.parryPerfect = false;
-        this.parryEvent = "perfect";
-        this.addEnergy(ENERGY.parryBonus);
-        return false;
-      }
-      // Normal block: reduced damage, stance consumed.
-      amount = amount * PARRY.blockReduction;
-      this.parryTime = 0;
-      this.parryPerfect = false;
-      this.parryEvent = "block";
-    }
+    // Shield (from Overdrive or fruit) reduces damage
     let finalAmount = amount;
     if (this.shieldTimer > 0) {
       finalAmount = Math.max(0, amount - 24);
@@ -1154,6 +1113,8 @@ export class Enemy {
     this.speed = this.variantStyle.speed;
     this.maxHp = this.variantStyle.maxHp;
     this.hp = this.maxHp;
+    this.contactDamage = this.variantStyle.contactDamage || 0;
+    this.contactMult = this.variantStyle.contactMult || 1.0;
     this.shieldHp = this.variantStyle.shieldHp || 0;
     this.maxShieldHp = this.shieldHp;
     this.flyer = this.variant === "flyer";
@@ -1184,6 +1145,8 @@ export class Enemy {
     this.animTime = Math.random() * 4;
     this.remove = false;
     this.onGround = false;
+    // Contact damage cooldown (prevents damage every frame)
+    this.contactCooldown = 0;
     // Elite affixes (for challenge mode)
     this.affixes = [];
     // Difficulty scaling
@@ -1225,9 +1188,11 @@ export class Enemy {
     }
   }
 
-  update(dt, world, player) {
+  update(dt, world, player, engine) {
     this.animTime += dt;
     if (this.flash > 0) this.flash -= dt;
+    // Contact damage cooldown
+    if (this.contactCooldown > 0) this.contactCooldown -= dt;
 
     // --- Regeneration affix ---
     if (this.regenRate && this.hp < this.maxHp && !this.dying) {
@@ -1314,7 +1279,8 @@ export class Enemy {
       this.y = this.baseY + Math.sin(this.animTime * 2 + this.flyPhase) * 18;
       this.onGround = false;
     } else {
-      this.vy = Math.min(500, this.vy + GRAVITY * dt);
+      const gravityMult = engine?.lowGravity ? 0.4 : 1.0;
+      this.vy = Math.min(500, this.vy + GRAVITY * dt * gravityMult);
       this.onGround = false;
       if (moveActorY(this, this.vy * dt, world) === "ground") {
         this.vy = 0;
@@ -1715,7 +1681,7 @@ export class Boss {
     if (this.state === "idle") {
       this.timer -= dt;
       this.vx = 0;
-      this.applyGravity(dt);
+      this.applyGravity(dt, engine);
       if (this.timer <= 0) {
         this.next = this.chooseAttack();
         // Start telegraph for boss attack
@@ -1729,7 +1695,7 @@ export class Boss {
       this.timer -= dt;
       this.telegraphTimer -= dt;
       this.vx = 0;
-      this.applyGravity(dt);
+      this.applyGravity(dt, engine);
       if (this.timer <= 0) {
         this.telegraphActive = false;
         this.beginAttack(player, engine);
@@ -1741,13 +1707,13 @@ export class Boss {
         this.vx = 0;
         this.timer = Math.min(this.timer, 0.08);
       }
-      this.applyGravity(dt);
+      this.applyGravity(dt, engine);
       if (Math.random() < 0.4) engine.dust(this.x + this.w / 2, this.y + this.h - 4, -this.facing);
       if (this.timer <= 0) this.toIdle(0.75);
     } else if (this.state === "spread") {
       this.timer -= dt;
       this.vx = 0;
-      this.applyGravity(dt);
+      this.applyGravity(dt, engine);
       if (this.spreadStage === 0 && this.timer < 0.65) {
         this.spreadStage = 1;
         engine.fireSpread(this, player);
@@ -1760,7 +1726,8 @@ export class Boss {
       if (this.timer <= 0) this.toIdle(0.7);
     } else if (this.state === "leap") {
       this.vx = clamp(this.vx, -150, 150);
-      this.vy = Math.min(700, this.vy + GRAVITY * dt);
+      const gravityMult = this.engine?.lowGravity ? 0.4 : 1.0;
+      this.vy = Math.min(700, this.vy + GRAVITY * dt * gravityMult);
       moveActorX(this, this.vx * dt, world);
       const hit = moveActorY(this, this.vy * dt, world);
       if (hit === "ground") {
@@ -1785,7 +1752,7 @@ export class Boss {
     if (this.state === "teleport") {
       this.timer -= dt;
       this.vx = 0;
-      this.applyGravity(dt);
+      this.applyGravity(dt, engine);
       if (!this.tpDone && this.timer <= 0.6) {
         this.tpDone = true;
         const side = player.centerX > this.x + this.w / 2 ? -1 : 1;
@@ -1804,7 +1771,7 @@ export class Boss {
     } else if (this.state === "rain") {
       this.timer -= dt;
       this.vx = 0;
-      this.applyGravity(dt);
+      this.applyGravity(dt, engine);
       this.rainTick -= dt;
       if (this.rainTick <= 0 && this.timer > 0.25) {
         this.rainTick = 0.16;
@@ -1814,7 +1781,7 @@ export class Boss {
     } else if (this.state === "sweep") {
       this.timer -= dt;
       this.vx = 0;
-      this.applyGravity(dt);
+      this.applyGravity(dt, engine);
       if (this.sweepShots < 3 && this.timer < 1.1 - this.sweepShots * 0.26) {
         this.sweepShots += 1;
         engine?.fireAimed?.(this, player);
@@ -1824,7 +1791,7 @@ export class Boss {
     } else if (this.state === "void-sweep") {
       this.timer -= dt;
       this.vx = 0;
-      this.applyGravity(dt);
+      this.applyGravity(dt, engine);
       if (this.sweepShots < 5 && this.timer < 1.45 - this.sweepShots * 0.22) {
         this.sweepShots += 1;
         engine?.fireVoidWave?.(this, player);
@@ -1833,7 +1800,7 @@ export class Boss {
     } else if (this.state === "gravity-well") {
       this.timer -= dt;
       this.vx = 0;
-      this.applyGravity(dt);
+      this.applyGravity(dt, engine);
       this.rainTick -= dt;
       if (this.rainTick <= 0 && this.timer > 0.2) {
         this.rainTick = 0.22;
@@ -1855,8 +1822,9 @@ export class Boss {
     this.x = clamp(this.x, this.minX, this.maxX - this.w);
   }
 
-  applyGravity(dt) {
-    this.vy = Math.min(600, this.vy + GRAVITY * dt);
+  applyGravity(dt, engine) {
+    const gravityMult = engine?.lowGravity ? 0.4 : 1.0;
+    this.vy = Math.min(600, this.vy + GRAVITY * dt * gravityMult);
   }
 
   beginAttack(player, engine) {

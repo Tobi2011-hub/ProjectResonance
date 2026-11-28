@@ -1,3 +1,85 @@
+// ShopCard — Individual shop item display component.
+// Renders a single shop listing with: art swatch, item name, description, price in orbs,
+// and buy button with affordance states (owned, affordable, need orbs).
+// DEPENDS ON: ./lucide-react (Check, Gem icons),
+//           ./game/core (WEAPONS for weapon sprite lookup),
+//           ./components/game/WeaponSprite (weapon sprite rendering)
+// DEFAULT AFFORDANCE STATE:
+// Determines button visual state based on item ownership and orb affordability.
+// @param orbs — Current orb count from save state
+// @param item — Shop item object with price and owned boolean
+// @returns 'owned' | 'affordable' | 'needOrbs' — used for button styling and text
+//
+// Affordance logic:
+//   - item.owned: Always shows as owned state regardless of orbs
+//   - affordable: orbs >= item.price and not owned
+//   - needOrbs: orbs < item.price and not owned
+//
+//
+// Props:
+// ITEM RENDERING:
+// Renders the shop item UI consisting of:
+// - Left panel: Item sprite/art with gradient background
+// - Right panel: Item name, kind classification, description
+// - Bottom panel: Price display and buy button with affordance states
+//
+// Left panel gradient: Linear gradient from swatch[0]35 to swatch[1]20
+// creates a subtle color transition effect for the art swatch.
+//
+// Right panel content by kind:
+// PURCHASE HANDLING:
+// Called when buy button is clicked. Passes the item object to the parent
+// component's onBuy handler for purchase processing.
+//
+// The onBuy callback is expected to handle:
+//   - Deducting orbs from save state
+//   - Marking item as owned in save state
+//   - Potentially unlocking related content (frames, palettes, weapons)
+//
+// Purchase flow is managed at the parent level (typically Shop or ShopPage component)
+// and is not implemented within this component to maintain separation of concerns.
+//
+// BUTTON AFFORDANCE CONDITIONS:
+// Evaluates three possible states for the buy button based on item ownership and orb count:
+// 
+//   item.owned — Item already purchased
+//     → Shows "OWNED" checkmark, disabled button with border/color styling indicating ownership
+//
+//   affordable — Player can purchase (not owned AND orbs >= price)
+//     → Shows "BUY" button with gold bg (#ffd166) and text (#05060d)
+//     → Hover state: bg:#ffe08a (lighter gold)
+//
+//   needOrbs — Player cannot purchase (not owned AND orbs < price)
+//     → Shows "NEED ORBS" button with disabled styling
+//     → Border: #2a2f52, text: #c6d2f2/25 (dimmed)
+//     → Cursor: not-allowed
+//
+// Button text labels:
+//   - OWNED: When item already purchased
+//   - BUY: When player can afford the item
+//   - NEED ORBS: When player cannot afford the item
+//
+//   - weapon: Weapon sprite via WeaponSprite component
+//   - character: "PLAYABLE FRAME" label
+//   - armor: "ARMOR PALETTE" label
+//
+// Bottom panel shows price in gems (Gem icon) and buy button.
+// Button text and styling varies by affordance state.
+//
+//   item — Shop item object with fields: kind (weapon/character/armor), value, name, description, price, swatch (gradient colors), owned boolean
+//   orbs — Current orb count for affordance checking
+//   onBuy — Callback function called when buy button is clicked, passes the item object
+//
+// Visual states:
+//   - owned: Item already purchased, shows checkmark and disabled button
+//   - affordable: Player has enough orbs, shows BUY button with gold gradient
+//   - need orbs: Player lacks orbs, shows NEED ORBS button with disabled styling
+//
+// Kind types:
+//   - "weapon": Weapon sprite rendered via WeaponSprite component
+//   - "character": Frame/character description shown
+//   - "armor": Palette/armor description shown
+//
 import { Check, Gem } from "lucide-react";
 import { WEAPONS } from "@/game/core";
 import WeaponSprite from "@/components/game/WeaponSprite";

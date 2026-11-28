@@ -1,7 +1,46 @@
+// LevelSelectMap — Display world map with stage selection.
+// Shows all main campaign stages (1-10) with their status (locked/cleared/star count),
+// allows navigation to stage deployment, and shows player frame and rank.
+// DEPENDS ON: ./game/world (LEVELS), ./game/core (isStageUnlocked, loadSave, stageStars, RANKS, rankForScore),
+//           ./components/game/GameUI (PixelBackdrop, PixelFontText),
+//           ./lucide-react (various icons: ArrowLeft, Check, Gem, Lock, Play, ShieldAlert),
+//
+// Map display:
+//   - Shows 10 main stage nodes positioned on a world map
+//   - Each node shows stage number, cleared status, and shard count
+//   - Locked stages display appropriate lock messages (vault/rift/standard)
+//   - Player frame selected and displayed at top
+//   - Current rank displayed based on run score
+//   - Keyboard navigation: Arrow keys cycle stages, Enter/Zoom details, Z/X cycle frame
+// Stage node display component.
+// Renders a single stage node on the world map with:
+// - Stage number and name
+// - Locked/cleared/shards status
+// - Visual styling based on state (locked/unselected/selected)
+// - onSelect: called when node is clicked/mouse-entered
+// - onOpen: called when node is deployed/started
+//
+// Visual styling:
+//   - selected: scaled up with gold border and shadow
+//   - unlocked: silver border, normal size
+//   - locked: dark border, lock icon
+//
+//   - Deploy button starts level-select run on selected stage
+//
+// Node states:
+//   - Locked: Display lock reason (clear previous stage, collect shards, etc.)
+//   - Unlocked but not cleared: Show shard count and lock status
+//   - Cleared: Show gem icon for shards collected
+//   - Selected: Highlight with border/shadow effect
+//
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Check, Gem, Lock, Play, ShieldAlert } from "lucide-react";
 import { PixelBackdrop } from "@/components/game/GameUI";
+// Rank tiers for display in the level select map header.
+// Each rank has a grade, minimum score threshold, and associated color.
+// Used to display player's current rank based on runScore.
+//
 import PixelFontText from "@/components/game/PixelFontText";
 import { LEVELS } from "@/game/world";
 import {
@@ -43,7 +82,34 @@ function StageNode({ stage, name, x, y, accent, unlocked, cleared, shards, selec
             text={String(stage).padStart(2, "0")}
             className={`flex-nowrap text-[14px] sm:text-[20px] ${cleared ? "opacity-100" : "opacity-80"}`}
             style={{ color: unlocked ? accent : undefined }}
+// Calculate player rank based on current run score.
+// Iterates through RANKS array (S > A > B > C > D) and returns the first rank
+// where the score meets or exceeds the rank's minimumScore threshold.
+// @param score - Current run score
+// @returns The first rank tier where score >= rank.minScore, or the last rank (D) if below all thresholds
+//
             spacing={0.04}
+// Level select map component.
+// Main component for displaying the world map with stage selection.
+// Manages state: selected stage, character frame, run timer, score, notice messages,
+// details open/closed state, and run timer effects.
+//
+// State variables:
+//   - selected: currently highlighted stage number (1-10)
+//   - charIndex: currently selected character frame index
+//   - notice: temporary message to display (lock reasons, etc.)
+//   - detailsOpen: whether the detail panel is open
+//   - runTimer: timer in seconds for current run
+//   - runScore: accumulated score for current run
+//   - timerActive: whether the timer is currently running
+//
+// Key functions:
+//   deploy(stage): Navigates to stage deployment, shows lock notices if stage not unlocked
+//   pickChar(dir): Cycle character frame left/right
+//   addScore(amount): Add amount to run score
+//   onKey: Keyboard event handler for navigation and details toggle
+//   StageNode: internal component for rendering individual stage nodes
+//
           />
         ) : (
           <Lock className="h-4 w-4 text-[#c6d2f2]/25 sm:h-6 sm:w-6" />
@@ -91,6 +157,10 @@ function rankForScore(score) {
 export default function LevelSelectMap() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+// Use effect to handle keyboard navigation.
+// Listens for keydown events to cycle stage selection, toggle details panel,
+// and cycle character frame. Properly cleans up event listener on unmount.
+//
   const [save, setSave] = useState(() => loadSave());
   const [selected, setSelected] = useState(() => (save ? Math.min(save.highestStage, 10) : 1));
   const [charIndex, setCharIndex] = useState(() => {
@@ -117,6 +187,10 @@ export default function LevelSelectMap() {
     if (!timerActive) return undefined;
     const id = setInterval(() => setRunTimer((t) => t + 1), 1000);
     return () => clearInterval(id);
+// Header section of the level select map.
+// Displays: player frame selection, run timer, score, current rank, and stage navigation buttons.
+// Layout: vertical column on left (frame, timer), horizontal bar on right (score, rank, nav buttons)
+//
   }, [timerActive]);
 
   const level = LEVELS[selected - 1];
@@ -183,6 +257,14 @@ export default function LevelSelectMap() {
 
   const timerMinutes = Math.floor(runTimer / 60);
   const timerSeconds = runTimer % 60;
+// Level nodes rendering section.
+// Maps over the first 10 LEVELS and renders a StageNode for each stage.
+// Each node shows: stage number, name, cleared status, shard count, and lock status.
+// Nodes are positioned using POSITIONS array and respond to click/key input.
+//
+// The map displays stages 1-10 in a circular arrangement around the center.
+// Selected stage is highlighted with gold border/shadow effect.
+//
   const timerText = `${String(timerMinutes).padStart(2, "0")}:${String(timerSeconds).padStart(2, "0")}`;
 
   return (
@@ -245,6 +327,11 @@ export default function LevelSelectMap() {
           <svg
             className="absolute inset-0 w-full h-full stroke-[#4be3ff]/10"
             viewBox="0 0 100 100"
+// Footer section of the level select map.
+// Shows keyboard shortcuts hint: ↑↓ row cycle, ←→ stage cycle, Enter details, Z/X frame cycle, Deploy to start.
+//
+// Provides quick reference for keyboard controls used in the level select map.
+//
             preserveAspectRatio="none"
           >
             <polyline points={pathPoints} fill="none" strokeWidth="2" />
