@@ -4,6 +4,47 @@ import pluginReact from "eslint-plugin-react";
 import pluginReactHooks from "eslint-plugin-react-hooks";
 import pluginUnusedImports from "eslint-plugin-unused-imports";
 
+/** Custom rule: disallow // comments in JSX text nodes (they render as visible text) */
+const noJsxCommentLeak = {
+  meta: {
+    type: "problem",
+    docs: {
+      description: "Disallow // comments in JSX text nodes",
+      recommended: true,
+    },
+    fixable: "code",
+    schema: [],
+    messages: {
+      jsxCommentLeak: "// comments in JSX render as visible text. Use {/* ... */} instead.",
+    },
+  },
+  create(context) {
+    const sourceCode = context.sourceCode;
+    return {
+      JSXText(node) {
+        const text = node.value;
+        const lines = text.split("\n");
+        lines.forEach((line, i) => {
+          const trimmed = line.trimStart();
+          if (trimmed.startsWith("//")) {
+            const loc = sourceCode.getLocFromIndex(node.range[0] + line.indexOf("//"));
+            context.report({
+              node,
+              loc,
+              messageId: "jsxCommentLeak",
+              fix(fixer) {
+                const start = node.range[0] + line.indexOf("//");
+                const end = node.range[0] + line.length;
+                return fixer.replaceTextRange([start, end], `{/* ${trimmed.slice(2).trim()} */}`);
+              },
+            });
+          }
+        });
+      },
+    };
+  },
+};
+
 export default [
   {
     files: [
@@ -33,6 +74,7 @@ export default [
       react: pluginReact,
       "react-hooks": pluginReactHooks,
       "unused-imports": pluginUnusedImports,
+      "custom-rules": { rules: { "no-jsx-comment-leak": noJsxCommentLeak } },
     },
     rules: {
       "no-unused-vars": "off",
@@ -55,6 +97,7 @@ export default [
         { ignore: ["cmdk-input-wrapper", "toast-close"] },
       ],
       "react-hooks/rules-of-hooks": "error",
+      "custom-rules/no-jsx-comment-leak": "error",
     },
   },
 ];

@@ -186,11 +186,11 @@ function TimeTrialMode() {
         {/* Time Trial HUD */}
         <div className="fixed top-4 left-4 right-4 z-20 flex items-center justify-between px-4 pointer-events-none">
           <div className="pointer-events-auto pa-panel px-4 py-2 flex items-center gap-4">
+            {/* Time Trial HUD */}
             <span className="pa-pixel text-[7px] text-[#a78bfa]">TIME TRIAL</span>
-// Game phase: "setup" - displayed before the run starts.
-// Shows stage selector, loadout configuration, and options panel.
-// Players select stage, character, and weapons before starting.
-//
+            {/* Game phase: "setup" - displayed before the run starts.
+            Shows stage selector, loadout configuration, and options panel.
+            Players select stage, character, and weapons before starting. */}
             <span className="pa-pixel text-[8px] text-[#4be3ff]">STAGE {String(stageId).padStart(2, "0")}</span>
             <span className="pa-pixel text-[8px] text-white font-mono" style={{ color: paceColor }}>
               {String(Math.floor(runTimer / 60)).padStart(2, "0")}:{String(runTimer % 60).padStart(2, "0")}.{String(Math.floor((Date.now() % 1000) / 10)).padStart(2, "0")}
@@ -337,10 +337,9 @@ function TimeTrialMode() {
                   Leaderboard: {Object.keys(TIME_TRIAL_BALANCE.leaderboardTiers).join(", ")}
                 </label>
               </div>
-// Game phase: "result" - stage complete screen.
-// Shows final time recorded, PAR comparison, personal best status, splits display,
-// and buttons to retry the stage or navigate to level select.
-//
+            {/* Game phase: "result" - stage complete screen.
+            Shows final time recorded, PAR comparison, personal best status, splits display,
+            and buttons to retry the stage or navigate to level select. */}
             </div>
             
             <button 

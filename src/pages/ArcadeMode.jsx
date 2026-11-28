@@ -380,7 +380,7 @@ export default function ArcadeMode() {
             <div className="mt-6 grid gap-5 sm:grid-cols-3">
               <label className="pa-pixel flex flex-col gap-2 text-[7px] text-[#4be3ff]">
                 CHARACTER / FRAME
-                <select value={character} onChange={(event) => setCharacter(Number(event.target.value))} className="bg-[#0c1024] border border-[#4be3ff]/30 px-3 py-3 text-[9px] text-white">
+                <select value={character} onChange={(event) => setCharacter(Number(event.target.value))} className="bg-[#0c1024] border border-[#4be3ff]/30 px-3 py-3 text-[9px] text-white max-w-[280px] truncate">
                   {CHARACTERS.map((frame, index) => isCharacterOwned(save, index) ? (
                     <option key={frame.id} value={index}>{frame.name}</option>
                   ) : null)}
@@ -389,13 +389,9 @@ export default function ArcadeMode() {
               {[primary, secondary].map((weapon, slot) => (
                 <label key={slot} className="pa-pixel flex flex-col gap-2 text-[7px] text-[#4be3ff]">
                   {slot ? "SECONDARY" : "PRIMARY"} WEAPON
-                  <select value={weapon} onChange={(event) => (slot ? setSecondary(event.target.value) : setPrimary(event.target.value))} className="bg-[#0c1024] border border-[#4be3ff]/30 px-3 py-3 text-[9px] text-white">
+                  <select value={weapon} onChange={(event) => (slot ? setSecondary(event.target.value) : setPrimary(event.target.value))} className="bg-[#0c1024] border border-[#4be3ff]/30 px-3 py-3 text-[9px] text-white max-w-[280px] truncate">
                     {ownedWeapons.map((id) => (
                       <option key={id} value={id} disabled={id === (slot ? primary : secondary)}>
-// Game phase: "gameover" - displayed when player loses all lives.
-// Shows final score, kills, no-damage stages count, and options to continue with gem,
-// restart from stage 1, or change mode/loadout.
-//
                         {WEAPONS[id].name}{id === (slot ? primary : secondary) ? " · ALREADY PICKED" : ""}
                       </option>
                     ))}
@@ -422,12 +418,6 @@ export default function ArcadeMode() {
             </div>
             
             <button 
-// Game phase: "victory" - displayed when player completes all stages in a mode.
-// Shows emblem awarded, final score, kills, no-damage stages, and eligibility notes.
-// Provides button to return to main menu.
-//
-// @param modeConfig - The mode configuration object with name, description, stages, etc.
-//
               onClick={begin} 
               disabled={!ownedWeapons.length || (ARCADE_BALANCE.requireTwoWeapons && primary === secondary) || !isModeUnlocked(mode)}
               className="pa-pixel mt-7 flex min-h-12 w-full items-center justify-center gap-2 bg-[#ff3d8b] px-5 py-3 text-[9px] text-[#05060d] disabled:opacity-40"
