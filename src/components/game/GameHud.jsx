@@ -69,6 +69,19 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
 
   if (!hud) return null;
   const maxHealth = Math.max(1, Number(hud.maxHealth) || 1000);
+  const health = Math.max(0, Math.min(maxHealth, Number(hud.health) || 0));
+  const healthPct = health / maxHealth;
+  const bossPct = hud.bossMax ? Math.max(0, Math.min(1, hud.bossHp / hud.bossMax)) : 0;
+  const elapsed = Math.max(0, Math.floor(Number(timer) || 0));
+  const timerMinutes = Math.floor(elapsed / 60);
+  const timerSeconds = elapsed % 60;
+  const timerText = `${String(timerMinutes).padStart(2, "0")}:${String(timerSeconds).padStart(2, "0")}`;
+  const accents = { cyan: "#4be3ff", violet: "#a78bfa", amber: "#ffd166", mint: "#7af6c8" };
+  const accent = accents[hudSettings.accent] || accents.cyan;
+  const scales = { compact: 0.75, standard: 0.9, large: 1.0 };
+  const scale = scales[hudSettings.scale] || scales.standard;
+  const opacity = Math.max(0.55, Math.min(1, Number(hudSettings.opacity) || 0.92));
+  const mobileScale = isMobile ? 0.85 : 1;
 
   return (
     <div className="pointer-events-none absolute inset-0 z-10 select-none" style={{ opacity, transform: `scale(${scale * mobileScale})`, transformOrigin: "top center" }}>
