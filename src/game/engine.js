@@ -2748,22 +2748,23 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       if (overlaps(exitRect, this.player)) this.finishStage();
     }
 
-    // Three-part boss stages: trigger when player crosses entrance seal horizontally
-    const isThreePart = this.level.isThreePart;
-    if (
-      isThreePart &&
-      this.level.boss &&
+    // Boss trigger: horizontal entrance seal for stages with sealed arena (two-part or three-part)
+    const hasSealedArena = this.level.boss &&
       typeof this.level.boss.x === "number" &&
+      this.level.entranceSealX &&
+      this.level.invisibleWalls;
+    if (
+      hasSealedArena &&
       !this.bossTriggered &&
-      this.player.centerX >= (this.level.entranceSealX || 0) * TILE &&
+      this.player.centerX >= this.level.entranceSealX * TILE &&
       this.player.vx > 0
     ) {
       this.triggerBoss();
     }
 
-    // Campaign boss trigger: player drops into arena (legacy single-arena stages)
+    // Campaign boss trigger: player drops into arena (legacy single-arena stages without sealed entrance)
     if (
-      !isThreePart &&
+      !hasSealedArena &&
       this.level.boss &&
       typeof this.level.boss.x === "number" &&
       !this.bossTriggered &&
@@ -3137,9 +3138,10 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       this.updateVisibilityDamage(dt);
       return;
     }
-    const isThreePart = this.level.isThreePart;
-    const inTower = isThreePart && this.player.centerX >= (this.level.towerStartX || 0) * TILE && this.player.centerX < (this.level.towerEndX || 0) * TILE;
-    const inArena = isThreePart && this.player.centerX >= (this.level.arenaStartX || 0) * TILE;
+    // Detect if player is in boss arena (past entrance seal) for vertical camera lock during fight
+    const inArena = this.level.boss &&
+      this.level.entranceSealX &&
+      this.player.centerX >= this.level.entranceSealX * TILE;
 
     // Look-ahead shifts the camera a little in the direction the player faces,
     // so you can see where you are heading (distance from FEEL_TUNING).
@@ -3165,22 +3167,16 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       Math.max(0, this.level.width * TILE - VIEW_W)
     );
     // Vertical target: center player vertically with offset
-    // In tower section of three-part stages, lock vertical camera to follow player upward
+    // In boss arena during fight, lock camera vertically to arena floor
     let targetY;
-    if (inTower && !this.bossTriggered) {
-      targetY = clamp(
-        this.player.centerY - VIEW_H * 0.6 + verticalOffset,
-        0,
-        Math.max(0, this.level.height * TILE - VIEW_H)
-      );
-    } else if (inArena && this.bossTriggered && !this.bossDefeated) {
+    if (inArena && this.bossTriggered && !this.bossDefeated) {
       // Lock camera vertically in arena during boss fight
       targetY = 0;
     } else {
       targetY = clamp(
         this.player.centerY - VIEW_H / 2 + verticalOffset,
         0,
-        Math.max(0, this.level.height * TILE - VIEW_H)
+        Math.max(0, (this.level.height || ROWS) * TILE - VIEW_H)
       );
     }
     const diff = target - this.camera.x;
@@ -3318,11 +3314,11 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
   /** Invisible walls: stage edges plus a sealed arena once the boss wakes up. */
   applyBounds() {
     const player = this.player;
-    const isThreePart = this.level.isThreePart;
     const sealed = this.level.boss && this.bossTriggered && !this.bossDefeated;
+    const hasInvisibleWalls = sealed && this.level.invisibleWalls;
     let left, right;
 
-    if (sealed && isThreePart && this.level.invisibleWalls) {
+    if (hasInvisibleWalls) {
       left = this.level.invisibleWalls.left * TILE;
       right = this.level.invisibleWalls.right * TILE - player.w;
     } else if (sealed) {
