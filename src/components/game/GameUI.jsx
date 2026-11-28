@@ -341,6 +341,10 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
     touchHandedness: "right",
     touchHaptics: false,
     touchAutoHide: false,
+    // New touch settings
+    touchOpacity: 0.75,
+    touchSize: "standard",
+    touchIdleOpacity: 0.4,
     mobileOrientation: "landscape",
     reducedMotion: false,
     reducedFlash: false,
@@ -352,6 +356,7 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
     gamepadVibration: false,
     gamepadName: "",
     cheatFlags: [],
+    hud: "standard", // compact, standard, large
     ...(save?.settings || {}),
     cheatFlags: save?.cheatFlags || [],
   }));
@@ -627,6 +632,13 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
             onHandednessChange={(touchHandedness) => applySettings({ touchHandedness })}
             onHapticsChange={(touchHaptics) => applySettings({ touchHaptics })}
             onAutoHideChange={(touchAutoHide) => applySettings({ touchAutoHide })}
+            // New touch settings
+            touchOpacity={settings.touchOpacity}
+            touchSize={settings.touchSize}
+            touchIdleOpacity={settings.touchIdleOpacity}
+            onTouchOpacityChange={(touchOpacity) => applySettings({ touchOpacity })}
+            onTouchSizeChange={(touchSize) => applySettings({ touchSize })}
+            onTouchIdleOpacityChange={(touchIdleOpacity) => applySettings({ touchIdleOpacity })}
             onFirstInput={enterFullscreen}
           />
           {displayNotice ? (
@@ -651,6 +663,7 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
                   onChange={applySettings}
                   onBack={() => setShowSettings(false)}
                   onFullscreenToggle={toggleGameFullscreen}
+                  secretHintsUnlocked={Boolean(localStorage.getItem("pr_secret_hints_unlocked"))}
                 />
               ) : (
                 <div className="pa-fade-up w-[300px] max-w-full">

@@ -601,6 +601,47 @@ export function SettingsPanel({ settings, onChange, onBack, onFullscreenToggle, 
             )}
             {toggle("TOUCH HAPTICS", settings.touchHaptics === true, () => onChange({ touchHaptics: settings.touchHaptics !== true }))}
             {toggle("AUTO-HIDE TOUCH", settings.touchAutoHide === true, () => onChange({ touchAutoHide: settings.touchAutoHide !== true }))}
+            <div className="space-y-4 border border-[#2a2f52] bg-black/20 p-3">
+              <p className="pa-pixel text-[8px] tracking-widest text-[#4be3ff]">TOUCH VISUALS</p>
+              <div>
+                {row("TOUCH OPACITY", settings.touchOpacity ?? 0.75)}
+                <input
+                  type="range"
+                  min="0.25"
+                  max="1"
+                  step="0.05"
+                  value={settings.touchOpacity ?? 0.75}
+                  onChange={(e) => onChange({ touchOpacity: Number(e.target.value) })}
+                  style={sliderStyle(settings.touchOpacity ?? 0.75)}
+                  className="pa-range-slider w-full"
+                  aria-label="Touch controls opacity"
+                />
+              </div>
+              <div>
+                {row("IDLE OPACITY", settings.touchIdleOpacity ?? 0.4)}
+                <input
+                  type="range"
+                  min="0.1"
+                  max="0.9"
+                  step="0.05"
+                  value={settings.touchIdleOpacity ?? 0.4}
+                  onChange={(e) => onChange({ touchIdleOpacity: Number(e.target.value) })}
+                  style={sliderStyle(settings.touchIdleOpacity ?? 0.4)}
+                  className="pa-range-slider w-full"
+                  aria-label="Touch controls idle opacity"
+                />
+              </div>
+              {selectSetting(
+                "TOUCH SIZE",
+                [
+                  { value: "compact", label: "COMPACT" },
+                  { value: "standard", label: "STANDARD" },
+                  { value: "large", label: "LARGE" },
+                ],
+                settings.touchSize || "standard",
+                (touchSize) => onChange({ touchSize })
+              )}
+            </div>
             {selectSetting(
               "MOBILE ORIENTATION",
               [

@@ -735,121 +735,653 @@ const BOSS_ARENA = {
   },
 };
 
-const BOSS_STAGE = (() => {
-  const approach = buildStage({
-    id: 10,
-    name: "Void Core",
-    theme: "gray",
-    width: BOSS_ARENA_OFFSET,
-    seed: 1010,
-    hard: 0.72,
-  });
-  const midpointGround = approach.platforms
-    .filter(([x, , width, height = 1]) => height > 1 && width >= 4 && x < BOSS_ARENA_OFFSET - 8)
-// PURPOSE: Calculate up to 5 star surface positions for a completed level.
-// Stars are placed on the highest reachable shelves, spaced fractionally
-// across the stage width (12%, 30%, 50%, 70%, 88%).
-// For each fraction, finds the surface platform closest to the target x-position.
-// Returns an array of [x, y] positions for each of the 5 stars.
-// If no suitable surface is found, returns a fallback position at the target x.
-//
-    .sort(
-      (a, b) =>
-        Math.abs(a[0] + a[2] / 2 - BOSS_ARENA_OFFSET / 2) -
-        Math.abs(b[0] + b[2] / 2 - BOSS_ARENA_OFFSET / 2)
-    )[0];
-  const midpointCheckpoint = midpointGround
-    ? [
-        clampInt(Math.floor(BOSS_ARENA_OFFSET / 2), midpointGround[0] + 1, midpointGround[0] + midpointGround[2] - 2),
-        midpointGround[1],
-      ]
-    : null;
-  const routeCheckpoints = approach.checkpoints.filter(([x]) => x < BOSS_ARENA_OFFSET - 12);
-  if (
-// PURPOSE: The ultimate stage (stage 26), an enhanced version of the boss arena.
-// Combines BOSS_STAGE features with post-game characteristics:
-// - id: 26
-// - name: "Eclipse Heart"
-// - backdrop: "eclipse"
-// - accent: "#b28cff"
-// - starCurrency: true, postgame: true
-// - grandGem: null (no grand gem in ultimate stage)
-// - boss: BOSS_STAGE.boss with ultimate: true
-// - stars: calculated via fiveStars()
-// PURPOSE: Export all game levels in order:
-//   - MAIN stages (9 levels, ids 1-9)
-//   - BOSS_STAGE (level id 10)
-//   - RIFT stages (8 levels, ids 11-18)
-//   - POSTGAME stages (7 levels, ids 19-25)
-//   - ULTIMATE_STAGE (level id 26)
-// Total: 26 regular stages + ultimate = 27 level configurations.
-// The array is constructed by spreading each category in order.
-//
-// Combines boss arena mechanics with post-game stage features.
-//
-    midpointCheckpoint &&
-    !routeCheckpoints.some(([x]) => Math.abs(x - midpointCheckpoint[0]) < 8)
-  ) {
-    routeCheckpoints.push(midpointCheckpoint);
-  }
-  routeCheckpoints.sort((a, b) => a[0] - b[0]);
+function buildApproachSection(cfg, startX, width) {
+  const rand = mulberry(cfg.seed + 1000);
+  const R = (a, b) => a + Math.floor(rand() * (b - a + 1));
+  const W = width;
 
-  const arenaX = (x) => x + BOSS_ARENA_OFFSET;
-  const arenaPoint = ([x, y]) => [arenaX(x), y];
-// PURPOSE: Get a level by its ID number.
-// @param id - The level id number (1-26)
-// @returns The level object with matching id, or LEVELS[0] (Rustline Ridge)
-//   as a fallback if no matching level is found.
-// This function is used by the game to look up level configurations
-// when loading a stage, by stage number from the world map or level select.
-//
-  const arenaBoss = {
-    ...BOSS_ARENA.boss,
-    x: arenaX(BOSS_ARENA.boss.x),
-    minX: arenaX(BOSS_ARENA.boss.minX),
-    maxX: arenaX(BOSS_ARENA.boss.maxX),
-    arenaMinX: arenaX(BOSS_ARENA.boss.arenaMinX),
-    arenaMaxX: arenaX(BOSS_ARENA.boss.arenaMaxX),
-    dropMinX: arenaX(BOSS_ARENA.boss.dropMinX),
-    dropMaxX: arenaX(BOSS_ARENA.boss.dropMaxX),
-    cameraX: BOSS_ARENA.boss.cameraX + BOSS_ARENA_OFFSET * TILE,
-    collisionPlatforms: BOSS_ARENA.boss.collisionPlatforms.map(([x, y, width, height]) => [
-      arenaX(x),
-      y,
-      width,
-      height,
-    ]),
-    grandGem: arenaPoint(BOSS_ARENA.boss.grandGem),
+  const platforms = [];
+  const movers = [];
+  const trapSpikes = [];
+  const spikes = [];
+  const saws = [];
+  const enemies = [];
+  const stars = [];
+  const coins = [];
+  const ammo = [];
+  const fruits = [];
+  const checkpoints = [];
+  const spans = [];
+  const gaps = [];
+  const breakables = [];
+  const bouncePads = [];
+
+  const ground = (x, len, top) => {
+    if (len <= 0) return;
+    platforms.push([x, top, len, ROWS - top]);
+    spans.push({ x, len, top, end: x + len - 1 });
   };
+
+  let x = startX + 8;
+  let top = 15;
+  const limit = startX + W - 12;
+  const gapChance = Math.min(0.22, 0.12 + Math.max(0, cfg.hard || 0) * 0.06);
+  const minGap = (cfg.hard || 0) < 0.45 ? 2 : 3;
+  const maxGap = (cfg.hard || 0) < 0.75 ? 3 : 4;
+
+  ground(startX, 8, 15);
+  let lastWasGap = false;
+  while (x < limit) {
+    const roll = rand();
+
+    if (roll >= 1 - gapChance && !lastWasGap) {
+      const gap = R(minGap, maxGap);
+      gaps.push({ start: x, len: gap });
+      if (rand() < 0.5) {
+        movers.push({ x, y: top, w: 3, axis: "x", range: Math.max(1, gap - 1), speed: R(36, 52), phase: rand() * 3 });
+      } else {
+        platforms.push([x + Math.floor(gap / 2), top - 2, 2, 1]);
+      }
+      x += gap;
+      lastWasGap = true;
+      continue;
+    }
+
+    lastWasGap = false;
+    if (roll < 0.38) {
+      const len = R(6, 11);
+      ground(x, len, top);
+      x += len;
+    } else if (roll < 0.58) {
+      const dir = top >= 15 ? -1 : top <= 11 ? 1 : rand() < 0.55 ? -1 : 1;
+      const steps = R(2, 3);
+      for (let s = 0; s < steps; s += 1) {
+        top = clampInt(top + dir, 11, 15);
+        const len = R(3, 5);
+        ground(x, len, top);
+        x += len;
+      }
+    } else {
+      const len = R(9, 14);
+      top = clampInt(top - R(1, 2), 11, 15);
+      ground(x, len, top);
+      if (rand() < 0.85) platforms.push([x + 2, top - 4, R(3, 4), 1]);
+      x += len;
+      top = clampInt(top + R(1, 2), 12, 15);
+    }
+  }
+  ground(x, startX + W - x, top);
+
+  for (let cx = startX + 10; cx < startX + W - 14; cx += R(7, 11)) {
+    const w = R(3, 5);
+    const nearby = spans.filter((s) => s.x < cx + w + 6 && s.x + s.len > cx - 6);
+    const highestGround = nearby.length ? Math.min(...nearby.map((s) => s.top)) : 15;
+    const row = Math.min(clampInt(R(8, 12), 6, 12), highestGround - 5);
+    if (row < 4) continue;
+    platforms.push([cx, row, w, 1]);
+    if (rand() < 0.6) platforms.push([cx + w + 1, Math.max(3, row - 3), R(2, 3), 1]);
+    if (rand() < 0.25) {
+      movers.push({ x: cx + 1, y: Math.max(4, row - 4), w: 2, axis: "y", range: 3, speed: R(20, 32), phase: rand() * 4 });
+    }
+    if (rand() < 0.15) {
+      breakables.push([cx + Math.floor(w / 2), row - 1]);
+    }
+    if (rand() < 0.1) {
+      bouncePads.push([cx + Math.floor(w / 2), row - 1]);
+    }
+  }
+
+  const allVariants = ["rusher", "shielded", "flyer", "tank", "ranged", "support", "explosive", "summoner"];
+  spans.forEach((span, i) => {
+    if (i === 0 || span.len < 6) return;
+    const count = Math.max(1, Math.floor(span.len / 18));
+    for (let k = 0; k < count; k += 1) {
+      const ex = span.x + 2 + Math.floor(((span.len - 3) * (k + 0.5)) / count);
+      let availableVariants = ["rusher", "shielded", "flyer"];
+      if (cfg.hard >= 0.33) availableVariants.push("tank", "ranged");
+      if (cfg.hard >= 0.62) availableVariants.push("support", "explosive");
+      if (cfg.id >= 19 || cfg.secretOf || cfg.postgame) availableVariants.push("summoner");
+      let variant;
+      if (k === 0 && count > 1 && availableVariants.length > 3) {
+        const anchors = availableVariants.filter(v => ["tank", "ranged", "shielded", "support"].includes(v));
+        variant = anchors[(enemies.length + cfg.id) % anchors.length];
+      } else if (k === count - 1 && count > 2 && availableVariants.includes("explosive")) {
+        if (Math.random() < 0.4 && enemies.length > 0) {
+          const prev = enemies[enemies.length - 1];
+          if (prev.variant !== "shielded" && availableVariants.includes("shielded")) {
+            prev.variant = "shielded";
+          }
+        }
+        variant = "explosive";
+      } else if (availableVariants.includes("summoner") && Math.random() < 0.2) {
+        variant = "summoner";
+      } else {
+        variant = availableVariants[(enemies.length + cfg.id + k * 7) % availableVariants.length];
+      }
+      const spikeAtEx = spikes.some(([sx, sy, sw]) => sy === span.top - 1 && ex >= sx && ex < sx + sw);
+      const trapAtEx = trapSpikes.some(t => t.y === span.top - 1 && ex >= t.x && ex < t.x + t.w);
+      if (!spikeAtEx && !trapAtEx) {
+        enemies.push({ x: ex, y: span.top, minX: span.x + 1, maxX: span.end - 1, variant });
+      }
+    }
+  });
+
+  for (let k = 0; k < 4 + Math.round(cfg.hard * 6) + Math.round(W / 260); k += 1) {
+    const span = spans[1 + Math.floor(rand() * Math.max(1, spans.length - 2))];
+    if (!span || span.len < 7) continue;
+    const w = R(2, 4);
+    const sx = span.x + 2 + Math.floor(rand() * Math.max(1, span.len - w - 3));
+    if (rand() < 0.55) {
+      spikes.push([sx, span.top - 1, w]);
+    } else {
+      trapSpikes.push({ x: sx, y: span.top - 1, w, period: 1.6 + rand() * 1.3, onFrac: 0.42 + rand() * 0.16, phase: rand() * 2.4 });
+      if (rand() < 0.6) platforms.push([sx + 1, span.top - 4, Math.max(2, w), 1]);
+    }
+  }
+
+  for (let k = 0; k < 3 + Math.round(cfg.hard * 3) + Math.round(W / 400); k += 1) {
+    saws.push({ x: startX + 12 + Math.floor(rand() * Math.max(1, W - 24)), y: R(8, 11), r: 15 });
+  }
+
+  const spanAt = (tx) => spans.find((s) => tx >= s.x && tx <= s.end && s.len > 3);
+  for (let tx = startX + 24; tx < startX + W - 16; tx += 70) {
+    const span = spanAt(tx);
+    if (span) ammo.push([tx, span.top - 1]);
+  }
+
+  if (cfg.challenge) {
+    const count = COINS_PER_CHALLENGE_STAGE;
+    for (let i = 0; i < count; i += 1) {
+      const tx = Math.floor((W - 30) * (0.06 + (0.88 * i) / (count - 1))) + startX;
+      const span = spanAt(tx) || spans[1] || spans[0];
+      if (span) coins.push([clampInt(tx, span.x + 1, span.end - 1), span.top - 1]);
+    }
+  }
+
+  const spawnFruitCount = Math.max(4, Math.min(8, Math.floor(W / 210)));
+  for (let i = 0; i < spawnFruitCount; i += 1) {
+    const tx = startX + 18 + Math.floor(((W - 36) * (i + 1)) / (spawnFruitCount + 1));
+    const span = spanAt(tx) || spans[1] || spans[0];
+    if (span) fruits.push([clampInt(tx, span.x + 2, span.end - 2), span.top - 1]);
+  }
+
+  for (let i = platforms.length - 1; i >= 0; i -= 1) {
+    const [px, py, pw, ph = 1] = platforms[i];
+    if (ph >= 2) continue;
+    const pinches = spans.some(
+      (span) => px < span.x + span.len && px + pw > span.x && py > span.top - 5 && py < span.top
+    );
+    if (pinches) platforms.splice(i, 1);
+  }
+
+  const candidates = platforms.filter((p) => p[2] >= 2);
+  const spotFor = (tx) => {
+    let best = null;
+    candidates.forEach(([px, py, pw]) => {
+      if (px <= tx && px + pw > tx && (!best || py < best[1])) best = [px, py, pw];
+    });
+    return best ? [best[0] + Math.floor(best[2] / 2), best[1] - 1] : [tx, 10];
+  };
+  [0.16, 0.34, 0.52, 0.72].forEach((f) => stars.push(spotFor(Math.floor(startX + W * f))));
+  const highest = platforms.reduce((acc, p) => (p[1] < acc[1] ? p : acc), [0, 15, 1]);
+  stars.push([highest[0] + Math.floor(highest[2] / 2), highest[1] - 1]);
+
+  [0.2, 0.4, 0.6, 0.8, 0.94].forEach((f) => {
+    const tx = Math.floor(startX + W * f);
+    const span = spans.find((s) => tx >= s.x && tx <= s.end && s.len > 4);
+    if (span) checkpoints.push([clampInt(tx, span.x + 1, span.end - 1), span.top]);
+  });
+
+  const solidSet = new Set();
+  platforms.forEach(([px, py, pw, ph = 1]) => {
+    for (let ty = py; ty < py + ph; ty += 1) {
+      for (let tx = px; tx < px + pw; tx += 1) solidSet.add(`${tx},${ty}`);
+    }
+  });
+  stars.forEach(([sx, sy], index) => {
+    if (!solidSet.has(`${sx},${sy}`)) return;
+    for (let radius = 1; radius <= 5; radius += 1) {
+      const found = [
+        [sx + radius, sy],
+        [sx - radius, sy],
+        [sx, sy - radius],
+      ].find(([x2, y2]) => y2 > 1 && !solidSet.has(`${x2},${y2}`));
+      if (found) { stars[index] = found; break; }
+    }
+  });
+
+  const unbury = ([px, py]) => {
+    for (let lift = 0; lift <= 4; lift += 1) {
+      const ty = py - lift;
+      if (ty > 1 && !solidSet.has(`${px},${ty}`)) return [px, ty];
+    }
+    return [px, py];
+  };
+  coins.forEach((coin, index) => { coins[index] = unbury(coin); });
+  ammo.forEach((crate, index) => { ammo[index] = unbury(crate); });
+  fruits.forEach((fruit, index) => { fruits[index] = unbury(fruit); });
+
+  const texts = TUTORIALS[cfg.id] || TUTORIALS[1];
+  const tutorials = [
+    { x: startX + 3, y: 11, w: 3, h: 4, ...texts[0] },
+    { x: startX + Math.floor(W * 0.32), y: 8, w: 3, h: 7, ...(texts[1] || texts[0]) },
+    { x: startX + Math.floor(W * 0.63), y: 8, w: 3, h: 7, ...(texts[2] || texts[0]) },
+  ];
+
+  const exitSpan = spans[spans.length - 1];
 
   return {
-    ...approach,
-    width: BOSS_ARENA_OFFSET + BOSS_ARENA.width,
-    accent: STAGE_ACCENTS[10],
-    platforms: [
-      ...approach.platforms,
-      ...BOSS_ARENA.platforms.map(([x, y, width, height]) => [arenaX(x), y, width, height]),
-    ],
-    // Approach section: use varied enemy types with progression
-    // Early: rusher, shielded; Mid: tank, ranged; Late: support, explosive
-    enemies: approach.enemies.slice(0, 5).map((enemy, idx) => {
-      const variants = ["rusher", "shielded", "flyer", "tank", "ranged", "support", "explosive"];
-      return { ...enemy, variant: variants[idx % variants.length] };
-    }),
-    stars: [],
-    coins: [],
-    challenge: false,
-    checkpoints: [...routeCheckpoints, ...BOSS_ARENA.checkpoints.map(arenaPoint)],
-    exit: arenaPoint(BOSS_ARENA.exit),
-    tutorials: [],
-    boss: arenaBoss,
-    secretOf: null,
-    starOf: null,
-    starCurrency: false,
-    ability: null,
-    reward: null,
+    platforms,
+    movers,
+    trapSpikes,
+    spikes,
+    saws,
+    enemies,
+    stars,
+    coins,
+    ammo,
+    fruits,
+    checkpoints,
+    breakables,
+    bouncePads,
+    spans,
+    exitSpan,
+    tutorials,
   };
-})();
+}
+
+function buildTowerSection(cfg, startX, towerWidth, towerHeight, isSecret) {
+  const rand = mulberry(cfg.seed + 2000);
+  const R = (a, b) => a + Math.floor(rand() * (b - a + 1));
+
+  const platforms = [];
+  const movers = [];
+  const trapSpikes = [];
+  const spikes = [];
+  const saws = [];
+  const enemies = [];
+  const stars = [];
+  const coins = [];
+  const ammo = [];
+  const fruits = [];
+  const checkpoints = [];
+  const breakables = [];
+  const bouncePads = [];
+
+  const roomHeight = 18;
+  const numRooms = Math.ceil(towerHeight / roomHeight);
+  const towerLeft = startX + 2;
+  const towerRight = startX + towerWidth - 2;
+
+  platforms.push([towerLeft, ROWS - 2, towerWidth - 4, 2]);
+
+  let currentY = ROWS - 2;
+  let roomCheckpoints = [];
+
+  for (let room = 0; room < numRooms; room++) {
+    const roomTop = currentY - roomHeight;
+    const difficulty = room / numRooms;
+    const isUpperHalf = room > numRooms / 2;
+
+    const leftWall = towerLeft;
+    const rightWall = towerRight;
+
+    platforms.push([leftWall, roomTop, 2, roomHeight + 2]);
+    platforms.push([rightWall - 2, roomTop, 2, roomHeight + 2]);
+
+    const centerX = Math.floor((leftWall + rightWall) / 2);
+
+    if (room === 0) {
+      platforms.push([centerX - 2, roomTop + 4, 5, 1]);
+      if (!isSecret) {
+        bouncePads.push([centerX, roomTop + 3]);
+      }
+    } else if (room === numRooms - 1) {
+      platforms.push([centerX - 4, roomTop + 2, 9, 2]);
+    } else {
+      const pattern = R(1, isSecret ? 8 : 5);
+      switch (pattern) {
+        case 1: {
+          const shaftX = R(leftWall + 3, rightWall - 6);
+          for (let y = roomTop; y < currentY; y += 4) {
+            platforms.push([shaftX, y, 3, 1]);
+            platforms.push([shaftX + 4, y - 2, 3, 1]);
+          }
+          break;
+        }
+        case 2: {
+          const numMovers = R(2, 4);
+          for (let m = 0; m < numMovers; m++) {
+            const mx = R(leftWall + 3, rightWall - 6);
+            const my = R(roomTop + 2, currentY - 4);
+            movers.push({ x: mx, y: my, w: 3, axis: R(0, 1) ? "x" : "y", range: R(2, 5), speed: R(25, 45), phase: rand() * 4 });
+            platforms.push([mx, my + (movers[movers.length - 1].axis === "y" ? 4 : 0), 3, 1]);
+          }
+          break;
+        }
+        case 3: {
+          const numPlatforms = R(4, 7);
+          let lastX = centerX;
+          let lastY = currentY - 3;
+          for (let p = 0; p < numPlatforms; p++) {
+            const px = R(leftWall + 3, rightWall - 6);
+            const py = R(roomTop + 2, lastY - 3);
+            platforms.push([px, py, R(2, 4), 1]);
+            if (rand() < 0.3) trapSpikes.push({ x: px, y: py - 1, w: R(2, 3), period: 1.8 + rand() * 1.0, onFrac: 0.4, phase: rand() * 2.5 });
+            lastX = px;
+            lastY = py;
+          }
+          break;
+        }
+        case 4: {
+          const sawCount = R(1, isSecret ? 3 : 2);
+          for (let s = 0; s < sawCount; s++) {
+            saws.push({ x: R(leftWall + 4, rightWall - 5), y: R(roomTop + 3, currentY - 4), r: R(12, 18) });
+          }
+          const spikeCount = R(2, 4);
+          for (let sp = 0; sp < spikeCount; sp++) {
+            const sx = R(leftWall + 3, rightWall - 6);
+            const sy = R(roomTop + 1, currentY - 3);
+            spikes.push([sx, sy, R(2, 3)]);
+          }
+          break;
+        }
+        case 5: {
+          const padCount = R(1, 2);
+          for (let p = 0; p < padCount; p++) {
+            const px = R(leftWall + 3, rightWall - 6);
+            const py = R(roomTop + 2, currentY - 3);
+            bouncePads.push([px, py - 1]);
+            platforms.push([px - 1, py, 3, 1]);
+          }
+          break;
+        }
+        case 6: {
+          const dashGap = R(6, 8);
+          const gapX = R(leftWall + 2, rightWall - dashGap - 3);
+          platforms.push([gapX - 3, roomTop + 6, 3, 1]);
+          platforms.push([gapX + dashGap, roomTop + 6, 3, 1]);
+          if (isSecret && rand() < 0.5) {
+            movers.push({ x: gapX, y: roomTop + 3, w: 2, axis: "x", range: dashGap - 2, speed: R(35, 50), phase: rand() * 3 });
+          }
+          break;
+        }
+        case 7: {
+          for (let y = currentY - 2; y > roomTop; y -= 5) {
+            const wx = rand() < 0.5 ? leftWall + 1 : rightWall - 4;
+            platforms.push([wx, y, 3, 1]);
+          }
+          break;
+        }
+        case 8: {
+          const branchY = R(roomTop + 3, currentY - 6);
+          const branchLeft = leftWall + 1;
+          const branchRight = rightWall - 4;
+          platforms.push([branchLeft, branchY, 4, 1]);
+          platforms.push([branchRight - 3, branchY - 3, 4, 1]);
+          platforms.push([branchLeft, branchY - 6, 4, 1]);
+          movers.push({ x: branchLeft + 1, y: branchY - 3, w: 2, axis: "y", range: 4, speed: R(20, 30), phase: rand() * 3 });
+          break;
+        }
+      }
+    }
+
+    if (room % 3 === 1 || (isSecret && room % 2 === 1)) {
+      const cx = R(leftWall + 3, rightWall - 6);
+      const cy = R(roomTop + 2, currentY - 3);
+      let availableVariants = ["rusher", "shielded", "flyer"];
+      if (cfg.hard >= 0.33) availableVariants.push("tank", "ranged");
+      if (cfg.hard >= 0.62) availableVariants.push("support", "explosive");
+      if (cfg.id >= 19 || cfg.secretOf || cfg.postgame || isSecret) availableVariants.push("summoner");
+      const variant = availableVariants[(enemies.length + room * 11) % availableVariants.length];
+      enemies.push({ x: cx, y: cy, minX: leftWall + 2, maxX: rightWall - 3, variant });
+      if (isSecret && rand() < 0.3) {
+        const cx2 = R(leftWall + 3, rightWall - 6);
+        enemies.push({ x: cx2, y: cy, minX: leftWall + 2, maxX: rightWall - 3, variant: "flyer" });
+      }
+    }
+
+    if (room % 3 === 0 && room > 0) {
+      const starX = R(leftWall + 3, rightWall - 6);
+      const starY = R(roomTop + 1, currentY - 4);
+      stars.push([starX, starY - 1]);
+    }
+    if (isSecret && room % 2 === 0 && room > 0) {
+      const starX = R(leftWall + 3, rightWall - 6);
+      const starY = R(roomTop + 1, currentY - 4);
+      stars.push([starX, starY - 1]);
+    }
+
+    if (room % 4 === 2 || (isSecret && room % 3 === 2)) {
+      const cpX = Math.floor((leftWall + rightWall) / 2);
+      const cpY = roomTop + 2;
+      checkpoints.push([cpX, cpY]);
+      roomCheckpoints.push({ room, x: cpX, y: cpY });
+    }
+
+    currentY = roomTop;
+  }
+
+  const solidSet = new Set();
+  platforms.forEach(([px, py, pw, ph = 1]) => {
+    for (let ty = py; ty < py + ph; ty += 1) {
+      for (let tx = px; tx < px + pw; tx += 1) solidSet.add(`${tx},${ty}`);
+    }
+  });
+  stars.forEach(([sx, sy], index) => {
+    if (!solidSet.has(`${sx},${sy}`)) return;
+    for (let radius = 1; radius <= 5; radius += 1) {
+      const found = [
+        [sx + radius, sy],
+        [sx - radius, sy],
+        [sx, sy - radius],
+      ].find(([x2, y2]) => y2 > 1 && !solidSet.has(`${x2},${y2}`));
+      if (found) { stars[index] = found; break; }
+    }
+  });
+
+  const unbury = ([px, py]) => {
+    for (let lift = 0; lift <= 4; lift += 1) {
+      const ty = py - lift;
+      if (ty > 1 && !solidSet.has(`${px},${ty}`)) return [px, ty];
+    }
+    return [px, py];
+  };
+  coins.forEach((coin, index) => { coins[index] = unbury(coin); });
+  ammo.forEach((crate, index) => { ammo[index] = unbury(crate); });
+  fruits.forEach((fruit, index) => { fruits[index] = unbury(fruit); });
+
+  const topPlatformY = currentY;
+  platforms.push([towerLeft + 1, topPlatformY - 1, towerWidth - 2, 1]);
+
+  return {
+    platforms,
+    movers,
+    trapSpikes,
+    spikes,
+    saws,
+    enemies,
+    stars,
+    coins,
+    ammo,
+    fruits,
+    checkpoints,
+    breakables,
+    bouncePads,
+    topPlatformY,
+  };
+}
+
+function buildBossArenaSection(cfg, startX, arenaWidth, arenaBaseY) {
+  const rand = mulberry(cfg.seed + 3000);
+  const R = (a, b) => a + Math.floor(rand() * (b - a + 1));
+
+  const platforms = [];
+  const movers = [];
+  const trapSpikes = [];
+  const spikes = [];
+  const saws = [];
+  const enemies = [];
+  const stars = [];
+  const coins = [];
+  const ammo = [];
+  const fruits = [];
+  const checkpoints = [];
+  const breakables = [];
+  const bouncePads = [];
+
+  const floorY = arenaBaseY;
+  const floorWidth = arenaWidth;
+  const floorLeft = startX;
+  const floorRight = startX + arenaWidth;
+
+  platforms.push([floorLeft, floorY, floorWidth, 2]);
+
+  const wallThickness = 3;
+  const wallHeight = 12;
+  const leftWallX = floorLeft - wallThickness;
+  const rightWallX = floorRight;
+  const wallTop = floorY - wallHeight;
+
+  platforms.push([leftWallX, wallTop, wallThickness, wallHeight + 2]);
+  platforms.push([rightWallX, wallTop, wallThickness, wallHeight + 2]);
+
+  const invisibleWallLeft = leftWallX;
+  const invisibleWallRight = rightWallX + wallThickness;
+  const invisibleWallTop = wallTop - 10;
+  const invisibleWallHeight = wallHeight + 12;
+
+  platforms.push([invisibleWallLeft, invisibleWallTop, 1, invisibleWallHeight]);
+  platforms.push([invisibleWallRight - 1, invisibleWallTop, 1, invisibleWallHeight]);
+
+  const bossX = startX + Math.floor(arenaWidth / 2);
+  const bossY = floorY;
+  const minX = startX + 4;
+  const maxX = startX + arenaWidth - 4;
+  const arenaMinX = startX + 2;
+  const arenaMaxX = startX + arenaWidth - 2;
+
+  checkpoints.push([bossX, floorY - 8]);
+
+  const grandGemY = floorY - 4;
+  stars.push([bossX, grandGemY - 1]);
+
+  return {
+    platforms,
+    movers,
+    trapSpikes,
+    spikes,
+    saws,
+    enemies,
+    stars,
+    coins,
+    ammo,
+    fruits,
+    checkpoints,
+    breakables,
+    bouncePads,
+    boss: {
+      x: bossX,
+      y: bossY,
+      minX,
+      maxX,
+      arenaMinX,
+      arenaMaxX,
+      triggerY: floorY - 6,
+      dropMinX: bossX - 2,
+      dropMaxX: bossX + 2,
+      cameraX: startX * TILE + 224,
+      collisionPlatforms: [[floorLeft, floorY, floorWidth, 2]],
+      grandGem: [bossX, grandGemY],
+      ultimate: false,
+    },
+    invisibleWalls: {
+      left: invisibleWallLeft,
+      right: invisibleWallRight - 1,
+      top: invisibleWallTop,
+      bottom: floorY + 2,
+    },
+    entranceSealX: floorLeft + 2,
+  };
+}
+
+function buildThreePartBossStage(cfg, approachWidth, towerHeight, arenaWidth, isSecret) {
+  const approach = buildApproachSection(cfg, 0, approachWidth);
+  const tower = buildTowerSection(cfg, approachWidth, 20, towerHeight, isSecret);
+  const arena = buildBossArenaSection(cfg, approachWidth + 20, arenaWidth, tower.topPlatformY);
+
+  const allPlatforms = [
+    ...approach.platforms,
+    ...tower.platforms,
+    ...arena.platforms,
+  ];
+  const allMovers = [...approach.movers, ...tower.movers, ...arena.movers];
+  const allTrapSpikes = [...approach.trapSpikes, ...tower.trapSpikes, ...arena.trapSpikes];
+  const allSpikes = [...approach.spikes, ...tower.spikes, ...arena.spikes];
+  const allSaws = [...approach.saws, ...tower.saws, ...arena.saws];
+  const allEnemies = [...approach.enemies, ...tower.enemies, ...arena.enemies];
+  const allStars = [...approach.stars, ...tower.stars, ...arena.stars];
+  const allCoins = [...approach.coins, ...arena.coins];
+  const allAmmo = [...approach.ammo, ...tower.ammo, ...arena.ammo];
+  const allFruits = [...approach.fruits, ...tower.fruits, ...arena.fruits];
+  const allCheckpoints = [...approach.checkpoints, ...tower.checkpoints, ...arena.checkpoints];
+  const allBreakables = [...approach.breakables, ...tower.breakables, ...arena.breakables];
+  const allBouncePads = [...approach.bouncePads, ...tower.bouncePads, ...arena.bouncePads];
+
+  const totalWidth = approachWidth + 20 + arenaWidth;
+  const totalHeight = Math.max(ROWS, ROWS - towerHeight + 2);
+
+  const entranceSealX = arena.entranceSealX;
+  const invisibleWalls = arena.invisibleWalls;
+
+  const boss = arena.boss;
+  boss.cameraX = (approachWidth + 20) * TILE + 224;
+  boss.collisionPlatforms = boss.collisionPlatforms.map(([x, y, w, h]) => [x, y, w, h]);
+
+  return {
+    id: cfg.id,
+    name: cfg.name,
+    theme: cfg.theme,
+    backdrop: cfg.backdrop || cfg.theme,
+    width: totalWidth,
+    height: totalHeight,
+    spawn: [2, 15],
+    platforms: allPlatforms,
+    movers: allMovers,
+    trapSpikes: allTrapSpikes,
+    spikes: allSpikes,
+    saws: allSaws,
+    enemies: allEnemies,
+    stars: allStars,
+    coins: allCoins,
+    ammo: allAmmo,
+    fruits: allFruits,
+    challenge: Boolean(cfg.challenge),
+    checkpoints: allCheckpoints,
+    exit: [totalWidth - 4, arena.boss.y],
+    tutorials: approach.tutorials,
+    secretOf: cfg.secretOf || null,
+    starOf: cfg.starOf || null,
+    ability: cfg.ability || null,
+    reward: cfg.reward || null,
+    starCurrency: Boolean(cfg.starCurrency),
+    accent: STAGE_ACCENTS[cfg.id] || "#4be3ff",
+    boss,
+    invisibleWalls,
+    entranceSealX,
+    towerStartX: approachWidth,
+    towerEndX: approachWidth + 20,
+    arenaStartX: approachWidth + 20,
+    isThreePart: true,
+  };
+}
+
+const BOSS_STAGE = buildThreePartBossStage({
+  id: 10,
+  name: "Void Core",
+  theme: "gray",
+  backdrop: "void",
+}, 260, 120, 45, false);
 
 function fiveStars(level) {
   const platforms = level.platforms.filter(([, , width]) => width >= 2);
@@ -876,7 +1408,14 @@ const ULTIMATE_STAGE = {
 };
 ULTIMATE_STAGE.stars = fiveStars(ULTIMATE_STAGE);
 
-export const LEVELS = [...MAIN.map(buildStage), BOSS_STAGE, ...RIFTS.map(buildStage), ...POSTGAME.map(buildStage), ULTIMATE_STAGE];
+export const LEVELS = [
+  ...MAIN.map(buildStage),
+  BOSS_STAGE,
+  ...RIFTS.filter(r => r.id !== 18).map(buildStage),
+  buildThreePartBossStage({ id: 18, name: "Vault: Resonance Deep", theme: "cyan", backdrop: "crystal", seed: 1818, hard: 0.84, starOf: 6, reward: "ORBS" }, 300, 180, 50, true),
+  ...POSTGAME.map(buildStage),
+  ULTIMATE_STAGE,
+];
 
 export function getLevel(id) {
   return LEVELS.find((level) => level.id === Number(id)) || LEVELS[0];

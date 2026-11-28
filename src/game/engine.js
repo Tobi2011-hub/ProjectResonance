@@ -2748,8 +2748,22 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       if (overlaps(exitRect, this.player)) this.finishStage();
     }
 
-    // Campaign boss trigger: player drops into arena
+    // Three-part boss stages: trigger when player crosses entrance seal horizontally
+    const isThreePart = this.level.isThreePart;
     if (
+      isThreePart &&
+      this.level.boss &&
+      typeof this.level.boss.x === "number" &&
+      !this.bossTriggered &&
+      this.player.centerX >= (this.level.entranceSealX || 0) * TILE &&
+      this.player.vx > 0
+    ) {
+      this.triggerBoss();
+    }
+
+    // Campaign boss trigger: player drops into arena (legacy single-arena stages)
+    if (
+      !isThreePart &&
       this.level.boss &&
       typeof this.level.boss.x === "number" &&
       !this.bossTriggered &&
@@ -3123,23 +3137,64 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       this.updateVisibilityDamage(dt);
       return;
     }
+    const isThreePart = this.level.isThreePart;
+    const inTower = isThreePart && this.player.centerX >= (this.level.towerStartX || 0) * TILE && this.player.centerX < (this.level.towerEndX || 0) * TILE;
+    const inArena = isThreePart && this.player.centerX >= (this.level.arenaStartX || 0) * TILE;
+
     // Look-ahead shifts the camera a little in the direction the player faces,
     // so you can see where you are heading (distance from FEEL_TUNING).
     const lookahead = this.player.facing * FEEL_TUNING.cameraLookahead;
+    // Vertical look-ahead: lower the camera to show more headroom when jumping,
+    // and raise it slightly when falling to show landing zone.
+    const verticalLookahead = FEEL_TUNING.cameraVerticalLookahead;
+    const vy = this.player.velY;
+    let verticalOffset = 0;
+    if (vy < -80) {
+      // Rising fast - show more above
+      verticalOffset = -verticalLookahead;
+    } else if (vy > 150) {
+      // Falling fast - show more below
+      verticalOffset = verticalLookahead * 0.5;
+    } else if (vy < 0) {
+      // Rising slowly - small headroom
+      verticalOffset = -verticalLookahead * 0.3;
+    }
     const target = clamp(
       this.player.centerX - VIEW_W / 2 + lookahead,
       0,
       Math.max(0, this.level.width * TILE - VIEW_W)
     );
+    // Vertical target: center player vertically with offset
+    // In tower section of three-part stages, lock vertical camera to follow player upward
+    let targetY;
+    if (inTower && !this.bossTriggered) {
+      targetY = clamp(
+        this.player.centerY - VIEW_H * 0.6 + verticalOffset,
+        0,
+        Math.max(0, this.level.height * TILE - VIEW_H)
+      );
+    } else if (inArena && this.bossTriggered && !this.bossDefeated) {
+      // Lock camera vertically in arena during boss fight
+      targetY = 0;
+    } else {
+      targetY = clamp(
+        this.player.centerY - VIEW_H / 2 + verticalOffset,
+        0,
+        Math.max(0, this.level.height * TILE - VIEW_H)
+      );
+    }
     const diff = target - this.camera.x;
-    if (Math.abs(diff) < 0.6) {
+    const diffY = targetY - this.camera.y;
+    if (Math.abs(diff) < 0.6 && Math.abs(diffY) < 0.6) {
       this.camera.x = target;
+      this.camera.y = targetY;
       this.updateVisibilityDamage(dt);
       return;
     }
     // Follow faster when far behind (catch up) and slower when close (smooth).
     const speed = Math.abs(diff) > FEEL_TUNING.cameraFastThreshold ? FEEL_TUNING.cameraFastSpeed : FEEL_TUNING.cameraSlowSpeed;
     this.camera.x += diff * Math.min(1, dt * speed);
+    this.camera.y += diffY * Math.min(1, dt * speed);
     this.updateVisibilityDamage(dt);
   }
 
@@ -3263,11 +3318,21 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
   /** Invisible walls: stage edges plus a sealed arena once the boss wakes up. */
   applyBounds() {
     const player = this.player;
+    const isThreePart = this.level.isThreePart;
     const sealed = this.level.boss && this.bossTriggered && !this.bossDefeated;
-    const left = sealed ? (this.level.boss.arenaMinX + 1) * TILE : TILE;
-    const right = sealed
-      ? this.level.boss.arenaMaxX * TILE - player.w
-      : this.level.width * TILE - player.w - TILE;
+    let left, right;
+
+    if (sealed && isThreePart && this.level.invisibleWalls) {
+      left = this.level.invisibleWalls.left * TILE;
+      right = this.level.invisibleWalls.right * TILE - player.w;
+    } else if (sealed) {
+      left = (this.level.boss.arenaMinX + 1) * TILE;
+      right = this.level.boss.arenaMaxX * TILE - player.w;
+    } else {
+      left = TILE;
+      right = this.level.width * TILE - player.w - TILE;
+    }
+
     if (player.x < left) {
       player.x = left;
       if (player.vx < 0) player.vx = 0;

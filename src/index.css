@@ -827,3 +827,58 @@ html:has(.pa-game-root), html:has(.pa-game-root) body, html:has(.pa-game-root) #
     filter: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'><filter id='tritanopia-filter'><feColorMatrix type='matrix' values='0.95 0.05 0 0 0 0 0.433 0.567 0 0 0 0.475 0.525 0 0 0 0 0 1 0'/></filter></svg>#tritanopia-filter");
   }
 }
+
+/* World Map utilities */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+.panel-container {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 0.5rem;
+}
+
+/* Wide screens (PC, tablets): map on top, panel below */
+@media (min-width: 768px) and (min-height: 600px) {
+  .panel-container {
+    grid-template-rows: auto 1fr;
+  }
+}
+
+/* Landscape phones: map left, panel right */
+@media (max-width: 767px) and (orientation: landscape) {
+  .panel-container {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+  .panel-container > div:first-child {
+    flex: 0 0 65%;
+    min-width: 0;
+  }
+  .panel-container > div:last-child {
+    flex: 0 0 35%;
+    min-width: 200px;
+    max-height: calc(100dvh - 120px);
+    overflow-y: auto;
+  }
+}
+
+/* Very short landscape: stack vertically */
+@media (max-width: 767px) and (orientation: landscape) and (max-height: 400px) {
+  .panel-container {
+    flex-direction: column;
+  }
+  .panel-container > div:first-child,
+  .panel-container > div:last-child {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+}

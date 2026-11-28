@@ -1,6 +1,6 @@
 /**
  * TOUCH CONTROLS — feeds the same virtual actions as the keyboard.
- * Supports left/right-handed mode, haptics, and auto-hide with keyboard/gamepad.
+ * Supports left/right-handed mode, haptics, opacity/size scaling, and auto-hide with keyboard/gamepad.
  */
 import { useEffect, useRef, useState } from "react";
 import {
@@ -11,6 +11,7 @@ import {
   Repeat2,
   X,
   Smartphone,
+  RotateCcw,
 } from "lucide-react";
 
 function PadButton({ engine, action, label, icon: Icon, className = "", onFirstInput, hapticsEnabled = false }) {
@@ -47,7 +48,7 @@ function PadButton({ engine, action, label, icon: Icon, className = "", onFirstI
   );
 }
 
-function AnalogStick({ engine, onFirstInput, hapticsEnabled = false }) {
+function AnalogStick({ engine, onFirstInput, hapticsEnabled = false, size = 96 }) {
   const stickRef = useRef(null);
   const activePointer = useRef(null);
   const origin = useRef(null);
@@ -113,7 +114,8 @@ function AnalogStick({ engine, onFirstInput, hapticsEnabled = false }) {
         if (activePointer.current === event.pointerId) release();
       }}
       onPointerCancel={release}
-      className="pointer-events-auto relative h-[clamp(84px,22vw,112px)] w-[clamp(84px,22vw,112px)] touch-none rounded-full border border-white/35 bg-[#0a0d1c]/65 shadow-[0_0_24px_rgba(75,227,255,0.16)] backdrop-blur-sm"
+      className="pointer-events-auto relative touch-none rounded-full border border-white/35 bg-[#0a0d1c]/65 shadow-[0_0_24px_rgba(75,227,255,0.16)] backdrop-blur-sm"
+      style={{ width: size, height: size }}
     >
       <span className="pointer-events-none absolute inset-[20%] rounded-full border border-white/15" />
       <span
@@ -124,7 +126,9 @@ function AnalogStick({ engine, onFirstInput, hapticsEnabled = false }) {
   );
 }
 
-function Dpad({ engine, onFirstInput, hapticsEnabled = false }) {
+function Dpad({ engine, onFirstInput, hapticsEnabled = false, size = 96 }) {
+  const btnSize = Math.round(size * 0.44);
+  const gap = Math.round(size * 0.03);
   const lastDir = useRef(null);
 
   const press = (action, down) => {
@@ -135,7 +139,7 @@ function Dpad({ engine, onFirstInput, hapticsEnabled = false }) {
   };
 
   return (
-    <div className="pointer-events-auto grid grid-cols-3 grid-rows-3 gap-1">
+    <div className="pointer-events-auto grid grid-cols-3 grid-rows-3" style={{ gap }}>
       <span />
       <button
         type="button"
@@ -146,7 +150,8 @@ function Dpad({ engine, onFirstInput, hapticsEnabled = false }) {
         onPointerCancel={() => press("up", false)}
         onLostPointerCapture={() => press("up", false)}
         onContextMenu={(event) => event.preventDefault()}
-        className="pointer-events-auto relative flex touch-none select-none flex-col items-center justify-center gap-1 border border-white/25 bg-[#0a0d1c]/75 text-white backdrop-blur-sm active:border-[#4be3ff] active:bg-[#4be3ff]/25 h-14 w-14 rounded-sm"
+        className="pointer-events-auto relative flex touch-none select-none flex-col items-center justify-center gap-1 border border-white/25 bg-[#0a0d1c]/75 text-white backdrop-blur-sm active:border-[#4be3ff] active:bg-[#4be3ff]/25 rounded-sm"
+        style={{ width: btnSize, height: btnSize }}
       >
         <ArrowUp className="h-5 w-5" />
         <span className="pa-pixel text-[6px] text-white/60">UP</span>
@@ -161,12 +166,13 @@ function Dpad({ engine, onFirstInput, hapticsEnabled = false }) {
         onPointerCancel={() => press("left", false)}
         onLostPointerCapture={() => press("left", false)}
         onContextMenu={(event) => event.preventDefault()}
-        className="pointer-events-auto relative flex touch-none select-none flex-col items-center justify-center gap-1 border border-white/25 bg-[#0a0d1c]/75 text-white backdrop-blur-sm active:border-[#4be3ff] active:bg-[#4be3ff]/25 h-14 w-14 rounded-sm"
+        className="pointer-events-auto relative flex touch-none select-none flex-col items-center justify-center gap-1 border border-white/25 bg-[#0a0d1c]/75 text-white backdrop-blur-sm active:border-[#4be3ff] active:bg-[#4be3ff]/25 rounded-sm"
+        style={{ width: btnSize, height: btnSize }}
       >
         <ChevronLeft className="h-5 w-5" />
         <span className="pa-pixel text-[6px] text-white/60">LEFT</span>
       </button>
-      <span className="h-14 w-14 rounded-full border border-white/15 bg-[#0a0d1c]/40" />
+      <span className="rounded-full border border-white/15 bg-[#0a0d1c]/40" style={{ width: btnSize, height: btnSize }} />
       <button
         type="button"
         aria-label="RIGHT"
@@ -176,7 +182,8 @@ function Dpad({ engine, onFirstInput, hapticsEnabled = false }) {
         onPointerCancel={() => press("right", false)}
         onLostPointerCapture={() => press("right", false)}
         onContextMenu={(event) => event.preventDefault()}
-        className="pointer-events-auto relative flex touch-none select-none flex-col items-center justify-center gap-1 border border-white/25 bg-[#0a0d1c]/75 text-white backdrop-blur-sm active:border-[#4be3ff] active:bg-[#4be3ff]/25 h-14 w-14 rounded-sm"
+        className="pointer-events-auto relative flex touch-none select-none flex-col items-center justify-center gap-1 border border-white/25 bg-[#0a0d1c]/75 text-white backdrop-blur-sm active:border-[#4be3ff] active:bg-[#4be3ff]/25 rounded-sm"
+        style={{ width: btnSize, height: btnSize }}
       >
         <ChevronRight className="h-5 w-5" />
         <span className="pa-pixel text-[6px] text-white/60">RIGHT</span>
@@ -197,12 +204,28 @@ export default function TouchControls({
   onControlModeChange,
   onHandednessChange,
   onHapticsChange,
-  onFirstInput,
   onAutoHideChange,
   autoHide = false,
+  // New settings for opacity and size
+  touchOpacity = 0.75,
+  touchSize = "standard",
+  touchIdleOpacity = 0.4,
+  onTouchOpacityChange,
+  onTouchSizeChange,
+  onTouchIdleOpacityChange,
+  onFirstInput,
 }) {
   const [showControls, setShowControls] = useState(true);
   const [inputDetected, setInputDetected] = useState({ keyboard: false, gamepad: false });
+  const [isIdle, setIsIdle] = useState(false);
+  const idleTimerRef = useRef(null);
+
+  // Reset idle timer on any pointer interaction
+  const resetIdleTimer = () => {
+    setIsIdle(false);
+    if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = setTimeout(() => setIsIdle(true), 3000); // 3s idle -> fade
+  };
 
   useEffect(() => {
     const onKeyDown = () => setInputDetected((prev) => ({ ...prev, keyboard: true }));
@@ -227,6 +250,7 @@ export default function TouchControls({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("gamepadconnected", onGamepadConnected);
       window.removeEventListener("gamepaddisconnected", onGamepadDisconnected);
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
     };
   }, []);
 
@@ -271,63 +295,64 @@ export default function TouchControls({
     ? { right: "calc(env(safe-area-inset-right) + 12px)", left: "auto" }
     : { left: "calc(env(safe-area-inset-left) + 12px)", right: "auto" };
 
-  // Action buttons - smaller, tighter layout
-  const actionBottom = "calc(env(safe-area-inset-bottom) + 12px)";
-  const actionInset = isLeftHanded
-    ? { right: "calc(env(safe-area-inset-right) + 12px)", left: "auto" }
-    : { left: "calc(env(safe-area-inset-left) + 12px)", right: "auto" };
+  // Size multipliers for touch controls
+  const sizeMultipliers = { compact: 0.85, standard: 1, large: 1.15 };
+  const sizeMult = sizeMultipliers[touchSize] || 1;
+
+  // Base button sizes (will be multiplied by sizeMult)
+  const stickSize = Math.round(96 * sizeMult);
+  const actionBtnSize = Math.round(48 * sizeMult);
+  const fireBtnSize = Math.round(56 * sizeMult);
+  const jumpBtnSize = Math.round(60 * sizeMult);
+  const gapSize = Math.round(8 * sizeMult);
+
+  // Opacity: fade when idle
+  const currentOpacity = isIdle ? touchIdleOpacity : touchOpacity;
 
   return (
-    <div className="pa-touch-only pointer-events-none absolute inset-0 z-20">
+    <div className="pa-touch-only pointer-events-none absolute inset-0 z-20" style={{ opacity: currentOpacity }}>
       <div
         className={`absolute bottom-3 ${movementSide} flex flex-col items-start gap-2 ${isLeftHanded ? "items-end" : ""}`}
         style={{
           bottom: "calc(env(safe-area-inset-bottom) + 12px)",
           ...movementSideStyle,
         }}
+        onPointerDown={resetIdleTimer}
+        onPointerMove={resetIdleTimer}
       >
         {controlMode === "joystick" ? (
-          <AnalogStick engine={engine} onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
+          <AnalogStick
+            engine={engine}
+            onFirstInput={onFirstInput}
+            hapticsEnabled={hapticsEnabled}
+            size={stickSize}
+          />
         ) : (
-          <Dpad engine={engine} onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
+          <Dpad engine={engine} onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} size={stickSize} />
         )}
       </div>
 
-      {/* Action buttons - smaller, right side */}
+      {/* Action buttons - right side: SWAP, DASH, FIRE, JUMP, RELOAD */}
       <div
-        className={`absolute ${actionSide} flex items-end gap-2 ${isLeftHanded ? "flex-row-reverse" : ""}`}
+        className={`absolute ${actionSide} flex items-end gap-[${gapSize}px] ${isLeftHanded ? "flex-row-reverse" : ""}`}
         style={{
-          bottom: actionBottom,
-          ...actionInset,
+          bottom: `calc(env(safe-area-inset-bottom) + ${12 + gapSize}px)`,
+          ...actionSideStyle,
         }}
+        onPointerDown={resetIdleTimer}
+        onPointerMove={resetIdleTimer}
       >
-        {/* Outer column: SWAP (top) and DASH (bottom) - smaller */}
-        <div className="flex flex-col gap-2">
-          <PadButton engine={engine} action="swap" label="SWAP" icon={Repeat2} className="h-10 w-10 rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
-          <PadButton engine={engine} action="dash" label="DASH" icon={X} className="h-10 w-10 rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
+        {/* Outer column: SWAP (top) and DASH (bottom) */}
+        <div className="flex flex-col" style={{ gap: `${gapSize}px` }}>
+          <PadButton engine={engine} action="swap" label="SWAP" icon={Repeat2} className={`h-[${actionBtnSize}px] w-[${actionBtnSize}px] rounded-full`} onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
+          <PadButton engine={engine} action="dash" label="DASH" icon={X} className={`h-[${actionBtnSize}px] w-[${actionBtnSize}px] rounded-full`} onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
         </div>
-        {/* Center: FIRE - smaller */}
-        <PadButton engine={engine} action="fire" label="FIRE" icon={Crosshair} className="h-[clamp(48px,14vw,56px)] w-[clamp(48px,14vw,56px)] rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
-        {/* Inner: JUMP - smaller */}
-        <PadButton engine={engine} action="jump" label="JUMP" icon={ArrowUp} className="h-[clamp(52px,15vw,60px)] w-[clamp(52px,15vw,60px)] rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
-      </div>
-
-      {/* Reload/Heal button - aligned left, smaller */}
-      <div
-        className="absolute bottom-3 left-3"
-        style={{
-          bottom: "calc(env(safe-area-inset-bottom) + 12px)",
-          left: "calc(env(safe-area-inset-left) + 12px)",
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => engine?.current?.useReload?.()}
-          className="pointer-events-auto min-h-9 touch-none border border-white/25 bg-[#0a0d1c]/80 px-2 pa-pixel text-[5px] text-white/85 rounded-full"
-          aria-label="Reload / Heal"
-        >
-          RELOAD
-        </button>
+        {/* Center: FIRE - primary action */}
+        <PadButton engine={engine} action="fire" label="FIRE" icon={Crosshair} className={`h-[${fireBtnSize}px] w-[${fireBtnSize}px] rounded-full`} onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
+        {/* Inner: JUMP - slightly larger for comfort */}
+        <PadButton engine={engine} action="jump" label="JUMP" icon={ArrowUp} className={`h-[${jumpBtnSize}px] w-[${jumpBtnSize}px] rounded-full`} onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
+        {/* RELOAD/HEAL - integrated into cluster, smaller */}
+        <PadButton engine={engine} action="reload" label="RELOAD" icon={RotateCcw} className={`h-[${actionBtnSize}px] w-[${actionBtnSize}px] rounded-full`} onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
       </div>
     </div>
   );

@@ -162,6 +162,8 @@ export const FEEL_TUNING = {
   shakeBossHit: 11,
   /** Camera look-ahead offset in facing direction. unit: px; range: 0-80. */
   cameraLookahead: 26,
+  /** Camera vertical look-ahead offset. Positive = camera shows more above player (headroom). unit: px; range: 0-60. */
+  cameraVerticalLookahead: 24,
   /** Camera follow speed when far from target. unit: px/s; range: 4-30. */
   cameraSlowSpeed: 9,
   /** Camera follow speed when close to target. unit: px/s; range: 8-40. */
