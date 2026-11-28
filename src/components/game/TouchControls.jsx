@@ -271,11 +271,11 @@ export default function TouchControls({
     ? { right: "calc(env(safe-area-inset-right) + 12px)", left: "auto" }
     : { left: "calc(env(safe-area-inset-left) + 12px)", right: "auto" };
 
-  // Action buttons positioned further up and inward to avoid overlap with movement stick
-  const actionBottom = "calc(env(safe-area-inset-bottom) + 16px)";
+  // Action buttons - smaller, tighter layout
+  const actionBottom = "calc(env(safe-area-inset-bottom) + 12px)";
   const actionInset = isLeftHanded
-    ? { right: "calc(env(safe-area-inset-right) + 16px)", left: "auto" }
-    : { left: "calc(env(safe-area-inset-left) + 16px)", right: "auto" };
+    ? { right: "calc(env(safe-area-inset-right) + 12px)", left: "auto" }
+    : { left: "calc(env(safe-area-inset-left) + 12px)", right: "auto" };
 
   return (
     <div className="pa-touch-only pointer-events-none absolute inset-0 z-20">
@@ -293,36 +293,37 @@ export default function TouchControls({
         )}
       </div>
 
-      {/* Action buttons - positioned further inward and up to avoid thumb overlap with movement stick */}
+      {/* Action buttons - smaller, right side */}
       <div
-        className={`absolute ${actionSide} flex items-end gap-3 ${isLeftHanded ? "flex-row-reverse" : ""}`}
+        className={`absolute ${actionSide} flex items-end gap-2 ${isLeftHanded ? "flex-row-reverse" : ""}`}
         style={{
           bottom: actionBottom,
           ...actionInset,
         }}
       >
-        {/* Outer column: SWAP (top) and DASH (bottom) */}
-        <div className="flex flex-col gap-3">
-          <PadButton engine={engine} action="swap" label="SWAP" icon={Repeat2} className="h-14 w-14 rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
-          <PadButton engine={engine} action="dash" label="DASH" icon={X} className="h-14 w-14 rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
+        {/* Outer column: SWAP (top) and DASH (bottom) - smaller */}
+        <div className="flex flex-col gap-2">
+          <PadButton engine={engine} action="swap" label="SWAP" icon={Repeat2} className="h-10 w-10 rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
+          <PadButton engine={engine} action="dash" label="DASH" icon={X} className="h-10 w-10 rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
         </div>
-        {/* Center: FIRE - larger, primary action */}
-        <PadButton engine={engine} action="fire" label="FIRE" icon={Crosshair} className="h-[clamp(60px,17vw,76px)] w-[clamp(60px,17vw,76px)] rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
-        {/* Inner: JUMP - largest, easiest to hit */}
-        <PadButton engine={engine} action="jump" label="JUMP" icon={ArrowUp} className="h-[clamp(68px,19vw,84px)] w-[clamp(68px,19vw,84px)] rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
+        {/* Center: FIRE - smaller */}
+        <PadButton engine={engine} action="fire" label="FIRE" icon={Crosshair} className="h-[clamp(48px,14vw,56px)] w-[clamp(48px,14vw,56px)] rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
+        {/* Inner: JUMP - smaller */}
+        <PadButton engine={engine} action="jump" label="JUMP" icon={ArrowUp} className="h-[clamp(52px,15vw,60px)] w-[clamp(52px,15vw,60px)] rounded-full" onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
       </div>
 
-      {/* Reload/Heal button moved to safe zone under health bar on mobile */}
+      {/* Reload/Heal button - aligned left, smaller */}
       <div
-        className="absolute bottom-3 left-1/2 -translate-x-1/2"
+        className="absolute bottom-3 left-3"
         style={{
-          bottom: "calc(env(safe-area-inset-bottom) + 140px)",
+          bottom: "calc(env(safe-area-inset-bottom) + 12px)",
+          left: "calc(env(safe-area-inset-left) + 12px)",
         }}
       >
         <button
           type="button"
           onClick={() => engine?.current?.useReload?.()}
-          className="pointer-events-auto min-h-11 touch-none border border-white/25 bg-[#0a0d1c]/80 px-3 pa-pixel text-[6px] text-white/85 rounded-full"
+          className="pointer-events-auto min-h-9 touch-none border border-white/25 bg-[#0a0d1c]/80 px-2 pa-pixel text-[5px] text-white/85 rounded-full"
           aria-label="Reload / Heal"
         >
           RELOAD

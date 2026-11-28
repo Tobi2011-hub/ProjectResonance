@@ -4,7 +4,7 @@
  * and the stage-clear card.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Gem, Heart, Maximize, Minimize, Pause, Play, RotateCcw, Settings, Sparkles, Star, Trophy } from "lucide-react";
+import { ArrowLeft, ArrowRight, Gem, Heart, Pause, Play, RotateCcw, Settings, Sparkles, Star, Trophy } from "lucide-react";
 import { loadAssets } from "@/game/world";
 import {
   ABILITIES,
@@ -402,6 +402,10 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
       engineRef.current = engine;
       window.__PA__ = engine;
       engine.start();
+      // Auto-fullscreen on mobile boot
+      if (/Mobi|Android/i.test(navigator.userAgent) && !document.fullscreenElement) {
+        enterFullscreen();
+      }
     });
 
     return () => {
@@ -605,18 +609,9 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
 
           <button
             type="button"
-            onClick={toggleGameFullscreen}
-            aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-            className="pa-touch-only pa-touch-fullscreen absolute left-2 top-16 z-30 grid h-11 w-11 place-items-center border border-white/25 bg-[#0a0d1c]/80 text-white/85 backdrop-blur-sm"
-          >
-            {fullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
-          </button>
-
-          <button
-            type="button"
             onClick={() => togglePause()}
             aria-label="Pause"
-            className="pa-touch-only absolute right-2 top-28 z-30 grid h-11 w-11 place-items-center border border-white/25 bg-[#0a0d1c]/80 text-white/85 backdrop-blur-sm"
+            className="pa-touch-only absolute right-2 top-16 z-30 grid h-11 w-11 place-items-center border border-white/25 bg-[#0a0d1c]/80 text-white/85 backdrop-blur-sm"
           >
             <Pause className="h-4 w-4" />
           </button>
