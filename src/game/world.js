@@ -1376,11 +1376,19 @@ function buildThreePartBossStage(cfg, approachWidth, towerHeight, arenaWidth, is
   };
 }
 
+// Stage 10 (Void Core) - Three-part structure:
+  // Part 1: Approach - regular world style stage with enemies, hazards, collectibles
+  // Part 2: Tower climb - difficult parkour with vertical camera scrolling
+  // Part 3: Boss arena - locked camera, invisible walls, Void Core fight
+  // Boss: Void Core - 3 phases (dash/spread/leap, teleport/rain/sweep+exoshield, voidSweep/gravityWell)
+  // Bug fix: Trigger works when player enters arena zone regardless of vy (from LEVEL_BUGS.md #1)
 const BOSS_STAGE = buildThreePartBossStage({
   id: 10,
   name: "Void Core",
   theme: "gray",
   backdrop: "void",
+  hard: 0.48,   // Match Greywater Docks difficulty for balanced final stage
+  seed: 1010,   // New seed for redesigned layout
 }, 260, 120, 45, false);
 
 function fiveStars(level) {
@@ -1406,13 +1414,29 @@ const ULTIMATE_STAGE = {
   grandGem: null,
   boss: { ...BOSS_STAGE.boss, ultimate: true, grandGem: null },
 };
+// Stage 18 (Secret Stage 8) - Much harder three-part structure:
+  // Part 1: Longer branching approach with multiple routes, hidden shortcut, tougher enemy mixes
+  // Part 2: Much taller tower with branching paths, wall-jump shafts, chained platforms, spike/saw gauntlets
+  // Part 3: Secret boss arena with invisible walls and sealing rules, same boss patterns unchanged
+  // Uses player abilities: dash, jump, wall-jump, and optionally secret abilities (leap, phase, glide, magnet, overdrive)
+  // Checkpoints fair but spaced further apart than level 10
+const THREE_PART_SECRET_STAGE_18 = buildThreePartBossStage({
+  id: 18,
+  name: "Vault: Resonance Deep",
+  theme: "cyan",
+  backdrop: "crystal",
+  hard: 0.95,   // Much harder than normal secret stages
+  seed: 1818,   // Same seed for reproducibility, but layout redesigned through parameters
+  secretOf: 6,  // Links to Stage 6 for vault unlock requirement
+}, 350, 220, 50, true);
+
 ULTIMATE_STAGE.stars = fiveStars(ULTIMATE_STAGE);
 
 export const LEVELS = [
   ...MAIN.map(buildStage),
   BOSS_STAGE,
   ...RIFTS.filter(r => r.id !== 18).map(buildStage),
-  buildThreePartBossStage({ id: 18, name: "Vault: Resonance Deep", theme: "cyan", backdrop: "crystal", seed: 1818, hard: 0.84, starOf: 6, reward: "ORBS" }, 300, 180, 50, true),
+  THREE_PART_SECRET_STAGE_18,
   ...POSTGAME.map(buildStage),
   ULTIMATE_STAGE,
 ];
