@@ -209,7 +209,7 @@ export const CHALLENGES = [
     damage: 0.75, incoming: 1.35, health: 0.65, speed: 0.82, enemy: 1.25, disableSwap: true,
     segments: 42, enemyEvery: 3, hazardEvery: 4, upperEvery: 3,
     heights: [15, 11, 9, 12, 8, 11, 14, 10, 8, 12, 13, 9, 11, 8], gaps: [3, 3, 2, 3, 2, 3, 3, 2, 3, 2, 3, 2, 3, 0],
-    enemyPool: ["flyer", "ranged", "swift", "berserk"],
+    enemyPool: ["flyer", "ranged", "rusher", "shielded"],
     forcedAffix: true, affixPool: ["swift", "berserk", "explosive"],
     difficultyLock: "hard",
     code: "RIFT-HD", accent: "#a78bfa", theme: "purple", lives: 1,
