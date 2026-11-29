@@ -453,18 +453,20 @@ function WeeklyChallengeMode() {
             </div>
             
             {/* Previous Week Result */}
-            {save.weeklyResults?.[weekNumber - 1] && (
-              <div className="mt-6 pa-panel p-4 border border-[#4be3ff]/30">
-                <p className="pa-pixel text-[7px] text-[#4be3ff]">LAST WEEK RESULT</p>
-                const prev = save.weeklyResults[weekNumber - 1];
-                <div className="mt-2 grid grid-cols-4 gap-2 text-center">
-                  <div><p className="pa-pixel text-[8px] text-[#ffd166]">{prev.score.toLocaleString()}</p><p className="text-[7px] text-[#c6d2f2]/60">SCORE</p></div>
-                  <div><p className="pa-pixel text-[8px] text-[#a78bfa]">{prev.rank}</p><p className="text-[7px] text-[#c6d2f2]/60">RANK</p></div>
-                  <div><p className="pa-pixel text-[8px] text-[#ff3d8b">{prev.modifiers.join(", ")}</p><p className="text-[7px] text-[#c6d2f2]/60">MODIFIERS</p></div>
-                  <div><p className="pa-pixel text-[8px] text-[#7af6c8">WEEK #{prev.week}</p><p className="text-[7px] text-[#c6d2f2]/60">WEEK</p></div>
+            {save.weeklyResults?.[weekNumber - 1] && (() => {
+              const prev = save.weeklyResults[weekNumber - 1];
+              return (
+                <div className="mt-6 pa-panel p-4 border border-[#4be3ff]/30">
+                  <p className="pa-pixel text-[7px] text-[#4be3ff]">LAST WEEK RESULT</p>
+                  <div className="mt-2 grid grid-cols-4 gap-2 text-center">
+                    <div><p className="pa-pixel text-[8px] text-[#ffd166]">{prev.score.toLocaleString()}</p><p className="text-[7px] text-[#c6d2f2]/60">SCORE</p></div>
+                    <div><p className="pa-pixel text-[8px] text-[#a78bfa]">{prev.rank}</p><p className="text-[7px] text-[#c6d2f2]/60">RANK</p></div>
+                    <div><p className="pa-pixel text-[8px] text-[#ff3d8b]">{prev.modifiers.join(", ")}</p><p className="text-[7px] text-[#c6d2f2]/60">MODIFIERS</p></div>
+                    <div><p className="pa-pixel text-[8px] text-[#7af6c8]">WEEK #{prev.week}</p><p className="text-[7px] text-[#c6d2f2]/60">WEEK</p></div>
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
             
             <button 
               onClick={begin} 
