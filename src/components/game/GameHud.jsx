@@ -417,7 +417,7 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
           <div className="pa-panel px-4 py-2 flex items-center gap-3 bg-[#05060d]/90 border border-white/10">
             <Keyboard className="h-4 w-4 text-[#4be3ff]/70" />
             <span className="pa-pixel text-[7px] text-[#c6d2f2]/80 whitespace-nowrap">
-              SPACE JUMP  \u00B7  Z FIRE  \u00B7  X DASH  \u00B7  C SWAP  \u00B7  R RELOAD
+              SPACE JUMP  ·  Z FIRE  ·  X DASH  ·  C SWAP  ·  R RELOAD
             </span>
           </div>
         </div>
