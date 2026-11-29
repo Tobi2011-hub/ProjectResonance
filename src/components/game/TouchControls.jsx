@@ -1,6 +1,7 @@
 /**
  * TOUCH CONTROLS — feeds the same virtual actions as the keyboard.
  * Supports left/right-handed mode, haptics, opacity/size scaling, and auto-hide with keyboard/gamepad.
+ * Includes PAUSE button and landscape/portrait responsive repositioning.
  */
 import { useEffect, useRef, useState } from "react";
 import {
@@ -12,6 +13,7 @@ import {
   X,
   Smartphone,
   RotateCcw,
+  Pause,
 } from "lucide-react";
 
 function PadButton({ engine, action, label, icon: Icon, className = "", onFirstInput, hapticsEnabled = false }) {
@@ -214,11 +216,14 @@ export default function TouchControls({
   onTouchSizeChange,
   onTouchIdleOpacityChange,
   onFirstInput,
+  onPause,
 }) {
   const [showControls, setShowControls] = useState(true);
   const [inputDetected, setInputDetected] = useState({ keyboard: false, gamepad: false });
   const [isIdle, setIsIdle] = useState(false);
   const idleTimerRef = useRef(null);
+  // Orientation state for responsive layout
+  const [isPortrait, setIsPortrait] = useState(false);
 
   // Reset idle timer on any pointer interaction
   const resetIdleTimer = () => {
@@ -226,6 +231,21 @@ export default function TouchControls({
     if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
     idleTimerRef.current = setTimeout(() => setIsIdle(true), 3000); // 3s idle -> fade
   };
+
+  // Detect orientation changes
+  useEffect(() => {
+    const checkOrientation = () => {
+      const isPortraitMode = window.innerHeight > window.innerWidth;
+      setIsPortrait(isPortraitMode);
+    };
+    checkOrientation();
+    window.addEventListener("resize", checkOrientation);
+    window.addEventListener("orientationchange", checkOrientation);
+    return () => {
+      window.removeEventListener("resize", checkOrientation);
+      window.removeEventListener("orientationchange", checkOrientation);
+    };
+  }, []);
 
   useEffect(() => {
     const onKeyDown = () => setInputDetected((prev) => ({ ...prev, keyboard: true }));
@@ -309,8 +329,30 @@ export default function TouchControls({
   // Opacity: fade when idle
   const currentOpacity = isIdle ? touchIdleOpacity : touchOpacity;
 
+  // Pause button handler
+  const handlePause = () => {
+    onPause?.();
+    if (hapticsEnabled && navigator.vibrate) navigator.vibrate(30);
+  };
+
   return (
     <div className="pa-touch-only pointer-events-none absolute inset-0 z-20" style={{ opacity: currentOpacity }}>
+      {/* PAUSE button - top right, always accessible */}
+      <button
+        type="button"
+        onClick={handlePause}
+        aria-label="Pause"
+        className="pointer-events-auto absolute top-3 right-3 z-30 grid h-11 w-11 place-items-center border border-white/25 bg-[#0a0d1c]/80 text-white/85 backdrop-blur-sm rounded-full active:border-[#4be3ff] active:bg-[#4be3ff]/25"
+        style={{
+          top: "calc(env(safe-area-inset-top) + 12px)",
+          right: "calc(env(safe-area-inset-right) + 12px)",
+        }}
+        onPointerDown={resetIdleTimer}
+      >
+        <Pause className="h-5 w-5" />
+      </button>
+
+      {/* Movement controls - left side (or right for left-handed) */}
       <div
         className={`absolute bottom-3 ${movementSide} flex flex-col items-start gap-2 ${isLeftHanded ? "items-end" : ""}`}
         style={{
@@ -332,7 +374,7 @@ export default function TouchControls({
         )}
       </div>
 
-      {/* Action buttons - right side: SWAP, DASH, FIRE, JUMP, RELOAD */}
+      {/* Action buttons - right side (or left for left-handed): SWAP, DASH, FIRE, JUMP, RELOAD */}
       <div
         className={`absolute ${actionSide} flex items-end gap-[${gapSize}px] ${isLeftHanded ? "flex-row-reverse" : ""}`}
         style={{
@@ -354,6 +396,17 @@ export default function TouchControls({
         {/* RELOAD/HEAL - integrated into cluster, smaller */}
         <PadButton engine={engine} action="reload" label="RELOAD" icon={RotateCcw} className={`h-[${actionBtnSize}px] w-[${actionBtnSize}px] rounded-full`} onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />
       </div>
+
+      {/* Orientation hint for portrait mode - show briefly */}
+      {isPortrait && !isIdle && (
+        <div className="pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 z-10 animate-fade-in animate-fade-out" style={{ animationDelay: "2s" }}>
+          <div className="pa-panel px-3 py-1.5 bg-[#05060d]/90 border border-white/10">
+            <span className="pa-pixel text-[6px] text-[#c6d2f2]/70">
+              {isLeftHanded ? "← JUMP  ·  → FIRE" : "← FIRE  ·  → JUMP"}
+            </span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

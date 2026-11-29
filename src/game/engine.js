@@ -21,6 +21,7 @@ import {
   TILE,
   VIEW_H,
   VIEW_W,
+  ROWS,
   addFlash,
   burst,
   clamp,
@@ -3269,6 +3270,13 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       burstGaugeMax: this.burstGaugeMax,
       burstReady: this.burstGauge >= this.burstGaugeMax,
       burstReady: this.burstGauge >= this.burstGaugeMax,
+      // Mini-map data
+      playerX: this.player.x,
+      playerY: this.player.y,
+      levelWidth: this.level.width,
+      levelHeight: this.level.height || ROWS * TILE,
+      bossX: this.boss ? this.boss.x : null,
+      bossY: this.boss ? this.boss.y : null,
     };
   }
 

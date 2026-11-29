@@ -1,15 +1,70 @@
 /**
  * GAME HUD — compact tactical overlay. Everything is drawn from engine.buildHud():
  * HP, lives, resonance shards, ammo, coins, boss health, dash pips and loadout.
+ * Includes mini-map, HEAL indicator, debug FPS overlay, and temporary control hints.
  */
 import { useEffect, useState } from "react";
-import { Coins, Gem, Heart, RotateCcw, Shield, Clock3, Trophy, Star, Zap, Radio, Gauge, Keyboard, Monitor } from "lucide-react";
+import { Coins, Gem, Heart, RotateCcw, Shield, Clock3, Trophy, Star, Zap, Radio, Gauge, Keyboard, Monitor, Map, Activity } from "lucide-react";
 import PixelFontText from "@/components/game/PixelFontText";
 import WeaponSprite from "@/components/game/WeaponSprite";
 import { ABILITIES, WEAPONS } from "@/game/core";
 
 function Pip({ on, className = "" }) {
   return <span className={`h-1.5 w-3 ${on ? "bg-[#4be3ff]" : "bg-white/15"} ${className}`} />;
+}
+
+// Mini-map component - shows player position in level
+function MiniMap({ playerX, playerY, levelWidth, levelHeight, accent, bossVisible, bossX, bossY, width = 120, height = 60 }) {
+  if (!levelWidth || !levelHeight) return null;
+  
+  const mapScaleX = width / levelWidth;
+  const mapScaleY = height / levelHeight;
+  const playerMapX = Math.max(2, Math.min(width - 2, (playerX || 0) * mapScaleX));
+  const playerMapY = Math.max(2, Math.min(height - 2, (playerY || 0) * mapScaleY));
+  const bossMapX = bossVisible && bossX ? Math.max(2, Math.min(width - 2, bossX * mapScaleX)) : null;
+  const bossMapY = bossVisible && bossY ? Math.max(2, Math.min(height - 2, bossY * mapScaleY)) : null;
+  
+  return (
+    <div className="relative border bg-[#060a16]/80" style={{ borderColor: `${accent}55`, width, height }}>
+      <span className="absolute -left-px -top-px h-1.5 w-1.5 border-l border-t" style={{ borderColor: accent }} />
+      <span className="absolute -bottom-px -right-px h-1.5 w-1.5 border-b border-r" style={{ borderColor: accent }} />
+      {/* Level background */}
+      <div className="absolute inset-0 bg-gradient-to-r from-[#0a0d1c] to-[#060a16]" />
+      {/* Player position */}
+      <div
+        className="absolute rounded-full animate-pulse"
+        style={{
+          left: playerMapX - 3,
+          top: playerMapY - 3,
+          width: 6,
+          height: 6,
+          background: accent,
+          boxShadow: `0 0 8px ${accent}`,
+          zIndex: 10,
+        }}
+        title="Player"
+      />
+      {/* Boss position */}
+      {bossVisible && bossMapX !== null && bossMapY !== null && (
+        <div
+          className="absolute rounded-full animate-pulse"
+          style={{
+            left: bossMapX - 4,
+            top: bossMapY - 4,
+            width: 8,
+            height: 8,
+            background: "#ff3d8b",
+            boxShadow: "0 0 10px #ff3d8b",
+            border: "2px solid #fff",
+            zIndex: 10,
+          }}
+          title="Boss"
+        />
+      )}
+      {/* Direction indicator */}
+      <Map className="absolute bottom-1 right-1 h-3 w-3 opacity-20" style={{ color: accent }} />
+    </div>
+  );
 }
 
 function WeaponPanel({ weapon, slot, active, ammo, maxAmmo, infiniteAmmo, ammoEmpty, weaponColor, hud }) {
@@ -88,6 +143,22 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
       {/* ---------- TOP BAR ---------- */}
       <div className="pa-hud-top absolute inset-x-0 top-0 bg-gradient-to-b from-[#05060d]/90 via-[#05060d]/45 to-transparent px-[clamp(4px,1.5vw,12px)] pb-3 pt-[clamp(4px,1vh,8px)]">
         <div className="flex items-start gap-[clamp(3px,1vw,8px)]">
+          {/* MINI-MAP - top left */}
+          <div className="pa-hud-minimap hidden sm:block flex-shrink-0 mr-2" style={{ marginTop: "2px" }}>
+            <MiniMap
+              playerX={hud.playerX}
+              playerY={hud.playerY}
+              levelWidth={hud.levelWidth}
+              levelHeight={hud.levelHeight}
+              accent={accent}
+              bossVisible={hud.bossVisible}
+              bossX={hud.boss?.x}
+              bossY={hud.boss?.y}
+              width={120}
+              height={50}
+            />
+          </div>
+          
           {/* LEFT: HP + lives + shards/coins */}
           <div className="pa-hud-health min-w-0 flex-1 sm:max-w-[260px]">
             <div className="relative border bg-[#060a16]/80 px-1.5 py-1" style={{ borderColor: `${accent}55`, boxShadow: `inset 0 0 12px ${accent}08` }}>
@@ -98,6 +169,12 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
                   <span className="pa-pixel flex items-center gap-1 text-[7px]" style={{ color: accent }}>
                     <Shield className="h-3 w-3" />
                     <PixelFontText text="HP" className="text-[7px]" style={{ color: accent }} spacing={0.04} />
+                    {/* HEAL indicator when health is low */}
+                    {healthPct < 0.3 && (
+                      <span className="pa-pixel text-[5px] animate-pulse" style={{ color: "#ff3d8b" }}>
+                        <Activity className="h-2.5 w-2.5 inline-block mr-0.5" /> HEAL
+                      </span>
+                    )}
                   </span>
                   <span className="pa-pixel text-[8px] text-white">
                     {Math.ceil(health)}

@@ -1,4 +1,4 @@
-// WORLD — art and stages: where sprites live, how they are drawn, how a stage
+﻿// WORLD â€” art and stages: where sprites live, how they are drawn, how a stage
 // is generated, and everything painted on the canvas each frame.
 // (Four former files: assets, sprites, levels, render.)
 // DEPENDS ON: ./core (VIEW_W, VIEW_H, TILE, ROWS, clamp, WORLD_THEMES, QUALITY_PRESETS),
@@ -15,7 +15,7 @@
 //
 /**
  * ============================================================================
- *  WORLD — art and stages: where sprites live, how they are drawn, how a stage
+ *  WORLD â€” art and stages: where sprites live, how they are drawn, how a stage
  *  is generated, and everything painted on the canvas each frame.
  *  (Four former files: assets, sprites, levels, render.)
  * ============================================================================
@@ -27,7 +27,7 @@
  *
  *  TUNE: stage length/theme in LEVELS (the MAIN/SECRETS tables at the bottom);
  *  colours in RENDER's PALETTES; animation speeds in ASSETS' CHAR_ANIMS.
- *  Positions are deliberately rounded to whole pixels — removing those
+ *  Positions are deliberately rounded to whole pixels â€” removing those
  *  Math.round calls is what makes sprites shimmer.
  * ============================================================================
  */
@@ -44,6 +44,156 @@ import { getChallengeLevel, CHALLENGES } from "./challenges";
 
 // Re-export challenge functions for external use
 export { getChallengeLevel, CHALLENGES };
+
+// ---------------------------------------------------------------------------
+//  PALETTES - Color palettes for each theme (must be defined early for stage generators)
+// ---------------------------------------------------------------------------
+
+const PALETTES = {
+  green: {
+    sky: ["#04100c", "#0a231b", "#123a2b", "#08170f"],
+    far: "#0d3327",
+    mid: "#0a2620",
+    near: "#061a14",
+    tileTop: "#74f0a5",
+    tileMid: "#2f7d58",
+    tileDeep: "#123b2b",
+    line: "#9dffc9",
+    accent: "#ffd166",
+    mote: "#9df5c7",
+    silhouette: "hills",
+  },
+  blue: {
+    sky: ["#04091a", "#0a1836", "#123059", "#060f22"],
+    far: "#112b4f",
+    mid: "#0b1e3a",
+    near: "#061224",
+    tileTop: "#8ccbff",
+    tileMid: "#2d6296",
+    tileDeep: "#14314f",
+    line: "#c3e8ff",
+    accent: "#4be3ff",
+    mote: "#aad8ff",
+    silhouette: "towers",
+  },
+  brown: {
+    sky: ["#130b06", "#2a160c", "#40200f", "#1a0d07"],
+    far: "#3a2314",
+    mid: "#291808",
+    near: "#1a0f06",
+    tileTop: "#f0a45c",
+    tileMid: "#8a5326",
+    tileDeep: "#4a2a12",
+    line: "#ffc98a",
+    accent: "#ffb347",
+    mote: "#ffb26b",
+    silhouette: "pipes",
+  },
+  purple: {
+    sky: ["#0b0518", "#1b0c33", "#2c1450", "#120726"],
+    far: "#2a1450",
+    mid: "#1b0d38",
+    near: "#100722",
+    tileTop: "#d38bff",
+    tileMid: "#6b3aa0",
+    tileDeep: "#341a52",
+    line: "#e9c2ff",
+    accent: "#ff6bd6",
+    mote: "#e0a8ff",
+    silhouette: "crystals",
+  },
+  violet: {
+    sky: ["#0a0616", "#1a0f33", "#2a1a55", "#0f0822"],
+    far: "#241452",
+    mid: "#170d3a",
+    near: "#0c0722",
+    tileTop: "#a8a4ff",
+    tileMid: "#4f4a96",
+    tileDeep: "#251f4f",
+    line: "#d3d0ff",
+    accent: "#7af6c8",
+    mote: "#c0b8ff",
+    silhouette: "spires",
+  },
+  gray: {
+    sky: ["#08090c", "#141820", "#20262f", "#0a0c12"],
+    far: "#1d232d",
+    mid: "#141a23",
+    near: "#0b0f16",
+    tileTop: "#b9c6d8",
+    tileMid: "#5c6a7d",
+    tileDeep: "#2e3743",
+    line: "#dfe8f5",
+    accent: "#4be3ff",
+    mote: "#c2cfe0",
+    silhouette: "ruins",
+  },
+  pink: {
+    sky: ["#16060f", "#2c0d24", "#48163a", "#1d0719"],
+    far: "#48183c",
+    mid: "#320f2a",
+    near: "#1e0819",
+    tileTop: "#ffa8d4",
+    tileMid: "#a04a7c",
+    tileDeep: "#521f3c",
+    line: "#ffd0e6",
+    accent: "#ffd166",
+    mote: "#ffb6da",
+    silhouette: "petals",
+  },
+  yellow: {
+    sky: ["#150f03", "#2d2108", "#4a360d", "#1c1404"],
+    far: "#4a3610",
+    mid: "#33240a",
+    near: "#201606",
+    tileTop: "#ffdd7a",
+    tileMid: "#a37a26",
+    tileDeep: "#533c12",
+    line: "#fff0b8",
+    accent: "#ff9f45",
+    mote: "#ffe08a",
+    silhouette: "dunes",
+  },
+  cyan: {
+    sky: ["#031015", "#062530", "#0a3a4a", "#04161d"],
+    far: "#0a3b4c",
+    mid: "#062834",
+    near: "#03161d",
+    tileTop: "#8ef6ff",
+    tileMid: "#28909f",
+    tileDeep: "#0f3f49",
+    line: "#c8fbff",
+    accent: "#4be3ff",
+    mote: "#a5f0ff",
+    silhouette: "spires",
+  },
+  void: {
+    sky: ["#05050a", "#0a0a14", "#141422", "#07070e"],
+    far: "#121220",
+    mid: "#0c0c18",
+    near: "#06060c",
+    tileTop: "#8a8fff",
+    tileMid: "#3a3a6e",
+    tileDeep: "#1a1a2e",
+    line: "#b4b4ff",
+    accent: "#ff668f",
+    mote: "#c8c8ff",
+    silhouette: "void",
+  },
+  eclipse: {
+    sky: ["#0a0510", "#180a20", "#2a1038", "#0c0614"],
+    far: "#220c30",
+    mid: "#180a24",
+    near: "#0e0612",
+    tileTop: "#ffd08a",
+    tileMid: "#8a4a6e",
+    tileDeep: "#3a1a2e",
+    line: "#ffe0a8",
+    accent: "#ff66aa",
+    mote: "#ffb8d0",
+    silhouette: "eclipse",
+  },
+};
 
 // ---------------------------------------------------------------------------
 //  1. ASSETS — files are served from /public/game/... (so "/game/chars/x.png"
@@ -181,7 +331,7 @@ export function loadAssets(onProgress) {
 }
 
 // ---------------------------------------------------------------------------
-//  2. SPRITES — draws one animation frame from a sheet and recolours it for
+//  2. SPRITES â€” draws one animation frame from a sheet and recolours it for
 //  character customisation (body/accent colours are swapped per pixel).
 // ---------------------------------------------------------------------------
 
@@ -299,7 +449,7 @@ export function drawEnemyAnim(ctx, assets, animKey, time, dx, dy, dw, dh, flip =
 }
 
 // ---------------------------------------------------------------------------
-//  3. LEVELS — the stage generator and the tutorial lines.
+//  3. LEVELS â€” the stage generator and the tutorial lines.
 //  TUTORIALS: the banter boxes at the start of each stage; {JUMP}/{FIRE}/
 //  {DASH}/{SWAP} print the player's current keys, so keep the braces.
 //  LEVELS: each stage is a small config (MAIN/SECRETS tables below) that the
@@ -582,7 +732,7 @@ function buildStage(cfg) {
     }
   });
 
-  // coins and ammo crates must never spawn inside terrain either — float them
+  // coins and ammo crates must never spawn inside terrain either â€” float them
   // up to four tiles (one jump) until they sit in open air.
   const unbury = ([px, py]) => {
     for (let lift = 0; lift <= 4; lift += 1) {
@@ -640,7 +790,372 @@ function buildStage(cfg) {
   };
 }
 
-// Campaign routes now target a brisk 2–4 minute clear, with longer postgame
+// ============================================================================
+// THEMED SECTION GENERATORS
+// These functions generate distinct visual and gameplay sections for boss stages
+// ============================================================================
+
+// Add void-themed hazards and visual elements to a section
+function addVoidTheme(section, rand, R, themePalette) {
+  // Void rifts - periodic damaging zones
+  for (let k = 0; k < 4; k += 1) {
+    const x = R(section.startX + 8, section.endX - 8);
+    const y = R(8, 12);
+    section.trapSpikes.push({
+      x,
+      y,
+      w: R(2, 4),
+      period: 2.5 + rand() * 1.5,
+      onFrac: 0.35 + rand() * 0.2,
+      phase: rand() * 3,
+      voidRift: true,
+    });
+  }
+  
+  // Floating void platforms that phase in/out
+  for (let k = 0; k < 3; k += 1) {
+    const x = R(section.startX + 5, section.endX - 5);
+    const y = R(6, 10);
+    section.movers.push({
+      x,
+      y,
+      w: R(2, 3),
+      axis: "y",
+      range: 4,
+      speed: R(25, 40),
+      phase: rand() * 4,
+      voidPhase: true,
+    });
+  }
+  
+  // Void crystals - collectibles with visual flair
+  for (let k = 0; k < 2; k += 1) {
+    const x = R(section.startX + 4, section.endX - 4);
+    const y = R(7, 11);
+    section.fruits.push([x, y]);
+  }
+}
+
+// Add eclipse-themed hazards and visual elements to a section
+function addEclipseTheme(section, rand, R, themePalette) {
+  // Corrupted crystals - pulsing damaging zones
+  for (let k = 0; k < 5; k += 1) {
+    const x = R(section.startX + 6, section.endX - 6);
+    const y = R(9, 13);
+    section.spikes.push([x, y, R(1, 2)]);
+    // Add visual corruption marker
+    section.movers.push({
+      x: x - 1,
+      y: y - 3,
+      w: 3,
+      axis: "y",
+      range: 2,
+      speed: R(15, 25),
+      phase: rand() * 5,
+      eclipseCrystal: true,
+    });
+  }
+  
+  // Gravity wells - moving platforms with pull effect
+  for (let k = 0; k < 3; k += 1) {
+    const x = R(section.startX + 8, section.endX - 8);
+    const y = R(7, 11);
+    section.movers.push({
+      x,
+      y,
+      w: R(3, 4),
+      axis: "x",
+      range: R(6, 10),
+      speed: R(20, 35),
+      phase: rand() * 3,
+      gravityWell: true,
+    });
+  }
+  
+  // Eclipse motes - special collectibles
+  for (let k = 0; k < 3; k += 1) {
+    const x = R(section.startX + 5, section.endX - 5);
+    const y = R(6, 10);
+    section.fruits.push([x, y]);
+  }
+}
+
+// Build a themed approach section for Level 10 (Void Core)
+function buildVoidApproachSection(cfg, sectionIndex, rand, R, themePalette) {
+  const sectionWidth = Math.floor(cfg.width / 4);
+  const startX = sectionIndex * sectionWidth;
+  const endX = startX + sectionWidth;
+  
+  const section = {
+    startX,
+    endX,
+    platforms: [],
+    movers: [],
+    trapSpikes: [],
+    spikes: [],
+    saws: [],
+    enemies: [],
+    stars: [],
+    coins: [],
+    ammo: [],
+    fruits: [],
+    checkpoints: [],
+  };
+  
+  const themes = [
+    { name: "Outer Facility", top: 15, hardMult: 0.8, platformStyle: "industrial" },
+    { name: "Energy Processing", top: 14, hardMult: 0.9, platformStyle: "pipes" },
+    { name: "Collapsing Reactor", top: 13, hardMult: 1.1, platformStyle: "unstable" },
+    { name: "Final Approach", top: 15, hardMult: 1.2, platformStyle: "bridge" },
+  ];
+  
+  const theme = themes[sectionIndex];
+  let x = startX + 4;
+  let top = theme.top;
+  const limit = endX - 8;
+  
+  // Safe start platform for first section
+  if (sectionIndex === 0) {
+    section.platforms.push([startX, 15, 8, ROWS - 15]);
+    x = startX + 8;
+  }
+  
+  // Generate platforms based on theme
+  while (x < limit) {
+    const roll = rand();
+    const hard = cfg.hard * theme.hardMult;
+    const gapChance = Math.min(0.28, 0.16 + hard * 0.1);
+    const minGap = hard < 0.5 ? 2 : 3;
+    const maxGap = hard < 0.8 ? 3 : 4;
+    
+    if (roll >= 1 - gapChance && x > startX + 12) {
+      const gap = R(minGap, maxGap);
+      if (rand() < 0.5) {
+        section.movers.push({ x, y: top, w: 3, axis: "x", range: Math.max(1, gap - 1), speed: R(36, 52), phase: rand() * 3 });
+      } else {
+        section.platforms.push([x + Math.floor(gap / 2), top - 2, 2, 1]);
+      }
+      x += gap;
+      continue;
+    }
+    
+    if (roll < 0.35) {
+      // Long platform
+      const len = R(8, 14);
+      section.platforms.push([x, top, len, theme.platformStyle === "unstable" ? R(1, 2) : 2]);
+      x += len;
+    } else if (roll < 0.6) {
+      // Stepped platforms
+      const dir = top >= 15 ? -1 : top <= 11 ? 1 : rand() < 0.5 ? -1 : 1;
+      const steps = R(2, 3);
+      for (let s = 0; s < steps; s += 1) {
+        top = Math.max(10, Math.min(15, top + dir));
+        const len = R(4, 6);
+        section.platforms.push([x, top, len, 1]);
+        x += len;
+      }
+    } else {
+      // Platform with overhead hazard (unstable/reactor style)
+      const len = R(10, 16);
+      top = Math.max(10, Math.min(15, top - R(0, 1)));
+      section.platforms.push([x, top, len, theme.platformStyle === "unstable" ? 1 : 2]);
+      if (rand() < 0.7) {
+        section.platforms.push([x + 2, top - 4, R(3, 4), 1]);
+      }
+      x += len;
+      top = Math.max(11, Math.min(15, top + R(0, 1)));
+    }
+  }
+  
+  section.platforms.push([x, top, endX - x, 2]);
+  
+  // Add theme-specific elements
+  addVoidTheme(section, rand, R, themePalette);
+  
+  // Add enemies with progression
+  const enemyVariants = ["rusher", "shielded", "flyer", "tank", "ranged", "support", "explosive"];
+  const spans = section.platforms.filter(([x, y, w, h]) => h > 1 && w >= 4);
+  spans.forEach((span, i) => {
+    if (span[2] < 6) return;
+    const count = Math.max(1, Math.floor(span[2] / 20));
+    for (let k = 0; k < count; k += 1) {
+      const ex = span[0] + 2 + Math.floor(((span[2] - 3) * (k + 0.5)) / count);
+      let variant;
+      if (sectionIndex <= 1) variant = enemyVariants[(k + sectionIndex * 2) % 3];
+      else if (sectionIndex === 2) variant = enemyVariants[2 + (k % 3)];
+      else variant = enemyVariants[3 + (k % 4)];
+      
+      section.enemies.push({
+        x: ex,
+        y: span[1],
+        minX: span[0] + 1,
+        maxX: span[0] + span[2] - 2,
+        variant,
+      });
+    }
+  });
+  
+  // Checkpoint at end of each section
+  if (sectionIndex < 3) {
+    section.checkpoints.push([endX - 8, top]);
+  }
+  
+  return section;
+}
+
+// Build a themed approach section for Secret Stage 18 (Eclipse Dimension)
+function buildEclipseApproachSection(cfg, sectionIndex, rand, R, themePalette) {
+  const sectionWidth = Math.floor(cfg.width / 4);
+  const startX = sectionIndex * sectionWidth;
+  const endX = startX + sectionWidth;
+  
+  const section = {
+    startX,
+    endX,
+    platforms: [],
+    movers: [],
+    trapSpikes: [],
+    spikes: [],
+    saws: [],
+    enemies: [],
+    stars: [],
+    coins: [],
+    ammo: [],
+    fruits: [],
+    checkpoints: [],
+  };
+  
+  const themes = [
+    { name: "Dimensional Entrance", top: 15, hardMult: 1.0, platformStyle: "ethereal" },
+    { name: "Floating Ruins", top: 13, hardMult: 1.1, platformStyle: "fragmented" },
+    { name: "Corrupted Crystal Fields", top: 12, hardMult: 1.2, platformStyle: "crystal" },
+    { name: "Eclipse Gate", top: 14, hardMult: 1.3, platformStyle: "bridge" },
+  ];
+  
+  const theme = themes[sectionIndex];
+  let x = startX + 4;
+  let top = theme.top;
+  const limit = endX - 8;
+  
+  // Safe start platform for first section
+  if (sectionIndex === 0) {
+    section.platforms.push([startX, 15, 8, ROWS - 15]);
+    x = startX + 8;
+  }
+  
+  // Generate platforms based on theme
+  while (x < limit) {
+    const roll = rand();
+    const hard = cfg.hard * theme.hardMult;
+    const gapChance = Math.min(0.32, 0.18 + hard * 0.12);
+    const minGap = 3;
+    const maxGap = hard < 0.9 ? 4 : 5;
+    
+    if (roll >= 1 - gapChance && x > startX + 15) {
+      const gap = R(minGap, maxGap);
+      if (rand() < 0.6) {
+        section.movers.push({ x, y: top, w: 3, axis: "x", range: Math.max(2, gap - 1), speed: R(30, 48), phase: rand() * 3, eclipse: true });
+      } else {
+        section.platforms.push([x + Math.floor(gap / 2), top - 2, 2, 1]);
+      }
+      x += gap;
+      continue;
+    }
+    
+    if (roll < 0.3) {
+      // Floating island platforms
+      const len = R(5, 9);
+      section.platforms.push([x, top, len, theme.platformStyle === "fragmented" ? 1 : 2]);
+      if (rand() < 0.5) section.platforms.push([x + len + 2, top - R(1, 3), R(3, 4), 1]);
+      x += len + R(1, 3);
+    } else if (roll < 0.55) {
+      // Crystal formations - vertical
+      const h = R(4, 7);
+      section.platforms.push([x, top - h + 1, 2, h]);
+      if (rand() < 0.6) section.platforms.push([x + 4, top - R(2, 4), R(3, 4), 1]);
+      x += R(4, 7);
+    } else {
+      // Bridge-like spans
+      const len = R(8, 12);
+      top = Math.max(10, Math.min(15, top - R(0, 2)));
+      section.platforms.push([x, top, len, 1]);
+      if (rand() < 0.8) section.platforms.push([x + 2, top - 3, R(4, 5), 1]);
+      x += len;
+      top = Math.max(11, Math.min(15, top + R(1, 2)));
+    }
+  }
+  
+  section.platforms.push([x, top, endX - x, 2]);
+  
+  // Add theme-specific elements
+  addEclipseTheme(section, rand, R, themePalette);
+  
+  // Add enemies with full variety
+  const enemyVariants = ["rusher", "shielded", "flyer", "tank", "ranged", "support", "explosive", "summoner"];
+  const spans = section.platforms.filter(([x, y, w, h]) => h > 0 && w >= 3);
+  spans.forEach((span, i) => {
+    if (span[2] < 5) return;
+    const count = Math.max(1, Math.floor(span[2] / 15));
+    for (let k = 0; k < count; k += 1) {
+      const ex = span[0] + 2 + Math.floor(((span[2] - 3) * (k + 0.5)) / count);
+      let variant;
+      if (sectionIndex === 0) variant = enemyVariants[(k + 1) % 4];
+      else if (sectionIndex === 1) variant = enemyVariants[2 + (k % 4)];
+      else if (sectionIndex === 2) variant = enemyVariants[4 + (k % 3)];
+      else variant = enemyVariants[5 + (k % 3)];
+      
+      section.enemies.push({
+        x: ex,
+        y: span[1],
+        minX: span[0] + 1,
+        maxX: span[0] + span[2] - 2,
+        variant,
+      });
+    }
+  });
+  
+  // Checkpoint at end of each section
+  if (sectionIndex < 3) {
+    section.checkpoints.push([endX - 6, top]);
+  }
+  
+  return section;
+}
+
+// Merge multiple themed sections into a complete approach stage
+function mergeSections(sections, baseCfg) {
+  const merged = {
+    platforms: [],
+    movers: [],
+    trapSpikes: [],
+    spikes: [],
+    saws: [],
+    enemies: [],
+    stars: [],
+    coins: [],
+    ammo: [],
+    fruits: [],
+    checkpoints: [],
+  };
+  
+  sections.forEach((section) => {
+    merged.platforms.push(...section.platforms);
+    merged.movers.push(...section.movers);
+    merged.trapSpikes.push(...section.trapSpikes);
+    merged.spikes.push(...section.spikes);
+    merged.saws.push(...section.saws);
+    merged.enemies.push(...section.enemies);
+    merged.stars.push(...section.stars);
+    merged.coins.push(...section.coins);
+    merged.ammo.push(...section.ammo);
+    merged.fruits.push(...section.fruits);
+    merged.checkpoints.push(...section.checkpoints);
+  });
+  
+  return merged;
+}
+
+// Campaign routes now target a brisk 2â€“4 minute clear, with longer postgame
 // runs reserved for players who have learned the movement and combat systems.
 const MAIN = [
   { id: 1, name: "Rustline Ridge", theme: "green", width: 840, seed: 1101, hard: 0.15, challenge: true },
@@ -848,88 +1363,221 @@ function appendBossArena(approach, cfg, arenaOffset, isUltimate = false) {
   };
 }
 
-// Stage 10 (Void Core) - Two-part structure:
-// Part 1: Approach - standard horizontal stage (260 tiles) with enemies, hazards, collectibles, checkpoint
+// Stage 10 (Void Core) - Two-part structure with 4 themed sections:
+// Part 1: Approach - 4 distinct sections (Outer Facility â†’ Energy Processing â†’ Collapsing Reactor â†’ Final Approach)
 // Part 2: Boss arena - sealed entrance, invisible walls, Void Core fight (3 phases)
 const BOSS_STAGE = (() => {
-  const approach = buildStage({
+  const cfg = {
     id: 10,
     name: "Void Core",
     theme: "gray",
     width: BOSS_ARENA_OFFSET,
     seed: 1010,
     hard: 0.72,
+  };
+  
+  const rand = mulberry(cfg.seed);
+  const R = (a, b) => a + Math.floor(rand() * (b - a + 1));
+  const themePalette = PALETTES.void;
+  
+  // Build 4 distinct themed sections
+  const sections = [
+    buildVoidApproachSection(cfg, 0, rand, R, themePalette),
+    buildVoidApproachSection(cfg, 1, rand, R, themePalette),
+    buildVoidApproachSection(cfg, 2, rand, R, themePalette),
+    buildVoidApproachSection(cfg, 3, rand, R, themePalette),
+  ];
+  
+  // Merge sections into approach stage
+  const approach = mergeSections(sections, cfg);
+  approach.spawn = [2, 15];
+  
+  // Add shards at section boundaries
+  const sectionWidth = Math.floor(cfg.width / 4);
+  [0.16, 0.34, 0.52, 0.72].forEach((f) => {
+    const tx = Math.floor(cfg.width * f);
+    const span = approach.platforms
+      .filter(([x, , w, h]) => h > 1 && w >= 2 && x < tx + 12)
+      .sort((a, b) => Math.abs(a[0] + a[2] / 2 - tx) - Math.abs(b[0] + b[2] / 2 - tx))[0];
+    if (span) approach.stars.push([span[0] + Math.floor(span[2] / 2), Math.max(2, span[1] - 1)]);
   });
-  // Ensure a checkpoint exists near the arena entrance
-  const midpointGround = approach.platforms
-    .filter(([x, , width, height = 1]) => height > 1 && width >= 4 && x < BOSS_ARENA_OFFSET - 8)
-    .sort(
-      (a, b) =>
-        Math.abs(a[0] + a[2] / 2 - BOSS_ARENA_OFFSET / 2) -
-        Math.abs(b[0] + b[2] / 2 - BOSS_ARENA_OFFSET / 2)
-    )[0];
-  const midpointCheckpoint = midpointGround
-    ? [
-        clampInt(Math.floor(BOSS_ARENA_OFFSET / 2), midpointGround[0] + 1, midpointGround[0] + midpointGround[2] - 2),
-        midpointGround[1],
-      ]
-    : null;
-  const routeCheckpoints = approach.checkpoints.filter(([x]) => x < BOSS_ARENA_OFFSET - 12);
-  if (midpointCheckpoint && !routeCheckpoints.some(([x]) => Math.abs(x - midpointCheckpoint[0]) < 8)) {
-    routeCheckpoints.push(midpointCheckpoint);
+  // Final shard at highest point
+  const highest = approach.platforms.reduce((acc, p) => (p[1] < acc[1] ? p : acc), [0, 15, 1]);
+  approach.stars.push([highest[0] + Math.floor(highest[2] / 2), highest[1] - 1]);
+  
+  // Add ammo crates
+  const spanAt = (tx) => approach.platforms.find(([x, y, w, h]) => h > 1 && tx >= x && tx <= x + w - 1 && w > 3);
+  for (let tx = 24; tx < cfg.width - 16; tx += 70) {
+    const span = spanAt(tx);
+    if (span) approach.ammo.push([tx, span[1] - 1]);
   }
-  routeCheckpoints.sort((a, b) => a[0] - b[0]);
-  approach.checkpoints = routeCheckpoints;
-
-  // Use first 5 enemies with varied types
-  const variants = ["rusher", "shielded", "flyer", "tank", "ranged", "support", "explosive"];
-  approach.enemies = approach.enemies.slice(0, 5).map((enemy, idx) => ({
-    ...enemy,
-    variant: variants[idx % variants.length],
-  }));
-
+  
+  // Add fruits
+  const spawnFruitCount = Math.max(4, Math.min(8, Math.floor(cfg.width / 210)));
+  for (let i = 0; i < spawnFruitCount; i += 1) {
+    const tx = 18 + Math.floor(((cfg.width - 36) * (i + 1)) / (spawnFruitCount + 1));
+    const span = spanAt(tx);
+    if (span) approach.fruits.push([tx, span[1] - 1]);
+  }
+  
+  // Clearance pass
+  for (let i = approach.platforms.length - 1; i >= 0; i -= 1) {
+    const [px, py, pw, ph = 1] = approach.platforms[i];
+    if (ph >= 2) continue;
+    const pinches = approach.platforms.some(
+      (span) => px < span[0] + span[2] && px + pw > span[0] && py > span[1] - 5 && py < span[1]
+    );
+    if (pinches) approach.platforms.splice(i, 1);
+  }
+  
+  // Unbury items
+  const solidSet = new Set();
+  approach.platforms.forEach(([px, py, pw, ph = 1]) => {
+    for (let ty = py; ty < py + ph; ty += 1) {
+      for (let tx = px; tx < px + pw; tx += 1) solidSet.add(`${tx},${ty}`);
+    }
+  });
+  const unbury = ([px, py]) => {
+    for (let lift = 0; lift <= 4; lift += 1) {
+      const ty = py - lift;
+      if (ty > 1 && !solidSet.has(`${px},${ty}`)) return [px, ty];
+    }
+    return [px, py];
+  };
+  approach.ammo.forEach((crate, index) => { approach.ammo[index] = unbury(crate); });
+  approach.fruits.forEach((fruit, index) => { approach.fruits[index] = unbury(fruit); });
+  approach.stars.forEach((star, index) => {
+    if (!solidSet.has(`${star[0]},${star[1]}`)) return;
+    for (let radius = 1; radius <= 5; radius += 1) {
+      const found = [
+        [star[0] + radius, star[1]],
+        [star[0] - radius, star[1]],
+        [star[0], star[1] - radius],
+      ].find(([x2, y2]) => y2 > 1 && !solidSet.has(`${x2},${y2}`));
+      if (found) { approach.stars[index] = found; break; }
+    }
+  });
+  
+  // Tutorials
+  const texts = TUTORIALS[cfg.id] || TUTORIALS[1];
+  approach.tutorials = [
+    { x: 3, y: 11, w: 3, h: 4, ...texts[0] },
+    { x: Math.floor(cfg.width * 0.32), y: 8, w: 3, h: 7, ...(texts[1] || texts[0]) },
+    { x: Math.floor(cfg.width * 0.63), y: 8, w: 3, h: 7, ...(texts[2] || texts[0]) },
+  ];
+  
+  // Final checkpoint before boss
+  approach.checkpoints.push([cfg.width - 10, 15]);
+  
   return appendBossArena(approach, { id: 10, name: "Void Core", theme: "gray", backdrop: "void" }, BOSS_ARENA_OFFSET);
 })();
 
-// Secret Stage 18 (Vault: Resonance Deep) - Two-part structure:
-// Part 1: Harder horizontal stage (480 tiles) with more enemies, tougher platforming, secret-ability rooms
+// Secret Stage 18 (Vault: Resonance Deep) - Two-part structure with 4 themed sections:
+// Part 1: Approach - 4 distinct sections (Dimensional Entrance â†’ Floating Ruins â†’ Corrupted Crystal Fields â†’ Eclipse Gate)
 // Part 2: Boss arena - sealed entrance, invisible walls, Eclipse Heart fight (ultimate boss)
 const SECRET_STAGE_18 = (() => {
-  const approach = buildStage({
+  const cfg = {
     id: 18,
     name: "Vault: Resonance Deep",
     theme: "cyan",
     width: 480,
     seed: 1818,
-    hard: 0.92, // Increased hardness for secret stage
+    hard: 0.92,
     starOf: 6,
     reward: "ORBS",
+  };
+  
+  const rand = mulberry(cfg.seed);
+  const R = (a, b) => a + Math.floor(rand() * (b - a + 1));
+  const themePalette = PALETTES.eclipse;
+  
+  // Build 4 distinct themed sections
+  const sections = [
+    buildEclipseApproachSection(cfg, 0, rand, R, themePalette),
+    buildEclipseApproachSection(cfg, 1, rand, R, themePalette),
+    buildEclipseApproachSection(cfg, 2, rand, R, themePalette),
+    buildEclipseApproachSection(cfg, 3, rand, R, themePalette),
+  ];
+  
+  // Merge sections into approach stage
+  const approach = mergeSections(sections, cfg);
+  approach.spawn = [2, 15];
+  
+  // Add shards at section boundaries (5 shards total for secret stage)
+  const sectionWidth = Math.floor(cfg.width / 4);
+  [0.12, 0.3, 0.5, 0.7, 0.88].forEach((f) => {
+    const tx = Math.floor(cfg.width * f);
+    const span = approach.platforms
+      .filter(([x, , w, h]) => h > 0 && w >= 2 && x < tx + 12)
+      .sort((a, b) => Math.abs(a[0] + a[2] / 2 - tx) - Math.abs(b[0] + b[2] / 2 - tx))[0];
+    if (span) approach.stars.push([span[0] + Math.floor(span[2] / 2), Math.max(2, span[1] - 1)]);
   });
-  // Add extra checkpoint density for longer stage
-  approach.checkpoints = approach.checkpoints.filter(([x]) => x < 480 - 12);
-  // Increase enemy count and variety for secret stage difficulty
-  const secretVariants = ["rusher", "shielded", "flyer", "tank", "ranged", "support", "explosive", "summoner"];
-  approach.enemies = approach.enemies.map((enemy, idx) => ({
-    ...enemy,
-    variant: secretVariants[idx % secretVariants.length],
-  }));
-  // Add a few extra enemies in the latter half
-  const extraEnemyCount = 3;
-  for (let i = 0; i < extraEnemyCount; i++) {
-    const span = approach.platforms.find(([, , w]) => w >= 4);
-    if (span) {
-      const ex = span[0] + Math.floor(span[2] / 2);
-      approach.enemies.push({
-        x: ex,
-        y: span[1],
-        minX: span[0] + 1,
-        maxX: span[0] + span[2] - 2,
-        variant: secretVariants[(approach.enemies.length + i) % secretVariants.length],
-      });
-    }
+  
+  // Add ammo crates
+  const spanAt = (tx) => approach.platforms.find(([x, y, w, h]) => h > 0 && tx >= x && tx <= x + w - 1 && w > 3);
+  for (let tx = 24; tx < cfg.width - 16; tx += 60) {
+    const span = spanAt(tx);
+    if (span) approach.ammo.push([tx, span[1] - 1]);
   }
-
-  return appendBossArena(approach, { id: 18, name: "Vault: Resonance Deep", theme: "cyan", starOf: 6, reward: "ORBS" }, 480, true);
+  
+  // Add fruits
+  const spawnFruitCount = Math.max(5, Math.min(10, Math.floor(cfg.width / 180)));
+  for (let i = 0; i < spawnFruitCount; i += 1) {
+    const tx = 18 + Math.floor(((cfg.width - 36) * (i + 1)) / (spawnFruitCount + 1));
+    const span = spanAt(tx);
+    if (span) approach.fruits.push([tx, span[1] - 1]);
+  }
+  
+  // Clearance pass
+  for (let i = approach.platforms.length - 1; i >= 0; i -= 1) {
+    const [px, py, pw, ph = 1] = approach.platforms[i];
+    if (ph >= 2) continue;
+    const pinches = approach.platforms.some(
+      (span) => px < span[0] + span[2] && px + pw > span[0] && py > span[1] - 5 && py < span[1]
+    );
+    if (pinches) approach.platforms.splice(i, 1);
+  }
+  
+  // Unbury items
+  const solidSet = new Set();
+  approach.platforms.forEach(([px, py, pw, ph = 1]) => {
+    for (let ty = py; ty < py + ph; ty += 1) {
+      for (let tx = px; tx < px + pw; tx += 1) solidSet.add(`${tx},${ty}`);
+    }
+  });
+  const unbury = ([px, py]) => {
+    for (let lift = 0; lift <= 4; lift += 1) {
+      const ty = py - lift;
+      if (ty > 1 && !solidSet.has(`${px},${ty}`)) return [px, ty];
+    }
+    return [px, py];
+  };
+  approach.ammo.forEach((crate, index) => { approach.ammo[index] = unbury(crate); });
+  approach.fruits.forEach((fruit, index) => { approach.fruits[index] = unbury(fruit); });
+  approach.stars.forEach((star, index) => {
+    if (!solidSet.has(`${star[0]},${star[1]}`)) return;
+    for (let radius = 1; radius <= 5; radius += 1) {
+      const found = [
+        [star[0] + radius, star[1]],
+        [star[0] - radius, star[1]],
+        [star[0], star[1] - radius],
+      ].find(([x2, y2]) => y2 > 1 && !solidSet.has(`${x2},${y2}`));
+      if (found) { approach.stars[index] = found; break; }
+    }
+  });
+  
+  // Tutorials
+  const texts = TUTORIALS[cfg.id] || TUTORIALS[1];
+  approach.tutorials = [
+    { x: 3, y: 11, w: 3, h: 4, ...texts[0] },
+    { x: Math.floor(cfg.width * 0.32), y: 8, w: 3, h: 7, ...(texts[1] || texts[0]) },
+    { x: Math.floor(cfg.width * 0.63), y: 8, w: 3, h: 7, ...(texts[2] || texts[0]) },
+  ];
+  
+  // Final checkpoint before boss
+  approach.checkpoints.push([cfg.width - 8, 14]);
+  
+  return appendBossArena(approach, { id: 18, name: "Vault: Resonance Deep", theme: "cyan", backdrop: "eclipse", starOf: 6, reward: "ORBS" }, 480, true);
 })();
 
 function fiveStars(level) {
@@ -969,159 +1617,6 @@ export const LEVELS = [
 export function getLevel(id) {
   return LEVELS.find((level) => level.id === Number(id)) || LEVELS[0];
 }
-
-// ---------------------------------------------------------------------------
-//  4. RENDER — everything you SEE on the canvas, drawn every frame.
-//  Backgrounds are generated per theme (no image files) and each stage's floor,
-//  platforms and sky use its own palette from PALETTES below.
-//  TUNE: PALETTES colours (edit hex freely), parallax factors in
-//  drawBackground(), shard size/glow in drawShards().
-// ---------------------------------------------------------------------------
-
-const PALETTES = {
-  green: {
-    sky: ["#04100c", "#0a231b", "#123a2b", "#08170f"],
-    far: "#0d3327",
-    mid: "#0a2620",
-    near: "#061a14",
-    tileTop: "#74f0a5",
-    tileMid: "#2f7d58",
-    tileDeep: "#123b2b",
-    line: "#9dffc9",
-    accent: "#ffd166",
-    mote: "#9df5c7",
-    silhouette: "hills",
-  },
-  blue: {
-    sky: ["#04091a", "#0a1836", "#123059", "#060f22"],
-    far: "#112b4f",
-    mid: "#0b1e3a",
-    near: "#061224",
-    tileTop: "#8ccbff",
-    tileMid: "#2d6296",
-    tileDeep: "#14314f",
-    line: "#c3e8ff",
-    accent: "#4be3ff",
-    mote: "#aad8ff",
-    silhouette: "towers",
-  },
-  brown: {
-    sky: ["#130b06", "#2a160c", "#40200f", "#1a0d07"],
-    far: "#3a2314",
-    mid: "#291808",
-// PURPOSE: Color palettes for each theme, used to render backgrounds,
-// platforms, and terrain in each world theme.
-// Each theme (green, blue, brown, purple, violet, gray, pink, cyan)
-// has a complete palette with: sky (gradient far/mid/near), far, mid,
-// near, tileTop, tileMid, tileDeep, accent, mote, and silhouette style.
-// The silhouette style determines the background pattern drawn behind the level.
-// Palettes are referenced by level.theme or level.backdrop value.
-//
-// Access pattern: PALETTES[themeName] returns the palette object.
-// Default: PALETTES.green if theme not found.
-//
-    near: "#1a0f06",
-    tileTop: "#f0a45c",
-    tileMid: "#8a5326",
-    tileDeep: "#4a2a12",
-    line: "#ffc98a",
-    accent: "#ffb347",
-    mote: "#ffb26b",
-    silhouette: "pipes",
-  },
-  purple: {
-    sky: ["#0b0518", "#1b0c33", "#2c1450", "#120726"],
-    far: "#2a1450",
-    mid: "#1b0d38",
-    near: "#100722",
-    tileTop: "#d38bff",
-    tileMid: "#6b3aa0",
-    tileDeep: "#341a52",
-    line: "#e9c2ff",
-    accent: "#ff6bd6",
-// PURPOSE: Hash function for generating deterministic visual patterns.
-// Uses sine wave with prime multipliers to produce a pseudo-random value
-// in the range [0, 1). The same input always produces the same output,
-// making it useful for generating repeating patterns that look organic
-// but are completely deterministic.
-// @param n - The input number to hash
-// @returns A float in range [0, 1) suitable for use in pattern generation
-//
-    mote: "#e0a8ff",
-    silhouette: "crystals",
-  },
-  violet: {
-    sky: ["#0a0616", "#1a0f33", "#2a1a55", "#0f0822"],
-    far: "#241452",
-    mid: "#170d3a",
-    near: "#0c0722",
-    tileTop: "#a8a4ff",
-    tileMid: "#4f4a96",
-    tileDeep: "#251f4f",
-    line: "#d3d0ff",
-    accent: "#7af6c8",
-    mote: "#c0b8ff",
-    silhouette: "spires",
-  },
-  gray: {
-    sky: ["#08090c", "#141820", "#20262f", "#0a0c12"],
-    far: "#1d232d",
-    mid: "#141a23",
-    near: "#0b0f16",
-    tileTop: "#b9c6d8",
-    tileMid: "#5c6a7d",
-    tileDeep: "#2e3743",
-    line: "#dfe8f5",
-    accent: "#4be3ff",
-    mote: "#c2cfe0",
-    silhouette: "ruins",
-  },
-  pink: {
-    sky: ["#16060f", "#2c0d24", "#48163a", "#1d0719"],
-    far: "#48183c",
-// PURPOSE: Get the palette for a given theme name.
-// @param theme - The theme name string (e.g., "green", "blue", "brown")
-// @returns The palette object for the requested theme, or the green palette
-//   as fallback if the theme is not found in PALETTES.
-// This function is called during rendering to determine colors for the level.
-//
-    mid: "#320f2a",
-    near: "#1e0819",
-    tileTop: "#ffa8d4",
-    tileMid: "#a04a7c",
-    tileDeep: "#521f3c",
-    line: "#ffd0e6",
-    accent: "#ffd166",
-    mote: "#ffb6da",
-    silhouette: "petals",
-  },
-  yellow: {
-    sky: ["#150f03", "#2d2108", "#4a360d", "#1c1404"],
-    far: "#4a3610",
-    mid: "#33240a",
-    near: "#201606",
-    tileTop: "#ffdd7a",
-    tileMid: "#a37a26",
-    tileDeep: "#533c12",
-    line: "#fff0b8",
-    accent: "#ff9f45",
-    mote: "#ffe08a",
-    silhouette: "dunes",
-  },
-  cyan: {
-    sky: ["#031015", "#062530", "#0a3a4a", "#04161d"],
-    far: "#0a3b4c",
-    mid: "#062834",
-    near: "#03161d",
-    tileTop: "#8ef6ff",
-    tileMid: "#28909f",
-    tileDeep: "#0f3f49",
-    line: "#c8fbff",
-    accent: "#4be3ff",
-    mote: "#a5f0ff",
-    silhouette: "spires",
-  },
-};
 
 const hash = (n) => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -1391,6 +1886,57 @@ function drawBackdropMotif(ctx, engine, pal) {
       ctx.ellipse(cx, cy, radius * (1.5 + ring * 0.45), radius * (0.42 + ring * 0.12), -0.25, time * 0.05, time * 0.05 + Math.PI * 1.55);
       ctx.stroke();
     }
+  } else if (style === "void") {
+    // Collapsing void facility - fragmenting geometric shapes
+    const cx = VIEW_W * 0.65 - camera.x * 0.04;
+    const cy = 80 + Math.sin(time * 0.4) * 8;
+    ctx.globalAlpha = 0.15;
+    ctx.strokeStyle = "#8a8fff";
+    ctx.lineWidth = 1;
+    for (let ring = 0; ring < 5; ring += 1) {
+      const r = 20 + ring * 14 + Math.sin(time * 0.6 + ring) * 6;
+      ctx.beginPath();
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
+        const fx = cx + Math.cos(a + time * 0.15) * r;
+        const fy = cy + Math.sin(a + time * 0.15) * r * 0.4;
+        if (a === 0) ctx.moveTo(fx, fy); else ctx.lineTo(fx, fy);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    }
+    // Void particles
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = "#b4b4ff";
+    for (let i = 0; i < 30; i += 1) {
+      const x = (i * 53 + time * (15 + i % 5 * 8)) % (VIEW_W + 60) - 30;
+      const y = 40 + (i * 31 + time * (8 + i % 3 * 4)) % 160;
+      const size = 1 + (i % 3);
+      ctx.fillRect(Math.round(x), Math.round(y), size, size);
+    }
+  } else if (style === "eclipse") {
+    // Eclipse dimension - already handled in dusk/gray/eclipse block but ensure it's here
+    const cx = VIEW_W * 0.72 - camera.x * 0.025;
+    const cy = 76;
+    ctx.globalAlpha = 0.12;
+    ctx.strokeStyle = "#ffe08a";
+    ctx.lineWidth = 1;
+    for (let ring = 0; ring < 3; ring += 1) {
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 34 + ring * 12, 11 + ring * 5, time * 0.08 * (ring % 2 ? -1 : 1), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const pulse = 1 + Math.sin(time * 0.8) * 0.04;
+    const halo = ctx.createRadialGradient(cx, cy, 12, cx, cy, 58 * pulse);
+    halo.addColorStop(0, "rgba(255,224,138,0.2)");
+    halo.addColorStop(1, "rgba(255,102,170,0)");
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = halo;
+    ctx.fillRect(cx - 65, cy - 65, 130, 130);
+    ctx.globalAlpha = 0.78;
+    ctx.fillStyle = "#080713";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 18 + Math.sin(time * 1.1) * 1.5, 0, Math.PI * 2);
+    ctx.fill();
   } else if (style === "green") {
     for (let i = 0; i < 9; i += 1) {
       const x = (i * 101 - camera.x * 0.06 + VIEW_W) % (VIEW_W + 40) - 20;
@@ -2092,7 +2638,7 @@ export function drawItems(ctx, engine) {
 
 export function drawEnemies(ctx, engine) {
   const { assets, camera, enemies } = engine;
-  // only paint what the camera can actually see — long stages hold a lot of bots
+  // only paint what the camera can actually see â€” long stages hold a lot of bots
   const cullLeft = camera.x - 64;
   const cullRight = camera.x + VIEW_W + 64;
   enemies.forEach((enemy) => {

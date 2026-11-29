@@ -640,6 +640,7 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
             onTouchSizeChange={(touchSize) => applySettings({ touchSize })}
             onTouchIdleOpacityChange={(touchIdleOpacity) => applySettings({ touchIdleOpacity })}
             onFirstInput={enterFullscreen}
+            onPause={togglePause}
           />
           {displayNotice ? (
             <p role="status" className="pointer-events-none absolute inset-x-14 top-16 z-30 text-center text-[10px] text-[#ffd166]">
