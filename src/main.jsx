@@ -102,6 +102,13 @@ import ReactDOM from 'react-dom/client'
 import App from '@/App.jsx'
 import '@/index.css'
 import '@/eclipse-console.css'
+import { validateGameData } from '@/data/validateData'
+
+const isValidateMode = new URLSearchParams(window.location.search).has('validate');
+const validationResult = validateGameData({ verbose: isValidateMode });
+if (isValidateMode) {
+  window.__VALIDATE_DATA__ = validationResult;
+}
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <App />
