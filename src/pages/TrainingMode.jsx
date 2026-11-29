@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Award, Play, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, Award, Play, RotateCcw, SlidersHorizontal, Target, Zap } from "lucide-react";
 import { GameCanvas, PixelBackdrop } from "@/components/game/GameUI";
 import { CHARACTERS, WEAPON_ORDER, WEAPONS, isCharacterOwned, isWeaponOwned, loadSave, writeSave, TRAINING_BALANCE } from "@/game/core";
 
