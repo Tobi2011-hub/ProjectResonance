@@ -523,6 +523,7 @@ export class Input {
     this.map = buildMap(controls);
     this.down = new Set();
     this.just = new Set();
+    this.released = new Set();
     this.gamepadIndex = -1;
     this.gamepadMapping = {
       // Standard gamepad layout
@@ -558,6 +559,7 @@ export class Input {
       const action = this.map[event.code];
       if (!action) return;
       this.down.delete(action);
+      this.released.add(action);
     };
     this.onBlur = () => this.down.clear();
     this.onGamepadConnected = (event) => {
@@ -593,6 +595,7 @@ export class Input {
       this.down.add(action);
     } else {
       this.down.delete(action);
+      this.released.add(action);
     }
   }
 
@@ -637,8 +640,13 @@ export class Input {
     return this.just.has(action);
   }
 
+  wasReleased(action) {
+    return this.released.has(action);
+  }
+
   endFrame() {
     this.just.clear();
+    this.released.clear();
   }
 
   /** Check if a gamepad is currently connected */
