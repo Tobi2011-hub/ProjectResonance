@@ -1976,6 +1976,7 @@ function drawBackdropMotif(ctx, engine, pal) {
   } else if (style === "dusk" || style === "gray" || style === "eclipse") {
     const cx = VIEW_W * 0.72 - camera.x * 0.025;
     const cy = 76;
+    if (!isFinite(cx) || !isFinite(cy)) return;
     ctx.globalAlpha = style === "dusk" ? 0.2 : 0.12;
     ctx.strokeStyle = style === "eclipse" ? "#ffe08a" : style === "dusk" ? "#b8a8ff" : "#dfe8f5";
     ctx.lineWidth = 1;
@@ -1986,12 +1987,15 @@ function drawBackdropMotif(ctx, engine, pal) {
     }
     if (style === "dusk" || style === "eclipse") {
       const pulse = 1 + Math.sin(time * 0.8) * 0.04;
-      const halo = ctx.createRadialGradient(cx, cy, 12, cx, cy, 58 * pulse);
-      halo.addColorStop(0, style === "eclipse" ? "rgba(255,224,138,0.2)" : "rgba(173,125,255,0.12)");
-      halo.addColorStop(1, style === "eclipse" ? "rgba(255,90,120,0)" : "rgba(173,125,255,0)");
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = halo;
-      ctx.fillRect(cx - 65, cy - 65, 130, 130);
+      const haloRadius = 58 * pulse;
+      if (isFinite(haloRadius) && haloRadius > 0) {
+        const halo = ctx.createRadialGradient(cx, cy, 12, cx, cy, haloRadius);
+        halo.addColorStop(0, style === "eclipse" ? "rgba(255,224,138,0.2)" : "rgba(173,125,255,0.12)");
+        halo.addColorStop(1, style === "eclipse" ? "rgba(255,90,120,0)" : "rgba(173,125,255,0)");
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = halo;
+        ctx.fillRect(cx - 65, cy - 65, 130, 130);
+      }
       if (style === "eclipse") {
         ctx.globalAlpha = 0.78;
         ctx.fillStyle = "#080713";
@@ -2003,19 +2007,23 @@ function drawBackdropMotif(ctx, engine, pal) {
   } else if (style === "solar" || style === "pink") {
     const cx = VIEW_W * 0.76 - camera.x * 0.035;
     const cy = 68 + Math.sin(time * 0.35) * 4;
+    if (!isFinite(cx) || !isFinite(cy)) return;
     const radius = style === "solar" ? 26 : 17;
-    const glow = ctx.createRadialGradient(cx, cy, radius * 0.5, cx, cy, radius * 3.5);
-    glow.addColorStop(0, style === "solar" ? "rgba(255,224,138,0.35)" : "rgba(255,116,198,0.18)");
-    glow.addColorStop(1, "rgba(255,80,140,0)");
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = glow;
-    ctx.fillRect(cx - radius * 4, cy - radius * 4, radius * 8, radius * 8);
-    ctx.globalAlpha = 0.2;
-    ctx.strokeStyle = style === "solar" ? "#ffe08a" : "#ffb6da";
-    for (let ring = 1; ring <= 3; ring += 1) {
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, radius * (1.5 + ring * 0.45), radius * (0.42 + ring * 0.12), -0.25, time * 0.05, time * 0.05 + Math.PI * 1.55);
-      ctx.stroke();
+    const glowRadius = radius * 3.5;
+    if (isFinite(glowRadius) && glowRadius > 0) {
+      const glow = ctx.createRadialGradient(cx, cy, radius * 0.5, cx, cy, glowRadius);
+      glow.addColorStop(0, style === "solar" ? "rgba(255,224,138,0.35)" : "rgba(255,116,198,0.18)");
+      glow.addColorStop(1, "rgba(255,80,140,0)");
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = glow;
+      ctx.fillRect(cx - radius * 4, cy - radius * 4, radius * 8, radius * 8);
+      ctx.globalAlpha = 0.2;
+      ctx.strokeStyle = style === "solar" ? "#ffe08a" : "#ffb6da";
+      for (let ring = 1; ring <= 3; ring += 1) {
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, radius * (1.5 + ring * 0.45), radius * (0.42 + ring * 0.12), -0.25, time * 0.05, time * 0.05 + Math.PI * 1.55);
+        ctx.stroke();
+      }
     }
   } else if (style === "void") {
     // Collapsing void facility - fragmenting geometric shapes
@@ -2048,6 +2056,7 @@ function drawBackdropMotif(ctx, engine, pal) {
     // Eclipse dimension - already handled in dusk/gray/eclipse block but ensure it's here
     const cx = VIEW_W * 0.72 - camera.x * 0.025;
     const cy = 76;
+    if (!isFinite(cx) || !isFinite(cy)) return;
     ctx.globalAlpha = 0.12;
     ctx.strokeStyle = "#ffe08a";
     ctx.lineWidth = 1;
@@ -2057,17 +2066,20 @@ function drawBackdropMotif(ctx, engine, pal) {
       ctx.stroke();
     }
     const pulse = 1 + Math.sin(time * 0.8) * 0.04;
-    const halo = ctx.createRadialGradient(cx, cy, 12, cx, cy, 58 * pulse);
-    halo.addColorStop(0, "rgba(255,224,138,0.2)");
-    halo.addColorStop(1, "rgba(255,102,170,0)");
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = halo;
-    ctx.fillRect(cx - 65, cy - 65, 130, 130);
-    ctx.globalAlpha = 0.78;
-    ctx.fillStyle = "#080713";
-    ctx.beginPath();
-    ctx.arc(cx, cy, 18 + Math.sin(time * 1.1) * 1.5, 0, Math.PI * 2);
-    ctx.fill();
+    const haloRadius = 58 * pulse;
+    if (isFinite(haloRadius) && haloRadius > 0) {
+      const halo = ctx.createRadialGradient(cx, cy, 12, cx, cy, haloRadius);
+      halo.addColorStop(0, "rgba(255,224,138,0.2)");
+      halo.addColorStop(1, "rgba(255,102,170,0)");
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = halo;
+      ctx.fillRect(cx - 65, cy - 65, 130, 130);
+      ctx.globalAlpha = 0.78;
+      ctx.fillStyle = "#080713";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18 + Math.sin(time * 1.1) * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (style === "green") {
     for (let i = 0; i < 9; i += 1) {
       const x = (i * 101 - camera.x * 0.06 + VIEW_W) % (VIEW_W + 40) - 20;
@@ -2289,6 +2301,7 @@ function drawParallaxLayer(ctx, layer, camera, time, quality) {
 
 export function drawBackground(ctx, engine) {
   const { camera, time, level, settings } = engine;
+  if (!level || !level.theme) return;
   const quality = settings?.quality ? QUALITY_PRESETS[settings.quality] : QUALITY_PRESETS.medium;
   const themeName = WORLD_THEMES[level.worldTheme] ? level.worldTheme : (level.theme === "blue" ? "orbital" : level.theme === "purple" ? "void" : level.theme === "brown" ? "eclipse" : level.theme === "cyan" ? "crystal" : level.theme === "violet" ? "singularity" : "orbital");
   const theme = WORLD_THEMES[themeName] || WORLD_THEMES.orbital;
@@ -2325,12 +2338,15 @@ export function drawBackground(ctx, engine) {
   }
 
   if (quality.enableVignette) {
-    const vignette = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, 0, VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.8);
-    vignette.addColorStop(0, "rgba(0,0,0,0)");
-    vignette.addColorStop(0.7, "rgba(0,0,0,0)");
-    vignette.addColorStop(1, "rgba(0,0,0,0.4)");
-    ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    const vignetteRadius = VIEW_W * 0.8;
+    if (isFinite(vignetteRadius) && vignetteRadius > 0) {
+      const vignette = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, 0, VIEW_W / 2, VIEW_H / 2, vignetteRadius);
+      vignette.addColorStop(0, "rgba(0,0,0,0)");
+      vignette.addColorStop(0.7, "rgba(0,0,0,0)");
+      vignette.addColorStop(1, "rgba(0,0,0,0.4)");
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
   }
 
   drawBackdropMotif(ctx, engine, pal);
@@ -2711,25 +2727,33 @@ export function drawItems(ctx, engine) {
       ctx.drawImage(img, x, y, size, size);
     }
     if (cp.active) {
-      ctx.save();
-      ctx.globalAlpha = 0.25 + Math.sin(time * 3) * 0.08;
-      const glow = ctx.createRadialGradient(cp.x - camera.x, cp.y - size / 2, 2, cp.x - camera.x, cp.y - size / 2, 40);
-      glow.addColorStop(0, "#4be3ff");
-      glow.addColorStop(1, "rgba(75,227,255,0)");
-      ctx.fillStyle = glow;
-      ctx.fillRect(cp.x - camera.x - 40, cp.y - size / 2 - 40, 80, 80);
-      ctx.restore();
+      const cpCenterX = cp.x - camera.x;
+      const cpCenterY = cp.y - size / 2;
+      if (isFinite(cpCenterX) && isFinite(cpCenterY)) {
+        ctx.save();
+        ctx.globalAlpha = 0.25 + Math.sin(time * 3) * 0.08;
+        const glow = ctx.createRadialGradient(cpCenterX, cpCenterY, 2, cpCenterX, cpCenterY, 40);
+        glow.addColorStop(0, "#4be3ff");
+        glow.addColorStop(1, "rgba(75,227,255,0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(cpCenterX - 40, cpCenterY - 40, 80, 80);
+        ctx.restore();
+      }
     }
   });
 
+if (!level.exit || !Array.isArray(level.exit) || level.exit.length < 2) return;
+   
   const centerX = Math.round(level.exit[0] * TILE - camera.x);
   const baseY = Math.round(level.exit[1] * TILE);
+  if (!isFinite(centerX) || !isFinite(baseY)) return;
   const topY = baseY - 64;
   const accent = level.accent || "#4be3ff";
   ctx.save();
   const pulse = 0.72 + Math.sin(time * 3.4) * 0.2;
   ctx.globalAlpha = exitActive ? 0.34 + pulse * 0.3 : 0.1;
-  const glow = ctx.createRadialGradient(centerX, baseY - 31, 2, centerX, baseY - 31, 76);
+  const glowRadius = 76;
+  const glow = ctx.createRadialGradient(centerX, baseY - 31, 2, centerX, baseY - 31, glowRadius);
   glow.addColorStop(0, accent);
   glow.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = glow;
@@ -3092,14 +3116,18 @@ export function drawPlayer(ctx, engine) {
   const size = 32;
   const dx = Math.round(player.centerX - size / 2 - camera.x);
   const dy = Math.round(player.y + player.h - size);
+  if (!isFinite(dx) || !isFinite(dy)) return;
 
   // Soft signal bloom anchors the small pixel frame against the new void sky.
-  const bloom = ctx.createRadialGradient(dx + size / 2, dy + size / 2, 2, dx + size / 2, dy + size / 2, size * 0.82);
-  bloom.addColorStop(0, "rgba(86,239,217,0.12)");
-  bloom.addColorStop(0.55, "rgba(86,239,217,0.055)");
-  bloom.addColorStop(1, "rgba(86,239,217,0)");
-  ctx.fillStyle = bloom;
-  ctx.fillRect(dx - 10, dy - 10, size + 20, size + 20);
+  const bloomRadius = size * 0.82;
+  if (isFinite(bloomRadius) && bloomRadius > 0) {
+    const bloom = ctx.createRadialGradient(dx + size / 2, dy + size / 2, 2, dx + size / 2, dy + size / 2, bloomRadius);
+    bloom.addColorStop(0, "rgba(86,239,217,0.12)");
+    bloom.addColorStop(0.55, "rgba(86,239,217,0.055)");
+    bloom.addColorStop(1, "rgba(86,239,217,0)");
+    ctx.fillStyle = bloom;
+    ctx.fillRect(dx - 10, dy - 10, size + 20, size + 20);
+  }
 
   afterimages.forEach((ghost) => {
     ctx.globalAlpha = Math.max(0, ghost.life / 0.22) * 0.35;

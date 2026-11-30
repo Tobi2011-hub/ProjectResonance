@@ -26,6 +26,7 @@ export function drawFruit(ctx, engine) {
     const bob = Math.sin(time * 3.2 + fruitEntity.i) * 2.2;
     const x = Math.round(fruitEntity.x - camera.x);
     const y = Math.round(fruitEntity.y + bob);
+    if (!isFinite(x) || !isFinite(y)) return;
     const pw = 12;
     const ph = 12;
     const fruit = fruitEntity.powerup;
@@ -33,13 +34,16 @@ export function drawFruit(ctx, engine) {
 
     ctx.save();
     ctx.translate(x, y);
-    const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
-    glow.addColorStop(0, fruit.color);
-    glow.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(0, 0, 16, 0, Math.PI * 2);
-    ctx.fill();
+    const glowRadius = 22;
+    if (isFinite(glowRadius) && glowRadius > 0) {
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, glowRadius);
+      glow.addColorStop(0, fruit.color);
+      glow.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 16, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.fillStyle = fruit.accent;
     ctx.fillRect(-pw / 2, -ph / 2, pw, ph);
@@ -63,14 +67,18 @@ export function drawCoins(ctx, engine) {
     const bob = Math.sin(time * 3.4 + coin.i) * 2;
     const x = Math.round(coin.x - camera.x);
     const y = Math.round(coin.y + bob);
+    if (!isFinite(x) || !isFinite(y)) return;
     const w = 4 + Math.abs(Math.cos(time * 3 + coin.i)) * 7;
     ctx.save();
     ctx.globalAlpha = 0.35;
-    const glow = ctx.createRadialGradient(x, y, 0, x, y, 16);
-    glow.addColorStop(0, "#ffd166");
-    glow.addColorStop(1, "rgba(255,209,102,0)");
-    ctx.fillStyle = glow;
-    ctx.fillRect(x - 16, y - 16, 32, 32);
+    const glowRadius = 16;
+    if (isFinite(glowRadius) && glowRadius > 0) {
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, glowRadius);
+      glow.addColorStop(0, "#ffd166");
+      glow.addColorStop(1, "rgba(255,209,102,0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - 16, y - 16, 32, 32);
+    }
     ctx.globalAlpha = 1;
     ctx.fillStyle = "#05060d";
     ctx.fillRect(x - w / 2 - 1, y - 7, w + 2, 14);
