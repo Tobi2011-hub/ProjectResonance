@@ -46,7 +46,7 @@ import {
   perfMonitor,
   getActiveLoadout,
 } from "./core";
-import { AIR_COMBO, ENVIRONMENT, FEEL_TUNING } from "../data/balance";
+import { AIR_COMBO, CHARGE, ENVIRONMENT, FEEL_TUNING, VOID } from "../data/balance";
 import { Boss, COOLDOWN, Enemy, Player, fireWeapon } from "./entities";
 import { DUAL, WEAPONS } from "./weapons";
 import { drawAmmo, drawCoins, drawFruit, randomFruitPowerup } from "./collectibles";
@@ -730,8 +730,26 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       sfx("move");
       this.pushHud(true);
     }
-    const wantsFire = this.input.isDown("fire") || this.input.wasPressed("fire");
-    if (wantsFire && this.player.fireCd <= 0 && !this.controlLocked) {
+
+    const fireHeld = this.input.isDown("fire");
+    const firePressed = this.input.wasPressed("fire");
+    const fireReleased = this.input.wasReleased("fire");
+
+    // Charge mechanic: hold fire to charge, release to fire charged shot
+    if (fireHeld && this.player.fireCd <= 0 && !this.controlLocked) {
+      // Start or continue charging
+      if (!this.player.isCharging) {
+        this.player.isCharging = true;
+        this.player.charge = 0;
+      }
+      this.player.charge = Math.min(this.player.maxCharge, this.player.charge + this.player.chargeRate * dt);
+    }
+
+    // Fire logic: release fire to shoot, or tap fire for quick shot
+    const shouldFire = (fireReleased && this.player.isCharging) || (firePressed && !this.player.isCharging && this.player.fireCd <= 0);
+    const isChargedShot = fireReleased && this.player.isCharging && this.player.charge >= this.player.maxCharge * 0.95; // 95% = fully charged
+
+    if (shouldFire && this.player.fireCd <= 0 && !this.controlLocked) {
       const type = this.weapons[this.slot];
       const def = WEAPONS[type] || WEAPONS.buster;
       const belt = def.maxAmmo ? this.ammo[type] || 0 : Infinity;
@@ -764,6 +782,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
         const shot = fireWeapon(type, this.player, {
           overdrive: Number(this.abilities.overdrive) || 0,
           mult: this.damageMult * (this.player.damageBoost || 1) * (WEAPONS[this.weapons[this.slot]]?.passiveDamage || 1) * comboMult,
+          charged: isChargedShot,
         });
         if (shot.kind === "blade") this.blades.push(shot);
         else if (this.entityCap.canSpawnBullet()) {
@@ -772,7 +791,9 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
         }
         if (def.maxAmmo && !this.infiniteAmmo) this.ammo[type] = Math.max(0, belt - 1);
 
-        this.player.fireCd = COOLDOWN[type] * this.cooldownMult * (this.player.fireBoost || 1);
+        // Apply charge shot cooldown multiplier
+        const chargeCdMult = isChargedShot ? CHARGE.cooldownMult : 1;
+        this.player.fireCd = COOLDOWN[type] * this.cooldownMult * (this.player.fireBoost || 1) * chargeCdMult;
         this.player.fireAnim = 0.16;
         playSFX("fire", type);
         createBurst(shot.originX || shot.x, shot.originY || shot.y, def.category === "melee" ? "#fff6c9" : shot.color, def.category === "melee" ? 10 : 6, 180, 0.2, false);
@@ -790,7 +811,78 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
           this.hitstop = Math.max(this.hitstop, 0.035);
         }
         this.pushHud(true);
+
+        // Reset charge after firing
+        if (this.player.isCharging) {
+          this.player.isCharging = false;
+          this.player.charge = 0;
+        }
       }
+    }
+
+    // If fire is released without charging (quick tap), reset charge state
+    if (fireReleased && !this.player.isCharging) {
+      this.player.charge = 0;
+    }
+
+    // Void mode toggle (V key)
+    const voidPressed = this.input.wasPressed("void");
+    if (voidPressed && !this.controlLocked) {
+      // Check if we can activate void (not on cooldown from auto-disable)
+      if (this.player.voidCooldown <= 0) {
+        this.player.voidActive = !this.player.voidActive;
+        if (this.player.voidActive) {
+          playSFX("dash"); // activation sound
+        } else {
+          playSFX("back"); // deactivation sound
+        }
+        this.pushHud(true);
+      }
+    }
+
+    // Void mode effects: stat boosts and HP drain
+    if (this.player.voidActive) {
+      // Apply stat boosts
+      this.player.speedBoost = VOID.moveSpeedMult;
+      this.player.fireBoost = VOID.fireRateMult;
+      this.player.damageBoost = VOID.damageMult;
+      // Dash cooldown handled in dash logic via dashCooldownMult
+      
+      // HP drain
+      const hpDrain = VOID.hpDrainPerSec * dt;
+      this.player.health = Math.max(0, this.player.health - hpDrain);
+      
+      // Safety floor: auto-disable at 10% HP
+      const safetyFloor = this.player.maxHealth * VOID.safetyFloorPct;
+      if (this.player.health <= safetyFloor) {
+        this.player.voidActive = false;
+        this.player.voidCooldown = 1.0; // 1 second cooldown before can reactivate
+        playSFX("hurt"); // warning sound
+        this.pushHud(true);
+      }
+      
+      // Visual feedback: create trailing particles
+      if (Math.random() < 0.3) {
+        createBurst(
+          this.player.centerX,
+          this.player.centerY,
+          VOID.particleColor,
+          4,
+          60,
+          0.15,
+          false
+        );
+      }
+    } else {
+      // Reset stat boosts when void is off
+      this.player.speedBoost = 1;
+      this.player.fireBoost = 1;
+      this.player.damageBoost = 1;
+    }
+
+    // Void cooldown countdown
+    if (this.player.voidCooldown > 0) {
+      this.player.voidCooldown -= dt;
     }
   }
 
@@ -3279,6 +3371,13 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       dashReady: this.player.dashCd <= 0,
       energy: Math.round(this.player.energy),
       maxEnergy: this.player.maxEnergy,
+      // Charge shot gauge (replaces energy gauge visually)
+      charge: Math.round(this.player.charge),
+      maxCharge: this.player.maxCharge,
+      isCharging: this.player.isCharging,
+      // Void mode gauge
+      voidActive: this.player.voidActive,
+      voidCooldown: this.player.voidCooldown,
       combo: this.player.combo,
       maxCombo: this.player.maxCombo,
       overdriveReady: this.player.energy >= 25,
@@ -3301,11 +3400,6 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       activeEnemies: entityCap.activeEnemies,
       activeBullets: entityCap.activeBullets,
       activeEnemyBullets: entityCap.activeEnemyBullets,
-      // Resonance Burst gauge
-      burstGauge: this.burstGauge,
-      burstGaugeMax: this.burstGaugeMax,
-      burstReady: this.burstGauge >= this.burstGaugeMax,
-      burstReady: this.burstGauge >= this.burstGaugeMax,
       // Mini-map data
       playerX: this.player.x,
       playerY: this.player.y,
@@ -3338,9 +3432,8 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       hud.overdriveReady,
       hud.overdriveActive,
       hud.overdriveTimer,
-      hud.burstGauge,
-      hud.burstGaugeMax,
-      hud.burstReady,
+      hud.voidActive,
+      hud.voidCooldown,
       Math.round(hud.bossHp),
       hud.respawning,
       hud.bossVisible,

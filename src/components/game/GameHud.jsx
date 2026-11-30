@@ -4,7 +4,7 @@
  * Repositioned per user layout requirements.
  */
 import { useEffect, useState } from "react";
-import { Coins, Gem, Heart, RotateCcw, Shield, Clock3, Trophy, Zap, Radio, Gauge, Keyboard, Monitor, Activity, Diamond } from "lucide-react";
+import { Coins, Gem, Heart, RotateCcw, Shield, Clock3, Trophy, Zap, Gauge, Keyboard, Monitor, Activity, Diamond } from "lucide-react";
 import PixelFontText from "@/components/game/PixelFontText";
 import WeaponSprite from "@/components/game/WeaponSprite";
 import { ABILITIES, WEAPONS } from "@/game/core";
@@ -366,22 +366,22 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
               label="DASH"
               isMobile={isMobile}
             />
-            {/* ENERGY Gauge */}
-            <GaugeBox
-              color="#a78bfa"
-              icon={Gauge}
-              value={hud.energy || 0}
-              max={hud.maxEnergy || 25}
-              label="ENERGY"
-              isMobile={isMobile}
-            />
-            {/* BURST Gauge */}
+            {/* CHARGE Gauge */}
             <GaugeBox
               color="#ffd166"
-              icon={Radio}
-              value={hud.burstGauge || 0}
-              max={hud.burstGaugeMax || 100}
-              label="BURST"
+              icon={Gauge}
+              value={hud.charge || 0}
+              max={hud.maxCharge || 100}
+              label="CHARGE"
+              isMobile={isMobile}
+            />
+            {/* VOID Gauge */}
+            <GaugeBox
+              color={hud.voidActive ? "#ff3d8b" : "#ff3d8b88"}
+              icon={Activity}
+              value={hud.voidActive ? 100 : 0}
+              max={100}
+              label="VOID"
               isMobile={isMobile}
             />
             

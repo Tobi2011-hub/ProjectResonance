@@ -14,6 +14,7 @@ import {
   Smartphone,
   RotateCcw,
   Pause,
+  Activity,
 } from "lucide-react";
 
 function PadButton({ engine, action, label, icon: Icon, className = "", onFirstInput, hapticsEnabled = false }) {
@@ -374,16 +375,26 @@ export default function TouchControls({
         )}
       </div>
 
-      {/* Action buttons - right side (or left for left-handed): SWAP, DASH, FIRE, JUMP, RELOAD */}
+      {/* Action buttons - right side (or left for left-handed): VOID, SWAP, DASH, FIRE, JUMP, RELOAD */}
       <div
         className={`absolute ${actionSide} flex items-end gap-[${gapSize}px] ${isLeftHanded ? "flex-row-reverse" : ""}`}
         style={{
-          bottom: `calc(env(safe-area-inset-bottom) + ${70 + gapSize}px)`, // Extra padding for Netlify badge
+          bottom: `calc(env(safe-area-inset-bottom) + ${70 + gapSize}px)`,
           ...actionSideStyle,
         }}
         onPointerDown={resetIdleTimer}
         onPointerMove={resetIdleTimer}
       >
+        {/* Void button - top of cluster, distinct color */}
+        <PadButton
+          engine={engine}
+          action="void"
+          label="VOID"
+          icon={Activity}
+          className={`h-[${actionBtnSize}px] w-[${actionBtnSize}px] rounded-full border-2 ${hud?.voidActive ? "border-[#ff3d8b] bg-[#ff3d8b]/30" : "border-white/25 bg-[#0a0d1c]/75"}`}
+          onFirstInput={onFirstInput}
+          hapticsEnabled={hapticsEnabled}
+        />
         {/* Outer column: SWAP (top) and DASH (bottom) */}
         <div className="flex flex-col" style={{ gap: `${gapSize}px` }}>
           <PadButton engine={engine} action="swap" label="SWAP" icon={Repeat2} className={`h-[${actionBtnSize}px] w-[${actionBtnSize}px] rounded-full`} onFirstInput={onFirstInput} hapticsEnabled={hapticsEnabled} />

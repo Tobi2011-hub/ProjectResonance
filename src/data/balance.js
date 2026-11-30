@@ -220,8 +220,31 @@ export const ENERGY = {
   parryBonus: 25,    // energy gained on a perfect parry. range: 0-50.
 };
 
-/** Combo meter: consecutive hits raise it; it decays after a timeout.
- *  unit: count, seconds. */
+/** Charge shot meter: fills while holding fire; releases a powerful charged shot when full.
+ *  unit: seconds, multiplier. */
+export const CHARGE = {
+  chargeTime: 1.2,        // seconds to reach full charge. range: 0.5-3.0.
+  damageMult: 2.5,        // damage multiplier for charged shot. range: 1.5-5.0.
+  speedMult: 1.5,         // projectile speed multiplier for charged shot. range: 1.0-3.0.
+  sizeMult: 1.8,          // projectile size multiplier for charged shot. range: 1.2-3.0.
+  cooldownMult: 1.5,      // fire cooldown multiplier after charged shot. range: 1.0-3.0.
+  color: "#ffd166",       // gauge color (gold/yellow)
+};
+
+/** Void mode: high-risk/high-reward toggle that drains HP for massive stat boosts.
+ *  unit: HP/s, multipliers. */
+export const VOID = {
+  hpDrainPerSec: 20,           // HP lost per second while active. range: 10-50.
+  moveSpeedMult: 1.5,          // movement speed multiplier. range: 1.2-2.0.
+  fireRateMult: 1.5,           // fire rate multiplier (cooldown reduction). range: 1.2-2.0.
+  dashCooldownMult: 0.5,       // dash cooldown multiplier. range: 0.3-0.8.
+  damageMult: 1.5,             // damage multiplier. range: 1.2-2.0.
+  safetyFloorPct: 0.10,        // auto-disable at this HP % (10%). range: 0.05-0.25.
+  color: "#ff3d8b",            // gauge/icon color (red/pink)
+  glowColor: "#ff3d8b",        // aura color
+  particleColor: "#ff3d8b",    // trailing particle color
+};
+
 export const COMBO = {
   timeout: 2.2,      // seconds without a hit before the combo resets. range: 1.0-4.0.
   max: 99,           // hard cap on the counter. range: 20-999.

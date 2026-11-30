@@ -615,6 +615,7 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
 
           <TouchControls
             engine={engineRef}
+            hud={hud}
             enabled={settings.touchControls !== false}
             controlMode={settings.touchControlMode}
             handedness={settings.touchHandedness}

@@ -441,10 +441,9 @@ export const DEFAULT_CONTROLS = {
   jump: "Space",
   fire: "KeyZ",
   dash: "KeyX",
-  overdrive: "KeyV",
+  void: "KeyV",
   swap: "KeyC",
   reload: "KeyR",
-  burst: "KeyB",
 };
 
 export const CONTROL_ROWS = [
@@ -455,10 +454,9 @@ export const CONTROL_ROWS = [
   { key: "jump", label: "JUMP" },
   { key: "fire", label: "FIRE" },
   { key: "dash", label: "DASH" },
-  { key: "overdrive", label: "OVERDRIVE" },
+  { key: "void", label: "VOID MODE" },
   { key: "swap", label: "SWAP WEAPON" },
   { key: "reload", label: "RELOAD / HEAL" },
-  { key: "burst", label: "RESONANCE BURST" },
 ];
 
 const FIXED = {

@@ -3166,6 +3166,59 @@ export function drawPlayer(ctx, engine) {
   drawChar(ctx, assets, player.character, player.anim, player.animTime * runRate, dx, dy, size, size, player.facing < 0, player.tint);
   ctx.restore();
 
+  // Void mode visual effects
+  if (player.voidActive) {
+    ctx.save();
+    const centerX = dx + size / 2;
+    const centerY = dy + size / 2;
+    const pulse = 0.5 + Math.sin(time * 8) * 0.5;
+    const auraRadius = size * (1.2 + pulse * 0.4);
+    
+    // Outer aura glow
+    const aura = ctx.createRadialGradient(centerX, centerY, size * 0.5, centerX, centerY, auraRadius);
+    aura.addColorStop(0, "rgba(255,61,139,0.4)");
+    aura.addColorStop(0.5, "rgba(255,61,139,0.2)");
+    aura.addColorStop(1, "rgba(255,61,139,0)");
+    ctx.fillStyle = aura;
+    ctx.fillRect(dx - auraRadius, dy - auraRadius, size + auraRadius * 2, size + auraRadius * 2);
+    
+    // Pulsing ring
+    ctx.globalAlpha = 0.6 + pulse * 0.4;
+    ctx.strokeStyle = "#ff3d8b";
+    ctx.lineWidth = 2 + pulse * 2;
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, size * (0.8 + pulse * 0.3), 0, Math.PI * 2);
+    ctx.stroke();
+    
+    // Glowing eyes effect (small bright dots at head position)
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = "#fff6c9";
+    const eyeY = dy + 4;
+    const eyeOffset = dir > 0 ? 10 : 22;
+    ctx.beginPath();
+    ctx.arc(centerX - eyeOffset + (dir > 0 ? 6 : -6), eyeY, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(centerX + eyeOffset + (dir > 0 ? 6 : -6), eyeY, 2, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Trailing particles
+    for (let i = 0; i < 4; i++) {
+      const angle = (time * 4 + i * 2) % (Math.PI * 2);
+      const dist = size + Math.sin(time * 6 + i) * 8;
+      const px = centerX + Math.cos(angle) * dist;
+      const py = centerY + Math.sin(angle) * dist * 0.5;
+      const particleSize = 2 + Math.sin(time * 8 + i) * 1.5;
+      ctx.globalAlpha = 0.4 + Math.sin(time * 5 + i) * 0.3;
+      ctx.fillStyle = "#ff3d8b";
+      ctx.beginPath();
+      ctx.arc(px, py, Math.max(1, particleSize), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    
+    ctx.restore();
+  }
+
   // The equipped pixel weapon is visible in hand and flashes when it fires.
   const weaponType = engine.weapons?.[engine.slot] || "buster";
   const info = WEAPONS[weaponType] || WEAPONS.buster;

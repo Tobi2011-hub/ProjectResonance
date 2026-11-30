@@ -57,7 +57,7 @@ import {
   addFlash,
 } from "./core";
 import { WEAPONS } from "./weapons";
-import { AIR_COMBO, COMBO, ENERGY, MELEE_FRAME_DATA, MELEE_LIFE, PARRY, PLAYER_FRAME_DATA, ENEMY_STATS } from "../data/balance";
+import { AIR_COMBO, CHARGE, COMBO, ENERGY, MELEE_FRAME_DATA, MELEE_LIFE, PARRY, PLAYER_FRAME_DATA, ENEMY_STATS, VOID } from "../data/balance";
 import { createBurst, createSlashTrail, createPickupGlint, createVignette, createShockRing, createSpark } from "./vfx";
 import { playSFX } from "./audio";
 
@@ -178,17 +178,21 @@ export const COOLDOWN = Object.fromEntries(Object.values(WEAPONS).map((w) => [w.
  * Build one shot for a weapon.
  *  mult      → dual-wield damage bonus (1.3 when both slots match)
  *  overdrive → secret-stage ability, a flat +15%
+ *  charged   → charge shot: more damage, faster, larger
  *  Signature mechanics are attached as properties on the returned shot object
  *  so the engine can process them during updateProjectiles().
  */
-export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
+export function fireWeapon(type, player, { overdrive = false, mult = 1, charged = false } = {}) {
   const def = WEAPONS[type] || WEAPONS.buster;
   const facing = player.facing || 1;
   const originX = player.centerX + facing * 10;
   const originY = player.y + player.h * 0.45;
   const overdriveRank = Number(overdrive) || (overdrive ? 1 : 0);
   const boost = overdriveRank >= 2 ? 1.2 : overdriveRank ? 1.1 : 1;
-  const damage = Math.round(def.damage * mult * boost);
+  const chargeMult = charged ? CHARGE.damageMult : 1;
+  const chargeSpeedMult = charged ? CHARGE.speedMult : 1;
+  const chargeSizeMult = charged ? CHARGE.sizeMult : 1;
+  const damage = Math.round(def.damage * mult * boost * chargeMult);
   const signature = def.signature || "none";
 
   // Base melee swing — all melee weapons use this structure.
@@ -244,13 +248,13 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       weapon: "cyclone",
       x: player.x + (facing > 0 ? player.w : -12),
       y: player.y + player.h * 0.45 - 8,
-      w: 16,
-      h: 16,
-      vx: facing * 390,
+      w: 16 * chargeSizeMult,
+      h: 16 * chargeSizeMult,
+      vx: facing * 390 * chargeSpeedMult,
       vy: 0,
-      speed: 390,
-      returnSpeed: 460,
-      maxDistance: 260,
+      speed: 390 * chargeSpeedMult,
+      returnSpeed: 460 * chargeSpeedMult,
+      maxDistance: 260 * chargeSizeMult,
       travelled: 0,
       returning: false,
       life: 2.2,
@@ -260,6 +264,7 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       damage,
       color: def.color,
       signature: "boomerangReturn",
+      charged,
     };
   }
 
@@ -270,18 +275,19 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       weapon: "seeker",
       x: originX,
       y: originY,
-      w: 14,
-      h: 8,
-      vx: facing * 320,
+      w: 14 * chargeSizeMult,
+      h: 8 * chargeSizeMult,
+      vx: facing * 320 * chargeSpeedMult,
       vy: 0,
-      speed: 320,
+      speed: 320 * chargeSpeedMult,
       turnRate: 5.2,
-      homingRange: 520,
+      homingRange: 520 * chargeSizeMult,
       life: 2.2,
       facing,
       damage,
       color: def.color,
       signature: "homing",
+      charged,
     };
   }
 
@@ -292,9 +298,9 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       weapon: def.id,
       x: originX,
       y: originY,
-      w: 14,
-      h: 14,
-      vx: facing * 215,
+      w: 14 * chargeSizeMult,
+      h: 14 * chargeSizeMult,
+      vx: facing * 215 * chargeSpeedMult,
       vy: 0,
       life: 0.95,
       facing,
@@ -302,6 +308,7 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       color: def.color,
       detonate: true,
       signature,
+      charged,
     };
     if (signature === "impactExplosion") {
       shot.explosionRadius = 36; // Plasma: explosion on impact
@@ -325,9 +332,9 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       weapon: "rail",
       x: player.x + (facing > 0 ? player.w : -32),
       y: player.y + player.h * 0.42,
-      w: 34,
-      h: 8,
-      vx: facing * 820,
+      w: 34 * chargeSizeMult,
+      h: 8 * chargeSizeMult,
+      vx: facing * 820 * chargeSpeedMult,
       vy: 0,
       life: 1.2,
       facing,
@@ -337,6 +344,7 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       damage,
       color: def.color,
       signature: "armorBreak",
+      charged,
     };
   }
 
@@ -347,9 +355,9 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       weapon: "thornbow",
       x: player.x + (facing > 0 ? player.w : -20),
       y: player.y + player.h * 0.42,
-      w: 20,
-      h: 6,
-      vx: facing * 580,
+      w: 20 * chargeSizeMult,
+      h: 6 * chargeSizeMult,
+      vx: facing * 580 * chargeSpeedMult,
       vy: 0,
       life: 1.8,
       facing,
@@ -360,6 +368,7 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       signature: "bleedOverTime",
       bleedDps: 8, // damage per second
       bleedDuration: 4.0,
+      charged,
     };
   }
 
@@ -370,9 +379,9 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       weapon: "stormfork",
       x: originX,
       y: originY,
-      w: 12,
-      h: 12,
-      vx: facing * 420,
+      w: 12 * chargeSizeMult,
+      h: 12 * chargeSizeMult,
+      vx: facing * 420 * chargeSpeedMult,
       vy: 0,
       life: 1.4,
       facing,
@@ -382,8 +391,9 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
       color: def.color,
       signature: "chainLightning",
       chainTargets: 3, // max extra targets
-      chainRange: 80,
+      chainRange: 80 * chargeSizeMult,
       chainDamageMult: 0.6,
+      charged,
     };
   }
 
@@ -393,9 +403,9 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
     weapon: def.id,
     x: player.x + (facing > 0 ? player.w : -20),
     y: player.y + player.h * 0.42,
-    w: 24,
-    h: 6,
-    vx: facing * 560,
+    w: 24 * chargeSizeMult,
+    h: 6 * chargeSizeMult,
+    vx: facing * 560 * chargeSpeedMult,
     vy: 0,
     life: 1.6,
     facing,
@@ -404,6 +414,7 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1 } = {}) {
     damage,
     color: def.color,
     signature: def.signature || "piercing",
+    charged,
   };
 }
 
@@ -644,6 +655,14 @@ export class Player {
     // --- new Phase 2 mechanics state ---
     this.maxEnergy = ENERGY.max;          // Resonance energy meter capacity (also Burst gauge)
     this.energy = ENERGY.max;             // current energy (starts full)
+    // Charge shot meter
+    this.maxCharge = 100;                 // charge meter capacity (0-100)
+    this.charge = 0;                      // current charge level (0-100)
+    this.isCharging = false;              // whether player is holding fire to charge
+    this.chargeRate = 100 / CHARGE.chargeTime; // charge per second
+    // Void mode (high-risk/high-reward toggle)
+    this.voidActive = false;              // whether void mode is active
+    this.voidCooldown = 0;                // cooldown after auto-disable
     this.combo = 0;                       // current combo hit count
     this.comboTimer = 0;                  // time left before combo decays
     this.maxCombo = 0;                    // best combo this run (for ranking)
@@ -785,7 +804,9 @@ export class Player {
       if (!this.onGround) this.airDashes -= 1;
       this.dashTime = DASH_TIME;
       // Ground dashes recharge fast; air dashes use the longer air cooldown.
-      this.dashCd = this.onGround ? DASH_COOLDOWN : AIR_DASH_COOLDOWN;
+      // Apply void mode dash cooldown reduction
+      const voidDashMult = this.voidActive ? VOID.dashCooldownMult : 1;
+      this.dashCd = (this.onGround ? DASH_COOLDOWN : AIR_DASH_COOLDOWN) * voidDashMult;
       this.dashVertical = verticalDash;
       this.dashDir = moveDir !== 0 ? moveDir : this.facing;
       // dashStrike: dash deals damage
