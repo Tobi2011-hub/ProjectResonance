@@ -2103,6 +2103,7 @@ function drawParallaxLayer(ctx, layer, camera, time, quality) {
   const layerIndex = layer._index || 0;
   if (layerIndex >= layersToRender) return;
 
+  if (!isFinite(camera.x) || !isFinite(camera.y)) return;
   const depth = layer.speed || 0.1;
   const camX = camera.x * depth;
   const camY = camera.y * depth;
@@ -2248,6 +2249,7 @@ function drawParallaxLayer(ctx, layer, camera, time, quality) {
     case "sunGlow": {
       const x = VIEW_W * 0.8 - camX * 0.01;
       const y = VIEW_H * 0.15 - camY * 0.01;
+      if (!isFinite(x) || !isFinite(y)) break;
       const radius = (typeof layer.radius === "number" && isFinite(layer.radius) && layer.radius > 0) ? layer.radius : 150;
       const grad = ctx.createRadialGradient(x, y, 0, x, y, radius);
       grad.addColorStop(0, layer.color + Math.round((layer.alpha || 0.2) * 255).toString(16).padStart(2, "0"));
@@ -2883,6 +2885,7 @@ export function drawBoss(ctx, engine) {
   if (size <= 0) return;
   const dx = Math.round(boss.x + boss.w / 2 - size / 2 - camera.x);
   const dy = Math.round(boss.y + boss.h - size + 6);
+  if (!isFinite(dx) || !isFinite(dy)) return;
 
   const p2 = boss.phaseTwo || boss.phase === 2;
   const p3 = boss.phaseThree || boss.phase === 3;

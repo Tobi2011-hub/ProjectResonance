@@ -563,6 +563,7 @@ export function drawExplosion(ctx, explosion, camX, camY) {
   if (radius <= 0) return;
   const x = explosion.x - camX;
   const y = explosion.y - camY;
+  if (!isFinite(x) || !isFinite(y)) return;
   ctx.save();
   ctx.globalAlpha = Math.max(0, 1 - t);
   const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
