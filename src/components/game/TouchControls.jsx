@@ -200,6 +200,7 @@ function Dpad({ engine, onFirstInput, hapticsEnabled = false, size = 96 }) {
 
 export default function TouchControls({
   engine,
+  hud,
   enabled = true,
   controlMode = "joystick",
   handedness = "right",
