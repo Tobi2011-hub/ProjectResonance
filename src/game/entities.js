@@ -484,7 +484,7 @@ export function drawBullet(ctx, bullet, camX, camY) {
   } else if (bullet.kind === "plasma") {
     const life = Number.isFinite(bullet.life) ? bullet.life : 0;
     const r = 9 + Math.sin(life * 46) * 1.4;
-    if (!Number.isFinite(r)) return;
+    if (!Number.isFinite(r) || !Number.isFinite(x) || !Number.isFinite(y)) return;
     const gradient = ctx.createRadialGradient(x + 6, y + 6, 1, x + 6, y + 6, r * 2.4);
     gradient.addColorStop(0, "#ffffff");
     gradient.addColorStop(0.35, bulletColor);
