@@ -4,7 +4,7 @@
  * and the stage-clear card.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Gem, Heart, Pause, Play, RotateCcw, Settings, Sparkles, Star, Trophy } from "lucide-react";
+import { ArrowLeft, ArrowRight, Gem, Heart, Play, RotateCcw, Settings, Sparkles, Star, Trophy } from "lucide-react";
 import { loadAssets } from "@/game/world";
 import {
   ABILITIES,
@@ -612,15 +612,6 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
           />
           {loading && <LoadingScreen progress={loadProgress} />}
           <GameHud hud={hud} onReload={() => engineRef.current?.useReload()} timer={timer} score={score} retryGems={retryGems} arcade={arcade} challengeMode={Boolean(challenge)} hudSettings={settings.hud} debugOverlay={engineRef.current?.debugOverlay} />
-
-          <button
-            type="button"
-            onClick={() => togglePause()}
-            aria-label="Pause"
-            className="pa-touch-only absolute right-2 top-16 z-30 grid h-11 w-11 place-items-center border border-white/25 bg-[#0a0d1c]/80 text-white/85 backdrop-blur-sm"
-          >
-            <Pause className="h-4 w-4" />
-          </button>
 
           <TouchControls
             engine={engineRef}

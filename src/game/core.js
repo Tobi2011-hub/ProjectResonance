@@ -988,15 +988,17 @@ export function updateEffects(effects, dt) {
 export function drawEffects(ctx, effects, camX, camY = 0) {
   effects.flashes.forEach((flash) => {
     const t = flash.life / flash.max;
+    const flashRadius = (typeof flash.radius === "number" && isFinite(flash.radius) && flash.radius > 0) ? flash.radius * (1.6 - t * 0.6) : 0;
+    if (flashRadius <= 0) return;
     ctx.save();
     ctx.globalAlpha = t * 0.75;
-    const gradient = ctx.createRadialGradient(flash.x - camX, flash.y - camY, 0, flash.x - camX, flash.y - camY, flash.radius * (1.6 - t * 0.6));
+    const gradient = ctx.createRadialGradient(flash.x - camX, flash.y - camY, 0, flash.x - camX, flash.y - camY, flashRadius);
     gradient.addColorStop(0, "#ffffff");
     gradient.addColorStop(0.4, flash.color);
     gradient.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = gradient;
     ctx.beginPath();
-    ctx.arc(flash.x - camX, flash.y - camY, flash.radius * (1.6 - t * 0.6), 0, Math.PI * 2);
+    ctx.arc(flash.x - camX, flash.y - camY, flashRadius, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   });

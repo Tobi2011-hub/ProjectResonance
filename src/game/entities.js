@@ -559,7 +559,8 @@ export function drawBullet(ctx, bullet, camX, camY) {
 
 export function drawExplosion(ctx, explosion, camX, camY) {
   const t = 1 - explosion.life / explosion.max;
-  const radius = explosion.radius * (0.45 + t * 0.95);
+  const radius = (typeof explosion.radius === "number" && isFinite(explosion.radius) && explosion.radius > 0) ? explosion.radius * (0.45 + t * 0.95) : 0;
+  if (radius <= 0) return;
   const x = explosion.x - camX;
   const y = explosion.y - camY;
   ctx.save();

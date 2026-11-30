@@ -288,7 +288,7 @@ export default function TouchControls({
         <div
           className="absolute bottom-3 left-3 flex flex-col items-start gap-2"
           style={{
-            bottom: "calc(env(safe-area-inset-bottom) + 12px)",
+            bottom: "calc(env(safe-area-inset-bottom) + 80px)", // Extra padding for Netlify badge
             left: "calc(env(safe-area-inset-left) + 12px)",
           }}
         >
@@ -316,15 +316,15 @@ export default function TouchControls({
     : { left: "calc(env(safe-area-inset-left) + 12px)", right: "auto" };
 
   // Size multipliers for touch controls
-  const sizeMultipliers = { compact: 0.85, standard: 1, large: 1.15 };
-  const sizeMult = sizeMultipliers[touchSize] || 1;
+  const sizeMultipliers = { compact: 0.85, standard: 1.15, large: 1.3 };
+  const sizeMult = sizeMultipliers[touchSize] || 1.15;
 
-  // Base button sizes (will be multiplied by sizeMult)
-  const stickSize = Math.round(96 * sizeMult);
-  const actionBtnSize = Math.round(48 * sizeMult);
-  const fireBtnSize = Math.round(56 * sizeMult);
-  const jumpBtnSize = Math.round(60 * sizeMult);
-  const gapSize = Math.round(8 * sizeMult);
+  // Base button sizes (will be multiplied by sizeMult) - INCREASED for better touch targets
+  const stickSize = Math.round(110 * sizeMult);
+  const actionBtnSize = Math.round(56 * sizeMult);
+  const fireBtnSize = Math.round(64 * sizeMult);
+  const jumpBtnSize = Math.round(68 * sizeMult);
+  const gapSize = Math.round(10 * sizeMult);
 
   // Opacity: fade when idle
   const currentOpacity = isIdle ? touchIdleOpacity : touchOpacity;
@@ -342,21 +342,21 @@ export default function TouchControls({
         type="button"
         onClick={handlePause}
         aria-label="Pause"
-        className="pointer-events-auto absolute top-3 right-3 z-30 grid h-11 w-11 place-items-center border border-white/25 bg-[#0a0d1c]/80 text-white/85 backdrop-blur-sm rounded-full active:border-[#4be3ff] active:bg-[#4be3ff]/25"
+        className="pointer-events-auto absolute top-3 right-3 z-30 grid h-12 w-12 place-items-center border border-white/25 bg-[#0a0d1c]/80 text-white/85 backdrop-blur-sm rounded-full active:border-[#4be3ff] active:bg-[#4be3ff]/25"
         style={{
           top: "calc(env(safe-area-inset-top) + 12px)",
           right: "calc(env(safe-area-inset-right) + 12px)",
         }}
         onPointerDown={resetIdleTimer}
       >
-        <Pause className="h-5 w-5" />
+        <Pause className="h-6 w-6" />
       </button>
 
       {/* Movement controls - left side (or right for left-handed) */}
       <div
         className={`absolute bottom-3 ${movementSide} flex flex-col items-start gap-2 ${isLeftHanded ? "items-end" : ""}`}
         style={{
-          bottom: "calc(env(safe-area-inset-bottom) + 12px)",
+          bottom: "calc(env(safe-area-inset-bottom) + 80px)", // Extra padding for Netlify badge
           ...movementSideStyle,
         }}
         onPointerDown={resetIdleTimer}
@@ -378,7 +378,7 @@ export default function TouchControls({
       <div
         className={`absolute ${actionSide} flex items-end gap-[${gapSize}px] ${isLeftHanded ? "flex-row-reverse" : ""}`}
         style={{
-          bottom: `calc(env(safe-area-inset-bottom) + ${12 + gapSize}px)`,
+          bottom: `calc(env(safe-area-inset-bottom) + ${70 + gapSize}px)`, // Extra padding for Netlify badge
           ...actionSideStyle,
         }}
         onPointerDown={resetIdleTimer}
@@ -399,7 +399,7 @@ export default function TouchControls({
 
       {/* Orientation hint for portrait mode - show briefly */}
       {isPortrait && !isIdle && (
-        <div className="pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 z-10 animate-fade-in animate-fade-out" style={{ animationDelay: "2s" }}>
+        <div className="pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 z-10 animate-fade-in animate-fade-out" style={{ animationDelay: "2s", bottom: "calc(env(safe-area-inset-bottom) + 80px)" }}>
           <div className="pa-panel px-3 py-1.5 bg-[#05060d]/90 border border-white/10">
             <span className="pa-pixel text-[6px] text-[#c6d2f2]/70">
               {isLeftHanded ? "← JUMP  ·  → FIRE" : "← FIRE  ·  → JUMP"}

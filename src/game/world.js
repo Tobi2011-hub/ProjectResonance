@@ -2137,15 +2137,17 @@ function drawParallaxLayer(ctx, layer, camera, time, quality) {
     case "gravityLens":
     case "ruinedStructures":
     case "dunes": {
-      const scale = layer.scale || 1.0;
+      const scale = (typeof layer.scale === "number" && isFinite(layer.scale) && layer.scale > 0) ? layer.scale : 1.0;
       const w = VIEW_W * scale;
       const h = VIEW_H * scale;
+      const maxDim = Math.max(w, h);
+      if (!isFinite(maxDim) || maxDim <= 0) break;
       const spanX = w + VIEW_W;
       const spanY = h + VIEW_H;
       const offsetX = ((layerIndex * 1000 - camX) % spanX + spanX) % spanX - w;
       const offsetY = ((layerIndex * 500 - camY) % spanY + spanY) % spanY - h;
 
-      const grad = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, 0, VIEW_W / 2, VIEW_H / 2, Math.max(w, h));
+      const grad = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, 0, VIEW_W / 2, VIEW_H / 2, maxDim);
       grad.addColorStop(0, layer.color + "00");
       grad.addColorStop(0.5, layer.color + Math.round((layer.alpha || 0.2) * 255).toString(16).padStart(2, "0"));
       grad.addColorStop(1, layer.color + "00");
@@ -2154,7 +2156,9 @@ function drawParallaxLayer(ctx, layer, camera, time, quality) {
       ctx.fillRect(offsetX, offsetY, w, h);
       if (layer.layers) {
         for (let l = 1; l < layer.layers; l++) {
-          const grad2 = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, 0, VIEW_W / 2, VIEW_H / 2, Math.max(w, h) * (1 - l * 0.2));
+          const radius2 = maxDim * (1 - l * 0.2);
+          if (!isFinite(radius2) || radius2 <= 0) continue;
+          const grad2 = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, 0, VIEW_W / 2, VIEW_H / 2, radius2);
           grad2.addColorStop(0, layer.color + "00");
           grad2.addColorStop(0.5, layer.color + Math.round((layer.alpha || 0.15) * 255).toString(16).padStart(2, "0"));
           grad2.addColorStop(1, layer.color + "00");
@@ -2232,7 +2236,8 @@ function drawParallaxLayer(ctx, layer, camera, time, quality) {
     case "sunGlow": {
       const x = VIEW_W * 0.8 - camX * 0.01;
       const y = VIEW_H * 0.15 - camY * 0.01;
-      const grad = ctx.createRadialGradient(x, y, 0, x, y, layer.radius || 150);
+      const radius = (typeof layer.radius === "number" && isFinite(layer.radius) && layer.radius > 0) ? layer.radius : 150;
+      const grad = ctx.createRadialGradient(x, y, 0, x, y, radius);
       grad.addColorStop(0, layer.color + Math.round((layer.alpha || 0.2) * 255).toString(16).padStart(2, "0"));
       grad.addColorStop(1, layer.color + "00");
       ctx.globalAlpha = layer.alpha || 0.2;
@@ -2850,7 +2855,8 @@ export function drawEnemies(ctx, engine) {
 export function drawBoss(ctx, engine) {
   const { boss, assets, camera, time } = engine;
   if (!boss || boss.state === "dead") return;
-  const size = boss.h;
+  const size = (typeof boss.h === "number" && isFinite(boss.h) && boss.h > 0) ? boss.h : 0;
+  if (size <= 0) return;
   const dx = Math.round(boss.x + boss.w / 2 - size / 2 - camera.x);
   const dy = Math.round(boss.y + boss.h - size + 6);
 
@@ -2861,7 +2867,12 @@ export function drawBoss(ctx, engine) {
   const charge = boss.state === "telegraph";
   ctx.save();
   ctx.globalAlpha = charge ? 0.8 : p3 ? 0.7 : p2 ? 0.55 : 0.35;
-  const aura = ctx.createRadialGradient(dx + size / 2, dy + size / 2, 4, dx + size / 2, dy + size / 2, size * (p3 ? 1.1 : p2 ? 0.85 : 0.7));
+  const auraRadius = size * (p3 ? 1.1 : p2 ? 0.85 : 0.7);
+  if (!isFinite(auraRadius) || auraRadius <= 0) {
+    ctx.restore();
+    return;
+  }
+  const aura = ctx.createRadialGradient(dx + size / 2, dy + size / 2, 4, dx + size / 2, dy + size / 2, auraRadius);
   aura.addColorStop(0, auraColor);
   aura.addColorStop(1, p3 ? "rgba(122,246,200,0)" : "rgba(255,61,139,0)");
   ctx.fillStyle = aura;
