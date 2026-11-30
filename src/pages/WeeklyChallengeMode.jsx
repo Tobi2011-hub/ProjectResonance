@@ -135,12 +135,6 @@ function WeeklyChallengeMode() {
 //
   // Apply modifiers to level
   const modifiedLevel = useMemo(() => {
-// Game phase: "run" - the main gameplay phase for weekly challenge.
-// Displays the current weekly modified stage with HUD overlay, canvas, and game state.
-// Shows stage progress, timer, score, active modifiers display, lives, and global leaderboard info.
-//
-// Weekly HUD displays: week number, stage progress, score, lives count, and active modifiers list.
-//
     let lvl = { ...cleanLevel };
     modifiers.forEach(mod => {
       if (mod.enemyHpMult) lvl = applyEnemyMult(lvl, mod.enemyHpMult, 'hp');

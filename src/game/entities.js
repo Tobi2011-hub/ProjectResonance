@@ -22,6 +22,7 @@ import {
   COYOTE,
   DASH_IFRAMES,
   ENEMY_DAMAGE,
+  ENEMY_DAMAGE_MULTIPLIER,
   ENEMY_HEALTH_MULTIPLIER,
   DASH_COOLDOWN,
   DASH_SPEED,
@@ -52,6 +53,8 @@ import {
   moveActorY,
   overlaps,
   sfx,
+  ring,
+  addFlash,
 } from "./core";
 import { WEAPONS } from "./weapons";
 import { AIR_COMBO, COMBO, ENERGY, MELEE_FRAME_DATA, MELEE_LIFE, PARRY, PLAYER_FRAME_DATA, ENEMY_STATS } from "../data/balance";
@@ -437,6 +440,10 @@ export function drawBlade(ctx, blade, camX, camY) {
 export function drawBullet(ctx, bullet, camX, camY) {
   const x = bullet.x - camX;
   const y = bullet.y - camY;
+  
+  // Guard against non-finite coordinates
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  
   const bulletColor = bullet.color || "#ffd166"; // fallback yellow
   ctx.save();
   if (bullet.kind === "boomerang") {
@@ -475,7 +482,9 @@ export function drawBullet(ctx, bullet, camX, camY) {
     ctx.fillStyle = bulletColor;
     ctx.fillRect(-10, -2, 4, 4);
   } else if (bullet.kind === "plasma") {
-    const r = 9 + Math.sin(bullet.life * 46) * 1.4;
+    const life = Number.isFinite(bullet.life) ? bullet.life : 0;
+    const r = 9 + Math.sin(life * 46) * 1.4;
+    if (!Number.isFinite(r)) return;
     const gradient = ctx.createRadialGradient(x + 6, y + 6, 1, x + 6, y + 6, r * 2.4);
     gradient.addColorStop(0, "#ffffff");
     gradient.addColorStop(0.35, bulletColor);
@@ -494,8 +503,9 @@ export function drawBullet(ctx, bullet, camX, camY) {
     ctx.fillRect(x, y, bullet.w, bullet.h);
     ctx.shadowBlur = 0;
   } else if (bullet.kind === "enemy") {
-    const r = bullet.r || 5;
+    const r = Number.isFinite(bullet.r) ? bullet.r : 5;
     const color = bullet.color || "#ff5aa6";
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r)) return;
     const gradient = ctx.createRadialGradient(x, y, 0, x, y, r * 2);
     gradient.addColorStop(0, "#ffffff");
     gradient.addColorStop(0.5, color);
@@ -511,6 +521,7 @@ export function drawBullet(ctx, bullet, camX, camY) {
     const angle = bullet.angle + (bullet.max - bullet.life) * bullet.orbitSpeed;
     const bx = cx + Math.cos(angle) * bullet.radius;
     const by = cy + Math.sin(angle) * bullet.radius;
+    if (!Number.isFinite(bx) || !Number.isFinite(by) || !Number.isFinite(angle)) return;
     ctx.translate(bx, by);
     ctx.rotate(angle + Math.PI / 2);
     ctx.shadowColor = "#fff28a";
@@ -530,6 +541,7 @@ export function drawBullet(ctx, bullet, camX, camY) {
   } else {
     const w = bullet.w;
     const h = bullet.h;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) return;
     const gradient = ctx.createLinearGradient(x - bullet.facing * 26, 0, x + w * bullet.facing, 0);
     gradient.addColorStop(0, "rgba(255,255,255,0)");
     gradient.addColorStop(0.45, bullet.color);

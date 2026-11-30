@@ -44,6 +44,7 @@ import {
   entityCap,
   collisionGrid,
   perfMonitor,
+  getActiveLoadout,
 } from "./core";
 import { AIR_COMBO, ENVIRONMENT, FEEL_TUNING } from "../data/balance";
 import { Boss, COOLDOWN, Enemy, Player, fireWeapon } from "./entities";
@@ -84,9 +85,18 @@ export default class GameEngine {
     this.level = level;
     this.assets = assets;
     this.save = save;
+    // Determine mode for loadout selection
+    const mode = challenge ? "challenge" : arcade ? "arcade" : "story";
+    // Get the appropriate loadout (story vs stage)
+    const loadout = getActiveLoadout(save, level.id, mode, level);
     // Trial multipliers are applied as written so the briefing describes the
     // actual rules: player stats are reduced and enemy pressure rises by tier.
     this.challenge = challenge ? { ...challenge } : null;
+    // Pull ability/weapon restrictions from level challengeModifiers
+    const challengeModifiers = level?.challengeModifiers || {};
+    const restrictedAbilities = new Set(challengeModifiers.restrictedAbilities || []);
+    const restrictedWeapons = new Set(challengeModifiers.restrictedWeapons || []);
+    const noAbilities = challengeModifiers.noAbilities || this.challenge?.noAbilities || false;
     this.arcade = arcade;
     this.arcadeState = arcadeState;
     this.difficulty = difficulty;
@@ -106,22 +116,25 @@ export default class GameEngine {
     this.hooks = { ...NO_HOOKS, ...hooks };
 
     this.world = createWorld(level);
-    this.character = CHARACTERS[save.character] || CHARACTERS[0];
+    this.character = CHARACTERS[loadout.character] || CHARACTERS[0];
     this.abilities = Object.fromEntries(
       normalizeAbilityLoadout(
-        Array.isArray(save.abilityLoadout)
-          ? save.abilityLoadout
+        Array.isArray(loadout.abilityLoadout)
+          ? loadout.abilityLoadout
           : Object.entries(save.abilities || {}).map(([id, rank]) => ({ id, rank })),
         save.abilities || {}
-        ).filter(() => !this.challenge?.noAbilities).map(({ id, rank }) => [id, rank])
+      )
+      // Filter out restricted abilities and noAbilities
+      .filter(({ id }) => !noAbilities && !restrictedAbilities.has(id))
+      .map(({ id, rank }) => [id, rank])
     );
 
     // ---- loadout --------------------------------------------------------
     // Same weapon in both slots = a measured dual-wield boost with less ammo
     // and lower maximum health, keeping mixed loadouts useful.
-    const chooseOwnedWeapon = (candidate, fallback) => WEAPONS[candidate] && isWeaponOwned(save, candidate) ? candidate : fallback;
-    const primary = chooseOwnedWeapon(this.challenge?.weapons?.[0] || save.primary, "buster");
-    const secondary = chooseOwnedWeapon(this.challenge?.weapons?.[1] || save.secondary, "blade");
+    const chooseOwnedWeapon = (candidate, fallback) => WEAPONS[candidate] && isWeaponOwned(save, candidate) && !restrictedWeapons.has(candidate) ? candidate : fallback;
+    const primary = chooseOwnedWeapon(this.challenge?.weapons?.[0] || loadout.primary, "buster");
+    const secondary = chooseOwnedWeapon(this.challenge?.weapons?.[1] || loadout.secondary, "blade");
     this.weapons = [primary, secondary];
     this.dual = primary === secondary;
     this.damageMult = (this.dual ? DUAL.damage : 1) * PLAYER_DAMAGE_MULTIPLIER * (this.challenge?.damage ?? 1);
@@ -133,7 +146,7 @@ export default class GameEngine {
 
     this.player = new Player(level.spawn[0], level.spawn[1], {
       character: this.character.prefix,
-      armor: save.armor,
+      armor: loadout.armor,
       abilities: this.abilities,
       maxHealth: this.maxHealth,
       challenge: this.challenge,
@@ -2863,11 +2876,21 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     this.doorProgress = 0.02;
     this.camera.locked = true;
     // Campaign boss: use cameraX from level data. Challenge boss: center on boss.
+    // Clamp to arena bounds (invisible walls) so camera stays in arena during fight
+    let camTarget;
     if (typeof this.level.boss?.cameraX === "number") {
-      this.camera.target = clamp(this.level.boss.cameraX, 0, this.level.width * TILE - VIEW_W);
+      camTarget = this.level.boss.cameraX;
     } else if (this.boss) {
-      this.camera.target = clamp(this.boss.x + this.boss.w / 2 - VIEW_W / 2, 0, this.level.width * TILE - VIEW_W);
+      camTarget = this.boss.x + this.boss.w / 2 - VIEW_W / 2;
     }
+    if (this.level.invisibleWalls) {
+      const leftBound = this.level.invisibleWalls.left * TILE;
+      const rightBound = this.level.invisibleWalls.right * TILE - VIEW_W;
+      camTarget = clamp(camTarget, leftBound, rightBound);
+    } else {
+      camTarget = clamp(camTarget, 0, this.level.width * TILE - VIEW_W);
+    }
+    this.camera.target = camTarget;
     this.player.vx = 0;
     this.boss.activate(true);
     playSFX("bossIntro");
@@ -3135,6 +3158,12 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
 
   updateCamera(dt) {
     if (this.camera.locked) {
+      // When camera is locked (boss fight), constrain to arena bounds
+      if (this.level.invisibleWalls) {
+        const leftBound = this.level.invisibleWalls.left * TILE;
+        const rightBound = this.level.invisibleWalls.right * TILE - VIEW_W;
+        this.camera.target = clamp(this.camera.target, leftBound, rightBound);
+      }
       this.camera.x += (this.camera.target - this.camera.x) * Math.min(1, dt * 6);
       this.updateVisibilityDamage(dt);
       return;
@@ -3162,10 +3191,17 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       // Rising slowly - small headroom
       verticalOffset = -verticalLookahead * 0.3;
     }
+    // When player has entered arena but boss not yet triggered, clamp camera to arena bounds
+    const arenaClamped = this.level.boss && this.level.entranceSealX && this.level.exitSealX &&
+      this.player.centerX >= this.level.entranceSealX * TILE && !this.bossTriggered;
+    const leftClamp = arenaClamped ? this.level.entranceSealX * TILE : 0;
+    const rightClamp = arenaClamped 
+      ? Math.max(leftClamp, this.level.exitSealX * TILE - VIEW_W) 
+      : Math.max(0, this.level.width * TILE - VIEW_W);
     const target = clamp(
       this.player.centerX - VIEW_W / 2 + lookahead,
-      0,
-      Math.max(0, this.level.width * TILE - VIEW_W)
+      leftClamp,
+      rightClamp
     );
     // Vertical target: center player vertically with offset
     // In boss arena during fight, lock camera vertically to arena floor

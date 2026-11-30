@@ -1264,24 +1264,14 @@ function appendBossArena(approach, cfg, arenaOffset, isUltimate = false) {
   // Boss arena floor
   const arenaPlatforms = [[floorLeft, floorY, floorWidth, 2]];
 
-  // Solid walls on left/right of arena (visible)
-  const wallThickness = 3;
-  const wallHeight = 12;
-  const leftWallX = floorLeft - wallThickness;
-  const rightWallX = floorRight;
-  const wallTop = floorY - wallHeight;
-
-  arenaPlatforms.push([leftWallX, wallTop, wallThickness, wallHeight + 2]);
-  arenaPlatforms.push([rightWallX, wallTop, wallThickness, wallHeight + 2]);
-
-  // Invisible walls to seal the arena (extend above visible walls)
-  const invisibleWallLeft = leftWallX;
-  const invisibleWallRight = rightWallX + wallThickness;
-  const invisibleWallTop = wallTop - 10;
-  const invisibleWallHeight = wallHeight + 12;
-
-  arenaPlatforms.push([invisibleWallLeft, invisibleWallTop, 1, invisibleWallHeight]);
-  arenaPlatforms.push([invisibleWallRight - 1, invisibleWallTop, 1, invisibleWallHeight]);
+  // INVISIBLE WALLS - vertical barriers that seal the arena during boss fight
+  // Positioned at entranceSealX and exitSealX so player can enter/exit before fight starts
+  const entranceSealX = floorLeft + 2;
+  const exitSealX = floorRight - 2;
+  const invisibleWallTop = floorY - 15;
+  const invisibleWallHeight = 17; // Extends from floorY-15 to floorY+2
+  arenaPlatforms.push([entranceSealX, invisibleWallTop, 1, invisibleWallHeight]);
+  arenaPlatforms.push([exitSealX, invisibleWallTop, 1, invisibleWallHeight]);
 
   // Boss spawn position
   const bossX = floorLeft + Math.floor(floorWidth / 2);
@@ -1309,20 +1299,19 @@ function appendBossArena(approach, cfg, arenaOffset, isUltimate = false) {
     triggerY: floorY - 6,
     dropMinX: bossX - 2,
     dropMaxX: bossX + 2,
-    cameraX: floorLeft * TILE + 224,
+    cameraX: floorLeft * TILE - 16,
     collisionPlatforms: [[floorLeft, floorY, floorWidth, 2]],
     grandGem: [bossX, grandGemY],
     ultimate: isUltimate,
   };
 
+  // Invisible walls: activate during boss fight to seal arena horizontally and vertically
   const invisibleWalls = {
-    left: invisibleWallLeft,
-    right: invisibleWallRight - 1,
+    left: entranceSealX,
+    right: exitSealX,
     top: invisibleWallTop,
     bottom: floorY + 2,
   };
-
-  const entranceSealX = floorLeft + 2;
 
   // Merge approach with arena
   const totalWidth = arenaOffset + floorWidth;
@@ -1363,134 +1352,167 @@ function appendBossArena(approach, cfg, arenaOffset, isUltimate = false) {
   };
 }
 
-// Stage 10 (Void Core) - Two-part structure with 4 themed sections:
-// Part 1: Approach - 4 distinct sections (Outer Facility â†’ Energy Processing â†’ Collapsing Reactor â†’ Final Approach)
-// Part 2: Boss arena - sealed entrance, invisible walls, Void Core fight (3 phases)
+// Stage 10 (Void Core) - Two-part structure:
+// PART 1: Full ordinary level (like stages 1-9) with platforming, hazards, enemies
+// PART 2: Straight corridor to boss arena → sealed boss fight → straight corridor to goal
+// No shards during level - only 1 Grand Gem awarded after boss defeat
 const BOSS_STAGE = (() => {
-  const cfg = {
+  // PART 1: Generate a full ordinary level like stages 1-9
+  const part1Cfg = {
     id: 10,
-    name: "Void Core",
+    name: "Void Core - Facility Infiltration",
     theme: "gray",
-    width: BOSS_ARENA_OFFSET,
+    backdrop: "void",
+    width: 1400,
     seed: 1010,
-    hard: 0.72,
+    hard: 0.85,
+    challenge: false,
   };
   
-  const rand = mulberry(cfg.seed);
+  const part1 = buildStage(part1Cfg);
+  part1.spawn = [2, 15];
+  
+  // Remove all stars/shards from PART 1 - they'll only get the Grand Gem after boss
+  part1.stars = [];
+  
+  // PART 2: Straight corridor to boss arena
+  const BOSS_ARENA_OFFSET = part1.width + 20; // 20 tiles gap before arena
+  const BOSS_ARENA_WIDTH = 45;
+  const POST_ARENA_CORRIDOR = 30; // Straight line after boss to goal
+  const totalWidth = BOSS_ARENA_OFFSET + BOSS_ARENA_WIDTH + POST_ARENA_CORRIDOR;
+  
+  const rand = mulberry(part1Cfg.seed + 3000);
   const R = (a, b) => a + Math.floor(rand() * (b - a + 1));
-  const themePalette = PALETTES.void;
   
-  // Build 4 distinct themed sections
-  const sections = [
-    buildVoidApproachSection(cfg, 0, rand, R, themePalette),
-    buildVoidApproachSection(cfg, 1, rand, R, themePalette),
-    buildVoidApproachSection(cfg, 2, rand, R, themePalette),
-    buildVoidApproachSection(cfg, 3, rand, R, themePalette),
-  ];
+  const floorY = 15;
+  const arenaFloorLeft = BOSS_ARENA_OFFSET;
+  const arenaFloorRight = arenaFloorLeft + BOSS_ARENA_WIDTH;
+  const postArenaRight = arenaFloorRight + POST_ARENA_CORRIDOR;
   
-  // Merge sections into approach stage
-  const approach = mergeSections(sections, cfg);
-  approach.spawn = [2, 15];
+  // Straight corridor from end of PART 1 to boss arena entrance
+  const corridorPlatforms = [[part1.width, floorY, BOSS_ARENA_OFFSET - part1.width, 2]];
   
-  // Add shards at section boundaries
-  const sectionWidth = Math.floor(cfg.width / 4);
-  [0.16, 0.34, 0.52, 0.72].forEach((f) => {
-    const tx = Math.floor(cfg.width * f);
-    const span = approach.platforms
-      .filter(([x, , w, h]) => h > 1 && w >= 2 && x < tx + 12)
-      .sort((a, b) => Math.abs(a[0] + a[2] / 2 - tx) - Math.abs(b[0] + b[2] / 2 - tx))[0];
-    if (span) approach.stars.push([span[0] + Math.floor(span[2] / 2), Math.max(2, span[1] - 1)]);
-  });
-  // Final shard at highest point
-  const highest = approach.platforms.reduce((acc, p) => (p[1] < acc[1] ? p : acc), [0, 15, 1]);
-  approach.stars.push([highest[0] + Math.floor(highest[2] / 2), highest[1] - 1]);
+// Boss arena floor
+  const arenaPlatforms = [[arenaFloorLeft, floorY, BOSS_ARENA_WIDTH, 2]];
+
+// INVISIBLE WALLS - vertical barriers that seal the arena during boss fight
+  // Positioned at entranceSealX and exitSealX so player can enter/exit before fight starts
+  const entranceSealX = arenaFloorLeft + 2;
+  const exitSealX = arenaFloorRight - 2;
+  const invisibleWallTop = floorY - 15;
+  const invisibleWallHeight = 17; // Extends from floorY-15 to floorY+2
+  arenaPlatforms.push([entranceSealX, invisibleWallTop, 1, invisibleWallHeight]);
+arenaPlatforms.push([exitSealX, invisibleWallTop, 1, invisibleWallHeight]);
+
+  // Straight corridor from boss arena exit to goal
+  const exitCorridorPlatforms = [[arenaFloorRight, floorY, POST_ARENA_CORRIDOR, 2]];
+
+  // Boss spawn position
+  const bossX = arenaFloorLeft + Math.floor(BOSS_ARENA_WIDTH / 2);
+  const bossY = floorY;
+  const minX = arenaFloorLeft + 4;
+  const maxX = arenaFloorRight - 4;
+  const arenaMinX = arenaFloorLeft + 2;
+  const arenaMaxX = arenaFloorRight - 2;
   
-  // Add ammo crates
-  const spanAt = (tx) => approach.platforms.find(([x, y, w, h]) => h > 1 && tx >= x && tx <= x + w - 1 && w > 3);
-  for (let tx = 24; tx < cfg.width - 16; tx += 70) {
-    const span = spanAt(tx);
-    if (span) approach.ammo.push([tx, span[1] - 1]);
-  }
+  // Checkpoint before boss (at end of approach corridor)
+  const arenaCheckpoints = [[arenaFloorLeft - 6, floorY - 1]];
   
-  // Add fruits
-  const spawnFruitCount = Math.max(4, Math.min(8, Math.floor(cfg.width / 210)));
-  for (let i = 0; i < spawnFruitCount; i += 1) {
-    const tx = 18 + Math.floor(((cfg.width - 36) * (i + 1)) / (spawnFruitCount + 1));
-    const span = spanAt(tx);
-    if (span) approach.fruits.push([tx, span[1] - 1]);
-  }
+  // Grand Gem position - ONLY appears after boss is defeated
+  const grandGemY = floorY - 4;
+  const arenaStars = [[bossX, grandGemY - 1]]; // Will be shown after boss death
   
-  // Clearance pass
-  for (let i = approach.platforms.length - 1; i >= 0; i -= 1) {
-    const [px, py, pw, ph = 1] = approach.platforms[i];
-    if (ph >= 2) continue;
-    const pinches = approach.platforms.some(
-      (span) => px < span[0] + span[2] && px + pw > span[0] && py > span[1] - 5 && py < span[1]
-    );
-    if (pinches) approach.platforms.splice(i, 1);
-  }
-  
-  // Unbury items
-  const solidSet = new Set();
-  approach.platforms.forEach(([px, py, pw, ph = 1]) => {
-    for (let ty = py; ty < py + ph; ty += 1) {
-      for (let tx = px; tx < px + pw; tx += 1) solidSet.add(`${tx},${ty}`);
-    }
-  });
-  const unbury = ([px, py]) => {
-    for (let lift = 0; lift <= 4; lift += 1) {
-      const ty = py - lift;
-      if (ty > 1 && !solidSet.has(`${px},${ty}`)) return [px, ty];
-    }
-    return [px, py];
+  // Boss configuration
+  const boss = {
+    x: bossX,
+    y: bossY,
+    minX,
+    maxX,
+    arenaMinX,
+    arenaMaxX,
+    triggerY: floorY - 6,
+    dropMinX: bossX - 2,
+    dropMaxX: bossX + 2,
+    cameraX: arenaFloorLeft * TILE + 112,
+    collisionPlatforms: [[arenaFloorLeft, floorY, BOSS_ARENA_WIDTH, 2]],
+    grandGem: [bossX, grandGemY],
+    ultimate: false,
   };
-  approach.ammo.forEach((crate, index) => { approach.ammo[index] = unbury(crate); });
-  approach.fruits.forEach((fruit, index) => { approach.fruits[index] = unbury(fruit); });
-  approach.stars.forEach((star, index) => {
-    if (!solidSet.has(`${star[0]},${star[1]}`)) return;
-    for (let radius = 1; radius <= 5; radius += 1) {
-      const found = [
-        [star[0] + radius, star[1]],
-        [star[0] - radius, star[1]],
-        [star[0], star[1] - radius],
-      ].find(([x2, y2]) => y2 > 1 && !solidSet.has(`${x2},${y2}`));
-      if (found) { approach.stars[index] = found; break; }
-    }
-  });
+
+  // Invisible walls: activate during boss fight to seal arena horizontally and vertically
+  const invisibleWalls = {
+    left: entranceSealX,
+    right: exitSealX,
+    top: invisibleWallTop,
+    bottom: floorY + 2,
+  };
   
-  // Tutorials
-  const texts = TUTORIALS[cfg.id] || TUTORIALS[1];
-  approach.tutorials = [
-    { x: 3, y: 11, w: 3, h: 4, ...texts[0] },
-    { x: Math.floor(cfg.width * 0.32), y: 8, w: 3, h: 7, ...(texts[1] || texts[0]) },
-    { x: Math.floor(cfg.width * 0.63), y: 8, w: 3, h: 7, ...(texts[2] || texts[0]) },
-  ];
-  
-  // Final checkpoint before boss
-  approach.checkpoints.push([cfg.width - 10, 15]);
-  
-  return appendBossArena(approach, { id: 10, name: "Void Core", theme: "gray", backdrop: "void" }, BOSS_ARENA_OFFSET);
+  // Merge everything
+  return {
+    id: part1Cfg.id,
+    name: part1Cfg.name,
+    theme: part1Cfg.theme,
+    backdrop: part1Cfg.backdrop,
+    width: totalWidth,
+    height: ROWS,
+    spawn: part1.spawn,
+    platforms: [...part1.platforms, ...corridorPlatforms, ...arenaPlatforms, ...exitCorridorPlatforms],
+    movers: [...part1.movers],
+    trapSpikes: [...part1.trapSpikes],
+    spikes: [...part1.spikes],
+    saws: [...part1.saws],
+    enemies: [...part1.enemies],
+    stars: [...part1.stars, ...arenaStars], // Empty from part1, only grandGem in arena
+    coins: [...part1.coins],
+    ammo: [...part1.ammo],
+    fruits: [...part1.fruits],
+    challenge: Boolean(part1Cfg.challenge),
+    checkpoints: [...part1.checkpoints, ...arenaCheckpoints],
+    exit: [totalWidth - 4, floorY],
+    tutorials: part1.tutorials,
+    secretOf: null,
+    starOf: null,
+    ability: null,
+    reward: null,
+    starCurrency: false,
+    accent: STAGE_ACCENTS[part1Cfg.id] || "#ff668f",
+    boss,
+    invisibleWalls,
+    entranceSealX,
+    exitSealX,
+    isThreePart: false,
+    // Custom flag for grand gem logic
+    grandGemOnlyAfterBoss: true,
+    part1EndX: part1.width,
+    arenaStartX: arenaFloorLeft,
+    arenaEndX: arenaFloorRight,
+    postArenaStartX: arenaFloorRight,
+  };
 })();
 
 // Secret Stage 18 (Vault: Resonance Deep) - Two-part structure with 4 themed sections:
-// Part 1: Approach - 4 distinct sections (Dimensional Entrance â†’ Floating Ruins â†’ Corrupted Crystal Fields â†’ Eclipse Gate)
-// Part 2: Boss arena - sealed entrance, invisible walls, Eclipse Heart fight (ultimate boss)
+// PART 1: Full approach level with 4 distinct themed sections (Dimensional Entrance → Floating Ruins → Corrupted Crystal Fields → Eclipse Gate)
+// PART 2: Straight corridor to boss arena → sealed boss fight (Eclipse Heart) → straight corridor to goal
+// 5 Shards during PART 1, 1 Grand Gem awarded only after boss defeat
 const SECRET_STAGE_18 = (() => {
+  // PART 1: Build 4 distinct themed sections as a full approach level
   const cfg = {
     id: 18,
     name: "Vault: Resonance Deep",
     theme: "cyan",
+    backdrop: "eclipse",
     width: 480,
     seed: 1818,
     hard: 0.92,
     starOf: 6,
     reward: "ORBS",
+    challenge: false,
   };
-  
+
   const rand = mulberry(cfg.seed);
   const R = (a, b) => a + Math.floor(rand() * (b - a + 1));
   const themePalette = PALETTES.eclipse;
-  
+
   // Build 4 distinct themed sections
   const sections = [
     buildEclipseApproachSection(cfg, 0, rand, R, themePalette),
@@ -1498,49 +1520,49 @@ const SECRET_STAGE_18 = (() => {
     buildEclipseApproachSection(cfg, 2, rand, R, themePalette),
     buildEclipseApproachSection(cfg, 3, rand, R, themePalette),
   ];
-  
+
   // Merge sections into approach stage
-  const approach = mergeSections(sections, cfg);
-  approach.spawn = [2, 15];
-  
+  const part1 = mergeSections(sections, cfg);
+  part1.spawn = [2, 15];
+
   // Add shards at section boundaries (5 shards total for secret stage)
   const sectionWidth = Math.floor(cfg.width / 4);
   [0.12, 0.3, 0.5, 0.7, 0.88].forEach((f) => {
     const tx = Math.floor(cfg.width * f);
-    const span = approach.platforms
+    const span = part1.platforms
       .filter(([x, , w, h]) => h > 0 && w >= 2 && x < tx + 12)
       .sort((a, b) => Math.abs(a[0] + a[2] / 2 - tx) - Math.abs(b[0] + b[2] / 2 - tx))[0];
-    if (span) approach.stars.push([span[0] + Math.floor(span[2] / 2), Math.max(2, span[1] - 1)]);
+    if (span) part1.stars.push([span[0] + Math.floor(span[2] / 2), Math.max(2, span[1] - 1)]);
   });
-  
+
   // Add ammo crates
-  const spanAt = (tx) => approach.platforms.find(([x, y, w, h]) => h > 0 && tx >= x && tx <= x + w - 1 && w > 3);
+  const spanAt = (tx) => part1.platforms.find(([x, y, w, h]) => h > 0 && tx >= x && tx <= x + w - 1 && w > 3);
   for (let tx = 24; tx < cfg.width - 16; tx += 60) {
     const span = spanAt(tx);
-    if (span) approach.ammo.push([tx, span[1] - 1]);
+    if (span) part1.ammo.push([tx, span[1] - 1]);
   }
-  
+
   // Add fruits
   const spawnFruitCount = Math.max(5, Math.min(10, Math.floor(cfg.width / 180)));
   for (let i = 0; i < spawnFruitCount; i += 1) {
     const tx = 18 + Math.floor(((cfg.width - 36) * (i + 1)) / (spawnFruitCount + 1));
     const span = spanAt(tx);
-    if (span) approach.fruits.push([tx, span[1] - 1]);
+    if (span) part1.fruits.push([tx, span[1] - 1]);
   }
-  
+
   // Clearance pass
-  for (let i = approach.platforms.length - 1; i >= 0; i -= 1) {
-    const [px, py, pw, ph = 1] = approach.platforms[i];
+  for (let i = part1.platforms.length - 1; i >= 0; i -= 1) {
+    const [px, py, pw, ph = 1] = part1.platforms[i];
     if (ph >= 2) continue;
-    const pinches = approach.platforms.some(
+    const pinches = part1.platforms.some(
       (span) => px < span[0] + span[2] && px + pw > span[0] && py > span[1] - 5 && py < span[1]
     );
-    if (pinches) approach.platforms.splice(i, 1);
+    if (pinches) part1.platforms.splice(i, 1);
   }
-  
+
   // Unbury items
   const solidSet = new Set();
-  approach.platforms.forEach(([px, py, pw, ph = 1]) => {
+  part1.platforms.forEach(([px, py, pw, ph = 1]) => {
     for (let ty = py; ty < py + ph; ty += 1) {
       for (let tx = px; tx < px + pw; tx += 1) solidSet.add(`${tx},${ty}`);
     }
@@ -1552,9 +1574,9 @@ const SECRET_STAGE_18 = (() => {
     }
     return [px, py];
   };
-  approach.ammo.forEach((crate, index) => { approach.ammo[index] = unbury(crate); });
-  approach.fruits.forEach((fruit, index) => { approach.fruits[index] = unbury(fruit); });
-  approach.stars.forEach((star, index) => {
+  part1.ammo.forEach((crate, index) => { part1.ammo[index] = unbury(crate); });
+  part1.fruits.forEach((fruit, index) => { part1.fruits[index] = unbury(fruit); });
+  part1.stars.forEach((star, index) => {
     if (!solidSet.has(`${star[0]},${star[1]}`)) return;
     for (let radius = 1; radius <= 5; radius += 1) {
       const found = [
@@ -1562,22 +1584,131 @@ const SECRET_STAGE_18 = (() => {
         [star[0] - radius, star[1]],
         [star[0], star[1] - radius],
       ].find(([x2, y2]) => y2 > 1 && !solidSet.has(`${x2},${y2}`));
-      if (found) { approach.stars[index] = found; break; }
+      if (found) { part1.stars[index] = found; break; }
     }
   });
-  
+
   // Tutorials
   const texts = TUTORIALS[cfg.id] || TUTORIALS[1];
-  approach.tutorials = [
+  part1.tutorials = [
     { x: 3, y: 11, w: 3, h: 4, ...texts[0] },
     { x: Math.floor(cfg.width * 0.32), y: 8, w: 3, h: 7, ...(texts[1] || texts[0]) },
     { x: Math.floor(cfg.width * 0.63), y: 8, w: 3, h: 7, ...(texts[2] || texts[0]) },
   ];
-  
-  // Final checkpoint before boss
-  approach.checkpoints.push([cfg.width - 8, 14]);
-  
-  return appendBossArena(approach, { id: 18, name: "Vault: Resonance Deep", theme: "cyan", backdrop: "eclipse", starOf: 6, reward: "ORBS" }, 480, true);
+
+  // PART 2: Straight corridor to boss arena → sealed arena → straight corridor to goal
+  const BOSS_ARENA_OFFSET = part1.width + 20; // 20 tiles gap before arena
+  const BOSS_ARENA_WIDTH = 45;
+  const POST_ARENA_CORRIDOR = 30; // Straight line after boss to goal
+  const totalWidth = BOSS_ARENA_OFFSET + BOSS_ARENA_WIDTH + POST_ARENA_CORRIDOR;
+
+  const rand2 = mulberry(cfg.seed + 3000);
+  const R2 = (a, b) => a + Math.floor(rand2() * (b - a + 1));
+
+  const floorY = 15;
+  const arenaFloorLeft = BOSS_ARENA_OFFSET;
+  const arenaFloorRight = arenaFloorLeft + BOSS_ARENA_WIDTH;
+  const postArenaRight = arenaFloorRight + POST_ARENA_CORRIDOR;
+
+  // Straight corridor from end of PART 1 to boss arena entrance
+  const corridorPlatforms = [[part1.width, floorY, BOSS_ARENA_OFFSET - part1.width, 2]];
+
+// Boss arena floor
+  const arenaPlatforms = [[arenaFloorLeft, floorY, BOSS_ARENA_WIDTH, 2]];
+
+// INVISIBLE WALLS - vertical barriers that seal the arena during boss fight
+  // Positioned at entranceSealX and exitSealX so player can enter/exit before fight starts
+  const entranceSealX = arenaFloorLeft + 2;
+  const exitSealX = arenaFloorRight - 2;
+  const invisibleWallTop = floorY - 15;
+  const invisibleWallHeight = 17; // Extends from floorY-15 to floorY+2
+  arenaPlatforms.push([entranceSealX, invisibleWallTop, 1, invisibleWallHeight]);
+  arenaPlatforms.push([exitSealX, invisibleWallTop, 1, invisibleWallHeight]);
+
+  // Straight corridor from boss arena exit to goal
+  const exitCorridorPlatforms = [[arenaFloorRight, floorY, POST_ARENA_CORRIDOR, 2]];
+
+  // Boss spawn position (Eclipse Heart - ultimate)
+  const bossX = arenaFloorLeft + Math.floor(BOSS_ARENA_WIDTH / 2);
+  const bossY = floorY;
+  const minX = arenaFloorLeft + 4;
+  const maxX = arenaFloorRight - 4;
+  const arenaMinX = arenaFloorLeft + 2;
+  const arenaMaxX = arenaFloorRight - 2;
+
+  // Checkpoint before boss (at end of approach corridor)
+  const arenaCheckpoints = [[arenaFloorLeft - 6, floorY - 1]];
+
+  // Grand Gem position - ONLY appears after boss is defeated
+  const grandGemY = floorY - 4;
+  const arenaStars = [[bossX, grandGemY - 1]]; // Will be shown after boss death
+
+  // Boss configuration - Eclipse Heart (ultimate)
+  const boss = {
+    x: bossX,
+    y: bossY,
+    minX,
+    maxX,
+    arenaMinX,
+    arenaMaxX,
+    triggerY: floorY - 6,
+    dropMinX: bossX - 2,
+    dropMaxX: bossX + 2,
+    cameraX: arenaFloorLeft * TILE + 112,
+    collisionPlatforms: [[arenaFloorLeft, floorY, BOSS_ARENA_WIDTH, 2]],
+    grandGem: [bossX, grandGemY],
+    ultimate: true,
+  };
+
+  // Invisible walls: activate during boss fight to seal arena horizontally and vertically
+  const invisibleWalls = {
+    left: entranceSealX,
+    right: exitSealX,
+    top: invisibleWallTop,
+    bottom: floorY + 2,
+  };
+
+  // Merge everything
+  return {
+    id: cfg.id,
+    name: cfg.name,
+    theme: cfg.theme,
+    backdrop: cfg.backdrop,
+    width: totalWidth,
+    height: ROWS,
+    spawn: part1.spawn,
+    platforms: [...part1.platforms, ...corridorPlatforms, ...arenaPlatforms, ...exitCorridorPlatforms],
+    movers: [...part1.movers],
+    trapSpikes: [...part1.trapSpikes],
+    spikes: [...part1.spikes],
+    saws: [...part1.saws],
+    enemies: [...part1.enemies],
+    stars: [...part1.stars, ...arenaStars], // 5 shards from part1 + grandGem in arena
+    coins: [...part1.coins],
+    ammo: [...part1.ammo],
+    fruits: [...part1.fruits],
+    challenge: Boolean(cfg.challenge),
+    checkpoints: [...part1.checkpoints, ...arenaCheckpoints],
+    exit: [totalWidth - 4, floorY],
+    tutorials: part1.tutorials,
+    secretOf: cfg.secretOf || null,
+    starOf: cfg.starOf,
+    ability: null,
+    reward: cfg.reward,
+    starCurrency: false,
+    accent: STAGE_ACCENTS[cfg.id] || "#b28cff",
+    boss,
+    invisibleWalls,
+    entranceSealX,
+    exitSealX,
+    isThreePart: false,
+    // Custom flag for grand gem logic
+    grandGemOnlyAfterBoss: true,
+    part1EndX: part1.width,
+    arenaStartX: arenaFloorLeft,
+    arenaEndX: arenaFloorRight,
+    postArenaStartX: arenaFloorRight,
+  };
 })();
 
 function fiveStars(level) {
@@ -2833,22 +2964,111 @@ export function drawBoss(ctx, engine) {
   }
 
   if (boss.active) {
-    const barWidth = 76;
+    const barWidth = 64;
+    const barHeight = 3;
     const barX = Math.round(boss.x + boss.w / 2 - barWidth / 2 - camera.x);
-    const barY = dy - 9;
+    const barY = dy - 11;
     const health = Math.max(0, Math.min(1, boss.hp / boss.maxHp));
+    const phase = boss.phase;
+    const isUlt = boss.ultimate;
+    
+    // Phase colors - more threatening
+    const phaseColors = [
+      "#ff2d6b",  // Phase 1 - deep crimson
+      "#ff6b2d",  // Phase 2 - burning orange
+      "#b24cff"   // Phase 3 - void purple
+    ];
+    const phaseGlow = [
+      "rgba(255, 45, 107, 0.6)",
+      "rgba(255, 107, 45, 0.6)",
+      "rgba(178, 76, 255, 0.6)"
+    ];
+    const mainColor = phaseColors[phase - 1];
+    const glowColor = phaseGlow[phase - 1];
+    
     ctx.save();
-    ctx.fillStyle = "#05060d";
-    ctx.fillRect(barX - 2, barY - 2, barWidth + 4, 8);
-    ctx.fillStyle = "#242a48";
-    ctx.fillRect(barX, barY, barWidth, 4);
-    ctx.fillStyle = p3 ? "#7af6c8" : boss.phaseTwo ? "#ff9f45" : "#ff3d8b";
-    ctx.fillRect(barX, barY, Math.round(barWidth * health), 4);
+    
+    // Background - dark with subtle border
+    ctx.fillStyle = "#0a0a12";
+    ctx.fillRect(barX - 1, barY - 1, barWidth + 2, barHeight + 2);
+    
+    // Base track
+    ctx.fillStyle = "#1a1a2e";
+    ctx.fillRect(barX, barY, barWidth, barHeight);
+    
+    // Health segments for phase thresholds (visual markers)
+    const p1Threshold = 0.66;
+    const p2Threshold = 0.33;
+    ctx.fillStyle = "rgba(255,255,255,0.08)";
+    if (phase >= 2) {
+      const p1X = barX + Math.round(barWidth * p1Threshold);
+      ctx.fillRect(p1X, barY, 1, barHeight);
+    }
+    if (phase >= 3) {
+      const p2X = barX + Math.round(barWidth * p2Threshold);
+      ctx.fillRect(p2X, barY, 1, barHeight);
+    }
+    
+    // Main health fill with gradient
+    const fillWidth = Math.max(0, Math.round(barWidth * health));
+    if (fillWidth > 0) {
+      const gradient = ctx.createLinearGradient(barX, barY, barX + fillWidth, barY);
+      gradient.addColorStop(0, mainColor);
+      gradient.addColorStop(0.5, isUlt ? "#ff00ff" : "#ff5588");
+      gradient.addColorStop(1, "#fff");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(barX, barY, fillWidth, barHeight);
+      
+      // Inner highlight
+      ctx.fillStyle = "rgba(255,255,255,0.35)";
+      ctx.fillRect(barX, barY, fillWidth, Math.max(1, barHeight / 2));
+    }
+    
+    // Glow effect on the leading edge
+    if (fillWidth > 2 && health > 0) {
+      ctx.shadowColor = glowColor;
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = mainColor;
+      ctx.fillRect(barX + fillWidth - 2, barY, 2, barHeight);
+      ctx.shadowBlur = 0;
+    }
+    
+    // Phase indicator dots (small, menacing)
+    const dotY = barY - 4;
+    const dotColor = ["#ff2d6b", "#ff6b2d", "#b24cff"];
+    for (let i = 1; i <= 3; i++) {
+      const dotX = barX + Math.round(barWidth * (i - 1) / 2);
+      ctx.fillStyle = phase >= i ? dotColor[i - 1] : "#1a1a2e";
+      ctx.beginPath();
+      ctx.arc(dotX, dotY, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      if (phase === i) {
+        // Pulse the current phase indicator
+        const pulse = 0.6 + Math.sin(time * 8) * 0.4;
+        ctx.globalAlpha = pulse;
+        ctx.shadowColor = dotColor[i - 1];
+        ctx.shadowBlur = 6;
+        ctx.beginPath();
+        ctx.arc(dotX, dotY, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1;
+      }
+    }
+    
+    // Exoshield indicator
     if (boss.exoshield) {
       ctx.strokeStyle = "#4be3ff";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(barX - 1, barY - 1, barWidth + 2, 6);
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(barX - 2, barY - 2, barWidth + 4, barHeight + 4);
+      // Shield pulse
+      const shieldPulse = 0.5 + Math.sin(time * 12) * 0.5;
+      ctx.globalAlpha = shieldPulse * 0.4;
+      ctx.fillStyle = "#4be3ff";
+      ctx.fillRect(barX - 2, barY - 2, barWidth + 4, barHeight + 4);
+      ctx.globalAlpha = 1;
     }
+    
     ctx.restore();
   }
 }

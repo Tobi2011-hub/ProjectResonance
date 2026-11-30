@@ -17,7 +17,7 @@
  *  NOT SAFE: the export names — other files import them by name.
  * ============================================================================
  */
-import { CHALLENGE_WEAPONS, SECRET_WEAPON_REWARDS, SECRET_WEAPONS, WEAPONS } from "./weapons";
+import { CHALLENGE_WEAPONS, SECRET_WEAPON_REWARDS, SECRET_WEAPONS, WEAPONS, WEAPON_ORDER } from "./weapons";
 import { LOCKED_CHARACTERS, LOCKED_PALETTES } from "./palettes";
 import { BALANCE_VERSION, FEEL_TUNING, PLAYER_STATS, ARCADE_BALANCE, ARCADE_MODES, ARCADE_REWARDS, TIME_TRIAL_BALANCE, TRAINING_BALANCE, WEEKLY_CHALLENGE_BALANCE, MUTATOR_BALANCE, STAGE_PAR_TIMES, QUALITY_PRESETS, DEFAULT_QUALITY, WORLD_THEMES } from "../data/balance";
 import { migrateSave } from "../data/saveMigration";
@@ -1031,8 +1031,8 @@ export function drawEffects(ctx, effects, camX, camY = 0) {
     ctx.fillRect(Math.round(p.x - camX), Math.round(p.y - camY), p.size, p.size);
   });
   
-  // Draw telegraph indicators
-  drawTelegraphs(ctx, effects.telegraphs, camX);
+  // Telegraph indicators disabled - not in use
+  // drawTelegraphs(ctx, effects.telegraphs, camX);
   
   ctx.globalAlpha = 1;
 }
@@ -1322,6 +1322,16 @@ export const createDefaultSave = () => ({
   stars: emptyStars(),
   abilities: {},
   abilityLoadout: [],
+  // Stage loadout (for Challenge, Arcade, Extra Modes with weapon rules)
+  stageLoadout: {
+    primary: "buster",
+    secondary: "blade",
+    character: 0,
+    armor: { body: "#4be3ff", accent: "#ff3d8b", glow: "#fff6c9" },
+    abilityLoadout: [],
+    presets: [{}, {}, {}], // 3 presets
+    copiedFromStoryAt: null,
+  },
   collectedCoins: {},
   orbs: 0,
   unlockedCharacters: [],
@@ -1467,6 +1477,37 @@ function normalize(parsed) {
         Object.entries(save.abilities).map(([id, rank]) => ({ id, rank })),
         save.abilities
       );
+  // Migrate stageLoadout - copy from story loadout on first load if empty
+  const baseStageLoadout = base.stageLoadout;
+  const parsedStageLoadout = parsed.stageLoadout || {};
+  save.stageLoadout = {
+    primary: parsedStageLoadout.primary || baseStageLoadout.primary,
+    secondary: parsedStageLoadout.secondary || baseStageLoadout.secondary,
+    character: Number.isInteger(parsedStageLoadout.character) ? parsedStageLoadout.character : baseStageLoadout.character,
+    armor: {
+      ...baseStageLoadout.armor,
+      ...(parsedStageLoadout.armor || {}),
+    },
+    abilityLoadout: Array.isArray(parsedStageLoadout.abilityLoadout)
+      ? normalizeAbilityLoadout(parsedStageLoadout.abilityLoadout, save.abilities)
+      : baseStageLoadout.abilityLoadout,
+    presets: Array.isArray(parsedStageLoadout.presets)
+      ? parsedStageLoadout.presets.slice(0, 3).map((p) => (p && typeof p === "object" ? { ...baseStageLoadout.presets[0], ...p } : { ...baseStageLoadout.presets[0] }))
+      : baseStageLoadout.presets,
+    copiedFromStoryAt: parsedStageLoadout.copiedFromStoryAt || null,
+  };
+  // If stageLoadout is empty (first migration), copy from story loadout
+  if (!parsed.stageLoadout) {
+    save.stageLoadout = {
+      primary: save.primary,
+      secondary: save.secondary,
+      character: save.character,
+      armor: { ...save.armor },
+      abilityLoadout: [...save.abilityLoadout],
+      presets: [{}, {}, {}],
+      copiedFromStoryAt: new Date().toISOString(),
+    };
+  }
   save.stars = { ...emptyStars(), ...(parsed.stars || {}) };
   Object.keys(save.stars).forEach((key) => {
     const list = [...save.stars[key]];
@@ -1562,6 +1603,27 @@ export function writeSave(patch) {
     patch?.abilityLoadout || current.abilityLoadout,
     next.abilities
   );
+  // Handle stageLoadout updates
+  if (patch?.stageLoadout) {
+    const baseSL = createDefaultSave().stageLoadout;
+    next.stageLoadout = {
+      primary: patch.stageLoadout.primary ?? current.stageLoadout?.primary ?? baseSL.primary,
+      secondary: patch.stageLoadout.secondary ?? current.stageLoadout?.secondary ?? baseSL.secondary,
+      character: Number.isInteger(patch.stageLoadout.character) ? patch.stageLoadout.character : current.stageLoadout?.character ?? baseSL.character,
+      armor: {
+        ...baseSL.armor,
+        ...(current.stageLoadout?.armor || {}),
+        ...(patch.stageLoadout.armor || {}),
+      },
+      abilityLoadout: Array.isArray(patch.stageLoadout.abilityLoadout)
+        ? normalizeAbilityLoadout(patch.stageLoadout.abilityLoadout, next.abilities)
+        : current.stageLoadout?.abilityLoadout || baseSL.abilityLoadout,
+      presets: Array.isArray(patch.stageLoadout.presets)
+        ? patch.stageLoadout.presets.slice(0, 3).map((p, i) => (p && typeof p === "object" ? { ...baseSL.presets[i] || {}, ...p } : { ...baseSL.presets[i] || {} }))
+        : current.stageLoadout?.presets || baseSL.presets,
+      copiedFromStoryAt: patch.stageLoadout.copiedFromStoryAt ?? current.stageLoadout?.copiedFromStoryAt ?? null,
+    };
+  }
   if (patch?.collectedCoins) {
     next.collectedCoins = { ...current.collectedCoins, ...patch.collectedCoins };
   }
@@ -1576,6 +1638,39 @@ export function writeSave(patch) {
 export function hasSave() {
   const save = loadSave();
   return Boolean(save);
+}
+
+/**
+ * Get the active loadout for a stage based on mode and stage rules.
+ * Main Mode (story) uses the story loadout.
+ * Challenge, Arcade, Time Trial, Weekly, Mutator and any stage with weaponRules uses the stage loadout.
+ * @param {Object} save - Save object.
+ * @param {number} stageId - Stage ID.
+ * @param {string} mode - Game mode: "story", "challenge", "arcade", "timeTrial", "weekly", "mutator", etc.
+ * @param {Object} level - Level data (optional, for checking weaponRules).
+ * @returns {Object} Loadout object with primary, secondary, character, armor, abilityLoadout.
+ */
+export function getActiveLoadout(save, stageId, mode = "story", level = null) {
+  const useStageLoadout = mode !== "story" || (level?.weaponRules && Object.keys(level.weaponRules).length > 0);
+  if (!useStageLoadout) {
+    // Story loadout
+    return {
+      primary: save.primary,
+      secondary: save.secondary,
+      character: save.character,
+      armor: save.armor,
+      abilityLoadout: save.abilityLoadout,
+    };
+  }
+  // Stage loadout - ensure it exists (migration safety)
+  const sl = save.stageLoadout || createDefaultSave().stageLoadout;
+  return {
+    primary: sl.primary,
+    secondary: sl.secondary,
+    character: sl.character,
+    armor: sl.armor,
+    abilityLoadout: sl.abilityLoadout,
+  };
 }
 
 /**
@@ -1679,11 +1774,11 @@ export function isLevelSelectUnlocked(save) {
 
 /**
  * Mark a challenge as completed and add its emblem to the save.
- * @param {number} id - Challenge ID (1-6).
+ * @param {number} id - Challenge ID (1-24).
  * @returns {Object} Updated save object.
  */
 export function completeChallenge(id) {
-  if (!Number.isInteger(id) || id < 1 || id > 6) return loadSave();
+  if (!Number.isInteger(id) || id < 1 || id > 24) return loadSave();
   const save = loadSave() || createDefaultSave();
   const challengeEmblems = [...new Set([...(save.challengeEmblems || []), id])];
   return writeSave({ challengeEmblems });
@@ -1896,6 +1991,51 @@ export function isCharacterOwned(save, index) {
 export function isPaletteOwned(save, name) {
   if (!(name in LOCKED_PALETTES)) return true;
   return (save?.unlockedPalettes || []).includes(name);
+}
+
+/**
+ * Get allowed weapons for a stage based on weaponRules.
+ * Returns an array of owned weapons with allowed status and reason.
+ * @param {Object} save - Save object.
+ * @param {Object} level - Level data with optional weaponRules.
+ * @returns {Array} Array of {id, allowed, reason, weapon} for each owned weapon.
+ */
+export function getAllowedWeapons(save, level) {
+  const ownedWeapons = WEAPON_ORDER.filter((id) => isWeaponOwned(save, id));
+  const rules = level?.weaponRules || {};
+  
+  // No rules = everything allowed
+  if (!rules || Object.keys(rules).length === 0) {
+    return ownedWeapons.map((id) => ({ id, allowed: true, reason: "", weapon: WEAPONS[id] }));
+  }
+
+  const { allowedWeapons, allowedTypes, bannedWeapons, forcedPrimary, forcedSecondary, reason } = rules;
+
+  return ownedWeapons.map((id) => {
+    const weapon = WEAPONS[id];
+    let allowed = true;
+    let blockReason = "";
+
+    // Check banned weapons list
+    if (bannedWeapons && bannedWeapons.includes(id)) {
+      allowed = false;
+      blockReason = reason || `${weapon.name} is banned in this stage`;
+    }
+    // Check allowed weapons list (whitelist)
+    else if (allowedWeapons && allowedWeapons.length > 0 && !allowedWeapons.includes(id)) {
+      allowed = false;
+      blockReason = reason || `Only specific weapons allowed in this stage`;
+    }
+    // Check allowed types
+    else if (allowedTypes && allowedTypes.length > 0 && !allowedTypes.includes(weapon.type)) {
+      allowed = false;
+      blockReason = reason || `${weapon.type.toUpperCase()} weapons not allowed in this stage`;
+    }
+    // Forced primary/secondary (only for specific slots, handled at equip time)
+    // We don't block here, the UI will handle slot-specific forcing
+
+    return { id, allowed, reason: blockReason, weapon };
+  });
 }
 
 // Re-export arcade balance for UI pages

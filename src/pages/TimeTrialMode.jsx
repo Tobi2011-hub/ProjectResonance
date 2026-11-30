@@ -119,13 +119,9 @@ function TimeTrialMode() {
     const finalTime = runTimer;
     const isNewRecord = !personalBest || finalTime < personalBest;
     
-    if (isNewRecord) {
+if (isNewRecord) {
       const newRecord = { ...stageRecord, time: finalTime, date: Date.now(), splits: [...splits] };
       const newSave = writeSave({ stageRecords: { [stageId]: newRecord } });
-// Game phase: "run" - the main gameplay phase for time trial.
-// Displays the current stage with HUD overlay, canvas, and game state.
-// Shows stage progress, timer with milliseconds, PAR time, personal best, splits, and lives (1 life with death penalty).
-//
       setSave(newSave);
       setBestTime(finalTime);
       setGhostData({ ...newRecord, inputs: payload.ghostInputs || [] });
@@ -167,9 +163,6 @@ function TimeTrialMode() {
           level={cleanLevel}
           save={arcadeSave}
           arcade
-// Game phase: "result" - displayed when stage is complete.
-// Shows final time, PAR comparison, personal best, splits, and options to retry or go to level select.
-//
           arcadeState={{ health: arcadeSave.maxHealth, ammo: {}, lives: 1 }}
           timer={runTimer}
           score={0}
@@ -188,9 +181,6 @@ function TimeTrialMode() {
           <div className="pointer-events-auto pa-panel px-4 py-2 flex items-center gap-4">
             {/* Time Trial HUD */}
             <span className="pa-pixel text-[7px] text-[#a78bfa]">TIME TRIAL</span>
-            {/* Game phase: "setup" - displayed before the run starts.
-            Shows stage selector, loadout configuration, and options panel.
-            Players select stage, character, and weapons before starting. */}
             <span className="pa-pixel text-[8px] text-[#4be3ff]">STAGE {String(stageId).padStart(2, "0")}</span>
             <span className="pa-pixel text-[8px] text-white font-mono" style={{ color: paceColor }}>
               {String(Math.floor(runTimer / 60)).padStart(2, "0")}:{String(runTimer % 60).padStart(2, "0")}.{String(Math.floor((Date.now() % 1000) / 10)).padStart(2, "0")}
@@ -307,9 +297,6 @@ function TimeTrialMode() {
                       <option key={id} value={id} disabled={id === (slot ? primary : secondary)}>
                         {WEAPONS[id].name}{id === (slot ? primary : secondary) ? " · ALREADY PICKED" : ""}
                       </option>
-// Game phase: "setup" options panel.
-// Includes options for ghost replay, auto splits, death penalty duration, and leaderboard tier display.
-//
                     ))}
                   </select>
                 </label>
@@ -335,14 +322,11 @@ function TimeTrialMode() {
                 <label className="pa-pixel flex items-center gap-2 text-[8px] text-white cursor-pointer">
                   <input type="checkbox" checked={true} disabled className="accent-[#a78bfa]" />
                   Leaderboard: {Object.keys(TIME_TRIAL_BALANCE.leaderboardTiers).join(", ")}
-                </label>
+</label>
+                </div>
               </div>
-            {/* Game phase: "result" - stage complete screen.
-            Shows final time recorded, PAR comparison, personal best status, splits display,
-            and buttons to retry the stage or navigate to level select. */}
-            </div>
             
-            <button 
+            <button
               onClick={begin} 
               disabled={!ownedWeapons.length || primary === secondary}
               className="pa-pixel mt-7 flex min-h-12 w-full items-center justify-center gap-2 bg-[#a78bfa] px-5 py-3 text-[9px] text-[#05060d] disabled:opacity-40"

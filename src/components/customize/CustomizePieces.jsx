@@ -223,7 +223,7 @@ function WeaponIcon({ type }) {
   );
 }
 
-export function WeaponSelect({ title, value, onChange, active, types, order, lockedIds = [] }) {
+export function WeaponSelect({ title, value, onChange, active, types, order, lockedIds = [], restrictedIds = [] }) {
   return (
     <div className={`border p-3 transition-colors ${active ? "border-[#4be3ff]/70 bg-[#4be3ff]/[0.06]" : "border-[#2a2f52]"}`}>
       <p className="pa-pixel text-[8px] text-[#c6d2f2]/50">{title}</p>
@@ -232,6 +232,7 @@ export function WeaponSelect({ title, value, onChange, active, types, order, loc
           const type = types[id];
           const selected = value === id;
           const locked = lockedIds.includes(id);
+          const restricted = restrictedIds.includes(id);
           const isMelee = type.type === "melee";
           const ammoLabel = isMelee ? "∞ MELEE" : `${type.clipSize} / ${type.reserveAmmo}`;
           return (
@@ -241,7 +242,8 @@ export function WeaponSelect({ title, value, onChange, active, types, order, loc
               onClick={() => onChange(id)}
               className={`relative flex w-full items-start gap-2.5 border px-2.5 py-2 text-left transition-colors min-h-[44px] ${
                 selected ? "border-[#4be3ff] bg-[#4be3ff]/10" : "border-[#2a2f52] hover:border-[#4be3ff]/50"
-              } ${locked ? "opacity-60" : ""}`}
+              } ${locked || restricted ? "opacity-60" : ""}`}
+              disabled={locked || restricted}
             >
               <WeaponIcon type={type} />
               <span className="min-w-0 flex-1">
@@ -256,6 +258,10 @@ export function WeaponSelect({ title, value, onChange, active, types, order, loc
               {locked ? (
                 <span className="pa-pixel flex shrink-0 items-center gap-1 text-[6px] text-[#ffd166] min-h-[44px] min-w-[44px]">
                   <Lock className="h-2.5 w-2.5" /> SHOP
+                </span>
+              ) : restricted ? (
+                <span className="pa-pixel flex shrink-0 items-center gap-1 text-[6px] text-[#ff3d8b] min-h-[44px] min-w-[44px]">
+                  <Lock className="h-2.5 w-2.5" /> RESTRICTED
                 </span>
               ) : null}
             </button>

@@ -6,6 +6,17 @@
  * DEPENDS ON: src/game/core.js (ROWS, DIFFICULTY_SETTINGS).
  */
 import { ROWS, DIFFICULTY_SETTINGS } from "./core";
+
+// Ability IDs that can be restricted per challenge
+const ALL_ABILITIES = [
+  "leap", "phase", "glide", "magnet", "overdrive", "wallcling",
+  "resonantShield", "dashStrike", "energySiphon", "quickReload", "overdriveMastery", "airDash",
+  "gravityWell", "chainPulse", "voidBlink", "pulseWave", "criticalFocus", "resonanceBurst"
+];
+
+// Weapon IDs that can be restricted per challenge
+const ALL_WEAPONS = ["buster", "blade", "spread", "homing", "charge", "boomerang", "seeker", "plasma", "laser", "flamethrower", "railgun", "rocket", "grenade", "shotgun", "sniper", "minigun"];
+
 export const CHALLENGES = [
   {
     id: 1, title: "Signal Run", subtitle: "Learn the route. Keep your momentum through measured gaps.",
@@ -13,6 +24,9 @@ export const CHALLENGES = [
     segments: 30, enemyEvery: 5, hazardEvery: 6, upperEvery: 5,
     heights: [15, 14, 13, 14, 12, 13, 15, 14, 12, 13], gaps: [2, 2, 3, 2, 2, 3, 2, 2, 3, 0],
     code: "NOVA-01", accent: "#4be3ff", theme: "blue", lives: 3,
+    // Restrictions: None - all abilities/weapons available
+    restrictedAbilities: [],
+    restrictedWeapons: [],
   },
   {
     id: 2, title: "Crossfire", subtitle: "Dash is sealed. Read each landing before you commit.",
@@ -20,6 +34,8 @@ export const CHALLENGES = [
     segments: 34, enemyEvery: 4, hazardEvery: 5, upperEvery: 4,
     heights: [15, 13, 12, 14, 11, 13, 15, 12, 10, 13, 14], gaps: [2, 3, 2, 3, 2, 2, 3, 2, 3, 2, 0],
     code: "ECHO-22", accent: "#7af6c8", theme: "green", lives: 3,
+    restrictedAbilities: ["phase", "airDash"], // No dash-based abilities
+    restrictedWeapons: [],
   },
   {
     id: 3, title: "Thin Ice", subtitle: "Limited ammunition. Save shots for threats that block your route.",
@@ -27,6 +43,10 @@ export const CHALLENGES = [
     segments: 36, enemyEvery: 4, hazardEvery: 4, upperEvery: 4,
     heights: [15, 14, 11, 12, 14, 10, 13, 15, 12, 11, 14, 13], gaps: [3, 2, 3, 2, 3, 2, 2, 3, 2, 3, 0],
     code: "VOLT-33", accent: "#ffd166", theme: "blue", lives: 3,
+    restrictedAbilities: ["quickReload", "overdriveMastery"], // No reload/energy efficiency
+    restrictedWeapons: ["spread", "flamethrower", "minigun"], // High ammo consumption weapons
+    // Weapon rules: Melee only - ranged weapons waste precious ammo
+    weaponRules: { allowedTypes: ["melee"], reason: "AMMO CONSERVATION · MELEE ONLY" },
   },
   {
     id: 4, title: "No Safe Ground", subtitle: "Weapon swap is locked. Wall-kick between the rising shelves.",
@@ -34,6 +54,8 @@ export const CHALLENGES = [
     segments: 38, enemyEvery: 3, hazardEvery: 5, upperEvery: 3,
     heights: [15, 12, 10, 13, 9, 12, 15, 11, 8, 12, 14, 10], gaps: [3, 3, 2, 3, 2, 3, 3, 2, 3, 2, 0],
     code: "RIFT-44", accent: "#a78bfa", theme: "purple", lives: 2,
+    restrictedAbilities: ["magnet", "voidBlink"], // No utility movement
+    restrictedWeapons: [],
   },
   {
     id: 5, title: "Overload", subtitle: "Your abilities are offline. Route choice and timing matter.",
@@ -41,6 +63,8 @@ export const CHALLENGES = [
     segments: 40, enemyEvery: 3, hazardEvery: 4, upperEvery: 3,
     heights: [15, 12, 9, 11, 14, 10, 8, 12, 15, 11, 9, 13, 10], gaps: [3, 2, 3, 3, 2, 3, 2, 3, 3, 2, 0],
     code: "FLUX-55", accent: "#ff8a3d", theme: "yellow", lives: 2,
+    restrictedAbilities: ALL_ABILITIES, // ALL abilities disabled
+    restrictedWeapons: [],
   },
   {
     id: 6, title: "Last Resonance", subtitle: "One final push: no dash, no abilities, and a narrow margin for error.",
@@ -49,6 +73,8 @@ export const CHALLENGES = [
     segments: 44, enemyEvery: 3, hazardEvery: 3, upperEvery: 3,
     heights: [15, 12, 9, 13, 10, 8, 12, 15, 11, 9, 13, 10, 8, 12], gaps: [3, 3, 2, 3, 2, 3, 3, 2, 3, 2, 3, 0],
     code: "ZENITH-66", accent: "#ff3d8b", theme: "pink", lives: 2,
+    restrictedAbilities: ALL_ABILITIES,
+    restrictedWeapons: ["spread", "flamethrower", "rocket", "grenade", "shotgun", "minigun"],
   },
 
   // --- Phase 3C: Enemy-Role Specialized Challenges (7-12) ---
@@ -61,6 +87,10 @@ export const CHALLENGES = [
     enemyPool: ["rusher", "rusher", "rusher", "tank"], // Weighted: mostly rushers, occasional tank
     affixChance: 0.1, // 10% chance for elite affix
     code: "PATROL-07", accent: "#ff5a6e", theme: "red", lives: 3,
+    restrictedAbilities: ["glide", "airDash"], // Ground-focused
+    restrictedWeapons: ["sniper", "railgun"], // Long-range precision not needed
+    // Weapon rules: Melee only - rushers close distance fast
+    weaponRules: { allowedTypes: ["melee"], reason: "CLOSE QUARTERS · MELEE ONLY" },
   },
   {
     id: 8, title: "Phase Shift", subtitle: "Shields cycle. Strike only when the guard drops.",
@@ -71,6 +101,8 @@ export const CHALLENGES = [
     enemyPool: ["shielded", "shielded", "rusher", "flyer"],
     affixChance: 0.15,
     code: "PHASE-08", accent: "#4be3ff", theme: "cyan", lives: 3,
+    restrictedAbilities: ["resonantShield", "wallcling"], // Shield-focused
+    restrictedWeapons: ["spread", "flamethrower"], // Low penetration
   },
   {
     id: 9, title: "High Ground", subtitle: "Flyers dominate the upper path. Anti-air or go low.",
@@ -82,6 +114,10 @@ export const CHALLENGES = [
     upperPathEnemyMult: 2.0, // Double enemies on upper routes
     affixChance: 0.12,
     code: "HIGH-09", accent: "#a78bfa", theme: "purple", lives: 3,
+    restrictedAbilities: ["magnet", "energySiphon"], // Ground utility
+    restrictedWeapons: ["blade", "boomerang", "seeker"], // Short-range
+    // Weapon rules: Ranged only - flyers stay out of melee reach
+    weaponRules: { allowedTypes: ["beam", "projectile", "guided", "explosive"], reason: "ANTI-AIR · RANGED ONLY" },
   },
   {
     id: 10, title: "Crosshair Alley", subtitle: "Marksmen cover every angle. Move between telegraphs.",
@@ -93,6 +129,10 @@ export const CHALLENGES = [
     telegraphOnly: true, // Enemies only attack via telegraph (no contact)
     affixChance: 0.2,
     code: "SIGHT-10", accent: "#ffd166", theme: "yellow", lives: 2,
+    restrictedAbilities: ["wallcling", "airDash"], // No wall/air utility
+    restrictedWeapons: ["shotgun", "flamethrower", "grenade"], // Short-range
+    // Weapon rules: Precision weapons only - marksmen demand accuracy
+    weaponRules: { allowedWeapons: ["buster", "rail", "seeker", "sniper", "cyclone", "lance", "stormfork", "thornbow", "frostbell", "sunlance", "astralcore"], reason: "PRECISION REQUIRED · MARKSMAN WEAPONS ONLY" },
   },
   {
     id: 11, title: "Healer's Gauntlet", subtitle: "Medics sustain the horde. Focus fire the support first.",
@@ -104,6 +144,10 @@ export const CHALLENGES = [
     supportPriority: true, // Support enemies spawn in pairs
     affixChance: 0.18,
     code: "MEDIC-11", accent: "#7af6c8", theme: "green", lives: 2,
+    restrictedAbilities: ["resonantShield", "overdriveMastery"], // Defensive/sustain
+    restrictedWeapons: ["spread", "seeker", "homing"], // Low single-target damage
+    // Weapon rules: High burst damage required to kill medics before they heal
+    weaponRules: { allowedTypes: ["beam", "explosive", "projectile"], reason: "BURST DAMAGE REQUIRED · NO SUSTAIN WEAPONS" },
   },
   {
     id: 12, title: "Detonation Protocol", subtitle: "Bombers rush in. Parry, dodge, or clear the blast zone.",
@@ -115,6 +159,10 @@ export const CHALLENGES = [
     explosiveSpeedMult: 1.3, // Bombers charge faster
     affixChance: 0.25,
     code: "BLAST-12", accent: "#ff8a3d", theme: "orange", lives: 2,
+    restrictedAbilities: ["magnet", "energySiphon", "quickReload"], // No utility
+    restrictedWeapons: ["spread", "flamethrower", "shotgun"], // Close-range risky
+    // Weapon rules: No explosives - bombers will chain react
+    weaponRules: { bannedWeapons: ["grenade", "mortar", "plasma", "spread"], reason: "EXPLOSIVE HAZARD · NO EXPLOSIVES" },
   },
 
   // --- Phase 3C: Advanced Challenges (13-18) ---
@@ -128,6 +176,10 @@ export const CHALLENGES = [
     summonerMaxSummons: 3, // Increased from default 2
     affixChance: 0.2,
     code: "CONDUIT-13", accent: "#c084fc", theme: "violet", lives: 2,
+    restrictedAbilities: ["gravityWell", "chainPulse", "voidBlink"], // Anti-summoner tools
+    restrictedWeapons: ["seeker", "homing", "plasma"], // Tracking weapons
+    // Weapon rules: Precision weapons to target summoners first
+    weaponRules: { allowedWeapons: ["buster", "rail", "sniper", "lance", "cyclone", "stormfork", "thornbow", "frostbell", "sunlance", "astralcore"], reason: "PRECISION REQUIRED · TARGET SUMMONERS FIRST" },
   },
   {
     id: 14, title: "Elite Vanguard", subtitle: "Every enemy carries an affix. Adapt or fall.",
@@ -140,6 +192,10 @@ export const CHALLENGES = [
     affixPool: ["armored", "regenerating", "explosive", "shielded", "swift", "berserk"],
     affixChance: 1.0,
     code: "ELITE-14", accent: "#fff", theme: "white", lives: 2,
+    restrictedAbilities: ["magnet", "energySiphon", "quickReload", "overdriveMastery"], // Utility only
+    restrictedWeapons: [],
+    // Weapon rules: Versatile loadout needed - no restrictions but all types useful
+    weaponRules: { allowedTypes: ["beam", "projectile", "guided", "explosive", "melee", "boomerang"], reason: "ALL WEAPON TYPES VIABLE · ADAPT TO AFFIXES" },
   },
   {
     id: 15, title: "Boss Rush: Phase One", subtitle: "Face the Void Core's first phase. Learn the dance.",
@@ -148,6 +204,10 @@ export const CHALLENGES = [
     heights: [15], gaps: [0],
     boss: "voidCore", bossPhase: 1, // Only phase 1 attacks
     code: "RUSH-15", accent: "#ff3d8b", theme: "pink", lives: 1,
+    restrictedAbilities: ["magnet", "energySiphon", "quickReload"], // Boss-focused
+    restrictedWeapons: [],
+    // Weapon rules: Sustained damage for boss fight
+    weaponRules: { allowedTypes: ["beam", "projectile", "guided"], reason: "BOSS FIGHT · SUSTAINED DPS REQUIRED" },
   },
   {
     id: 16, title: "Boss Rush: Phase Two", subtitle: "Shield up. Teleport in. The pattern changes.",
@@ -156,6 +216,10 @@ export const CHALLENGES = [
     heights: [15], gaps: [0],
     boss: "voidCore", bossPhase: 2, // Phases 1-2
     code: "RUSH-16", accent: "#a78bfa", theme: "purple", lives: 1,
+    restrictedAbilities: ["magnet", "energySiphon", "wallcling", "airDash"],
+    restrictedWeapons: ["blade", "boomerang", "shotgun", "flamethrower"],
+    // Weapon rules: High penetration needed for shield phase
+    weaponRules: { allowedTypes: ["beam", "explosive", "projectile"], reason: "SHIELD PHASE · PENETRATION REQUIRED" },
   },
   {
     id: 17, title: "Boss Rush: Full Cycle", subtitle: "All three phases. No checkpoints. One life.",
@@ -164,6 +228,10 @@ export const CHALLENGES = [
     heights: [15], gaps: [0],
     boss: "voidCore", bossPhase: 3, // All phases
     code: "RUSH-17", accent: "#7c3aed", theme: "deep-purple", lives: 1,
+    restrictedAbilities: ["magnet", "energySiphon", "quickReload", "wallcling", "airDash", "dashStrike"],
+    restrictedWeapons: ["blade", "boomerang", "spread", "shotgun", "flamethrower", "grenade"],
+    // Weapon rules: Maximum DPS - limited to highest damage weapons
+    weaponRules: { allowedWeapons: ["buster", "rail", "sniper", "lance", "cyclone", "stormfork", "thornbow", "frostbell", "sunlance", "astralcore", "plasma", "mortar"], reason: "MAXIMUM DPS REQUIRED · ONE LIFE" },
   },
   {
     id: 18, title: "Eclipse Heart", subtitle: "The ultimate boss. Four phases. Maximum telegraph pressure.",
@@ -173,6 +241,10 @@ export const CHALLENGES = [
     boss: "eclipseHeart", bossPhase: 4,
     ultimate: true,
     code: "ECLIPSE-18", accent: "#0ea5e9", theme: "sky", lives: 1,
+    restrictedAbilities: ["magnet", "energySiphon", "quickReload", "wallcling", "airDash", "dashStrike", "gravityWell"],
+    restrictedWeapons: ["blade", "boomerang", "spread", "shotgun", "flamethrower", "grenade", "seeker", "homing"],
+    // Weapon rules: Only the ultimate weapons can pierce the void
+    weaponRules: { allowedWeapons: ["buster", "rail", "sniper", "lance", "cyclone", "stormfork", "thornbow", "frostbell", "sunlance", "astralcore", "plasma", "mortar", "nova", "voidBuster"], reason: "ULTIMATE BOSS · ONLY THE STRONGEST WEAPONS" },
   },
 
   // --- Phase 3C: Difficulty-Gated Challenges (19-24) ---
@@ -183,6 +255,10 @@ export const CHALLENGES = [
     heights: [15, 14, 13, 14, 12, 13, 15, 14], gaps: [2, 2, 3, 2, 2, 3, 2, 0],
     difficultyLock: "easy", // Only available on Easy+
     code: "NOVA-EZ", accent: "#4be3ff", theme: "blue", lives: 4,
+    restrictedAbilities: [],
+    restrictedWeapons: [],
+    // Weapon rules: Practice mode - all weapons allowed
+    weaponRules: { allowedTypes: ["beam", "projectile", "guided", "explosive", "melee", "boomerang"], reason: "PRACTICE MODE · ALL WEAPONS ALLOWED" },
   },
   {
     id: 20, title: "Crossfire [Hard]", subtitle: "Dash sealed, tighter telegraphs, armored elites.",
@@ -193,6 +269,10 @@ export const CHALLENGES = [
     forcedAffix: true, affixPool: ["armored", "shielded"],
     difficultyLock: "hard", // Only available on Hard+
     code: "ECHO-HD", accent: "#7af6c8", theme: "green", lives: 2,
+    restrictedAbilities: ["phase", "airDash", "dashStrike"],
+    restrictedWeapons: [],
+    // Weapon rules: Armored enemies need penetration
+    weaponRules: { allowedTypes: ["beam", "explosive", "guided"], reason: "ARMORED ELITES · PENETRATION REQUIRED" },
   },
   {
     id: 21, title: "Thin Ice [Nightmare]", subtitle: "No reload, minimal ammo, regenerating enemies.",
@@ -203,6 +283,10 @@ export const CHALLENGES = [
     forcedAffix: true, affixPool: ["regenerating", "swift"],
     difficultyLock: "nightmare",
     code: "VOLT-NM", accent: "#ffd166", theme: "gold", lives: 1,
+    restrictedAbilities: ["quickReload", "overdriveMastery", "energySiphon", "magnet"],
+    restrictedWeapons: ["spread", "flamethrower", "minigun", "rocket", "grenade", "shotgun"],
+    // Weapon rules: Ammo conservation - only efficient weapons
+    weaponRules: { allowedTypes: ["beam", "melee", "boomerang"], reason: "NO RELOAD · AMMO CONSERVATION CRITICAL" },
   },
   {
     id: 22, title: "No Safe Ground [Hard]", subtitle: "Swap locked, swift enemies, exoshield phase.",
@@ -213,6 +297,10 @@ export const CHALLENGES = [
     forcedAffix: true, affixPool: ["swift", "berserk", "explosive"],
     difficultyLock: "hard",
     code: "RIFT-HD", accent: "#a78bfa", theme: "purple", lives: 1,
+    restrictedAbilities: ["magnet", "voidBlink", "glide", "airDash"],
+    restrictedWeapons: [],
+    // Weapon rules: Flyers and swift enemies - need homing/guided
+    weaponRules: { allowedTypes: ["guided", "beam", "projectile"], reason: "SWIFT FLYERS · GUIDED WEAPONS RECOMMENDED" },
   },
   {
     id: 23, title: "Overload [Nightmare]", subtitle: "No abilities, berserk tanks, gravity wells.",
@@ -223,6 +311,10 @@ export const CHALLENGES = [
     forcedAffix: true, affixPool: ["berserk", "armored", "regenerating"],
     difficultyLock: "nightmare",
     code: "FLUX-NM", accent: "#ff8a3d", theme: "orange", lives: 1,
+    restrictedAbilities: ALL_ABILITIES,
+    restrictedWeapons: ["blade", "boomerang", "spread", "shotgun", "flamethrower", "grenade"],
+    // Weapon rules: No abilities, high damage tanks - max DPS
+    weaponRules: { allowedWeapons: ["buster", "rail", "sniper", "lance", "cyclone", "stormfork", "thornbow", "frostbell", "sunlance", "astralcore", "plasma", "mortar"], reason: "NO ABILITIES · MAX DPS REQUIRED" },
   },
   {
     id: 24, title: "Last Resonance [Nightmare]", subtitle: "Ultimate test. No dash, no abilities, all affixes active.",
@@ -234,6 +326,10 @@ export const CHALLENGES = [
     forcedAffix: true, affixPool: ["armored", "regenerating", "explosive", "shielded", "swift", "berserk"],
     difficultyLock: "nightmare",
     code: "ZENITH-NM", accent: "#ff3d8b", theme: "pink", lives: 1,
+    restrictedAbilities: ALL_ABILITIES,
+    restrictedWeapons: ["spread", "flamethrower", "rocket", "grenade", "shotgun", "minigun", "blade", "boomerang", "seeker", "homing"],
+    // Weapon rules: Ultimate challenge - only the strongest weapons
+    weaponRules: { allowedWeapons: ["buster", "rail", "sniper", "lance", "cyclone", "stormfork", "thornbow", "frostbell", "sunlance", "astralcore", "plasma", "mortar", "nova", "voidBuster"], reason: "ULTIMATE TEST · ONLY THE STRONGEST SURVIVE" },
   },
 ];
 
@@ -402,13 +498,19 @@ export function getChallengeLevel(id) {
     boss: bossConfig,
     secretOf: null,
     starOf: null,
-    // Pass through challenge modifiers
+    // Pass through challenge modifiers including restrictions
     challengeModifiers: {
       telegraphOnly: trial.telegraphOnly,
       upperPathEnemyMult: trial.upperPathEnemyMult,
       supportPriority: trial.supportPriority,
       explosiveSpeedMult: trial.explosiveSpeedMult,
       summonerMaxSummons: trial.summonerMaxSummons,
+      // Ability/weapon restrictions for loadout enforcement
+      restrictedAbilities: trial.restrictedAbilities || [],
+      restrictedWeapons: trial.restrictedWeapons || [],
+      noAbilities: trial.noAbilities || false,
+      // Weapon rules for stage loadout screen
+      weaponRules: trial.weaponRules || null,
     },
   };
 }

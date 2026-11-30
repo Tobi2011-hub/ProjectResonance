@@ -1,10 +1,10 @@
 /**
  * GAME HUD — compact tactical overlay. Everything is drawn from engine.buildHud():
  * HP, lives, resonance shards, ammo, coins, boss health, dash pips and loadout.
- * Includes mini-map, HEAL indicator, debug FPS overlay, and temporary control hints.
+ * Repositioned per user layout requirements.
  */
 import { useEffect, useState } from "react";
-import { Coins, Gem, Heart, RotateCcw, Shield, Clock3, Trophy, Star, Zap, Radio, Gauge, Keyboard, Monitor, Map, Activity } from "lucide-react";
+import { Coins, Gem, Heart, RotateCcw, Shield, Clock3, Trophy, Zap, Radio, Gauge, Keyboard, Monitor, Activity, Diamond } from "lucide-react";
 import PixelFontText from "@/components/game/PixelFontText";
 import WeaponSprite from "@/components/game/WeaponSprite";
 import { ABILITIES, WEAPONS } from "@/game/core";
@@ -13,96 +13,130 @@ function Pip({ on, className = "" }) {
   return <span className={`h-1.5 w-3 ${on ? "bg-[#4be3ff]" : "bg-white/15"} ${className}`} />;
 }
 
-// Mini-map component - shows player position in level
-function MiniMap({ playerX, playerY, levelWidth, levelHeight, accent, bossVisible, bossX, bossY, width = 120, height = 60 }) {
-  if (!levelWidth || !levelHeight) return null;
-  
-  const mapScaleX = width / levelWidth;
-  const mapScaleY = height / levelHeight;
-  const playerMapX = Math.max(2, Math.min(width - 2, (playerX || 0) * mapScaleX));
-  const playerMapY = Math.max(2, Math.min(height - 2, (playerY || 0) * mapScaleY));
-  const bossMapX = bossVisible && bossX ? Math.max(2, Math.min(width - 2, bossX * mapScaleX)) : null;
-  const bossMapY = bossVisible && bossY ? Math.max(2, Math.min(height - 2, bossY * mapScaleY)) : null;
-  
-  return (
-    <div className="relative border bg-[#060a16]/80" style={{ borderColor: `${accent}55`, width, height }}>
-      <span className="absolute -left-px -top-px h-1.5 w-1.5 border-l border-t" style={{ borderColor: accent }} />
-      <span className="absolute -bottom-px -right-px h-1.5 w-1.5 border-b border-r" style={{ borderColor: accent }} />
-      {/* Level background */}
-      <div className="absolute inset-0 bg-gradient-to-r from-[#0a0d1c] to-[#060a16]" />
-      {/* Player position */}
-      <div
-        className="absolute rounded-full animate-pulse"
-        style={{
-          left: playerMapX - 3,
-          top: playerMapY - 3,
-          width: 6,
-          height: 6,
-          background: accent,
-          boxShadow: `0 0 8px ${accent}`,
-          zIndex: 10,
-        }}
-        title="Player"
-      />
-      {/* Boss position */}
-      {bossVisible && bossMapX !== null && bossMapY !== null && (
-        <div
-          className="absolute rounded-full animate-pulse"
-          style={{
-            left: bossMapX - 4,
-            top: bossMapY - 4,
-            width: 8,
-            height: 8,
-            background: "#ff3d8b",
-            boxShadow: "0 0 10px #ff3d8b",
-            border: "2px solid #fff",
-            zIndex: 10,
-          }}
-          title="Boss"
-        />
-      )}
-      {/* Direction indicator */}
-      <Map className="absolute bottom-1 right-1 h-3 w-3 opacity-20" style={{ color: accent }} />
-    </div>
-  );
-}
-
 function WeaponPanel({ weapon, slot, active, ammo, maxAmmo, infiniteAmmo, ammoEmpty, weaponColor, hud }) {
   const info = WEAPONS[weapon];
   const isMelee = info?.type === "melee";
   const clip = isMelee ? "\u221e" : info?.clipSize || 0;
   const reserve = isMelee ? "\u221e" : (info?.reserveAmmo || 0) - (info?.clipSize || 0);
-  const displayAmmo = infiniteAmmo ? "\u221e" : ammoEmpty ? "EMPTY" : `${ammo}`;
   const color = weaponColor || (slot === 0 ? "#4be3ff" : "#a78bfa");
+  const weaponType = info?.type || "ranged";
+  const typeLabel = weaponType === "melee" ? "MELEE" : weaponType === "heavy" ? "EXPLOSIVE" : "RANGED";
+
+  // Ammo percentage for bar
+  const ammoPct = (infiniteAmmo || isMelee) ? 1 : maxAmmo ? Math.max(0, Math.min(1, (ammo || 0) / maxAmmo)) : 0;
+  const ammoText = infiniteAmmo ? "∞" : maxAmmo ? (ammoEmpty ? "EMPTY" : `${ammo} / ${maxAmmo}`) : isMelee ? "∞ MELEE" : `${clip} / ${reserve}`;
+  const ammoColor = infiniteAmmo ? "#7af6c8" : ammoEmpty ? "#ff3d8b" : color;
 
   return (
     <div
-      className={`relative border px-2 py-1.5 flex items-center gap-2 min-w-0 ${
-        active ? "border-2 bg-white/5" : "border bg-black/30"
+      className={`relative flex items-center gap-3 px-3 py-2 min-w-0 ${
+        active ? "bg-white/5 border-2" : "bg-black/30 border"
       } ${active ? `border-${color.replace("#", "")}` : "border-white/10"}`}
-      style={{ borderColor: active ? color : "rgba(255,255,255,0.1)", maxWidth: active ? "180px" : "140px" }}
+      style={{ 
+        borderColor: active ? color : "rgba(255,255,255,0.1)", 
+        minWidth: "220px", 
+        maxWidth: active ? "300px" : "280px", 
+        flex: "1 1 0",
+        boxShadow: active ? `0 0 12px ${color}40` : "none"
+      }}
     >
-      <span className={`absolute left-0 top-0 bottom-0 w-0.5 ${active ? "bg-current" : "bg-white/10"}`} style={{ color: active ? color : undefined }} />
-      <WeaponSprite sprite={info?.sprite} size={16} label={`${info?.name || weapon} equipped`} type={info?.type} color={info?.color} />
-      <div className="flex flex-col min-w-0">
-        <span className={`pa-pixel text-[5px] ${active ? "text-current" : "text-white/40"}`} style={{ color: active ? color : undefined }}>
-          {slot === 0 ? "PRIMARY" : "SECONDARY"}
-        </span>
-        <span className={`pa-pixel text-[7px] truncate ${active ? "text-white" : "text-white/60"}`}>
-          {info?.name || weapon}
-        </span>
-      </div>
-      <div className="flex items-center gap-1 ml-auto">
-        {maxAmmo ? (
-          <span className={`pa-pixel text-[7px] font-mono tabular-nums ${infiniteAmmo ? `text-[${color}]` : ammoEmpty ? "text-[#ff3d8b]" : `text-[${color}]`}`}>
-            AMMO {displayAmmo} / {maxAmmo}
-          </span>
-        ) : (
-          <span className="pa-pixel text-[5px] font-bold text-[#7af6c8]/70">
-            {isMelee ? "\u221e MELEE" : `${clip} / ${reserve}`}
-          </span>
+      {/* Weapon sprite */}
+      <div className="relative flex-shrink-0">
+        <WeaponSprite sprite={info?.sprite} size={28} label={`${info?.name || weapon} equipped`} type={info?.type} color={info?.color} />
+        {active && (
+          <div className="absolute -inset-0.5 rounded border" style={{ borderColor: color, boxShadow: `0 0 8px ${color}66` }} />
         )}
       </div>
+      
+      {/* Name + Type + Ammo Bar in a clean column */}
+      <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+        {/* Name + Type row */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+            <span className={`pa-pixel text-[8px] truncate ${active ? "text-white" : "text-white/80"}`}>
+              {info?.name || weapon}
+            </span>
+            <span className={`pa-pixel text-[5px] font-bold tracking-wider ${active ? "text-current" : "text-white/40"}`} style={{ color: active ? color : undefined }}>
+              {typeLabel}
+            </span>
+          </div>
+          
+          {/* Ammo text - BOLDER, more visible */}
+          <span className={`pa-pixel text-[8px] font-bold font-mono tabular-nums whitespace-nowrap ${active ? "" : "text-white/90"}`} style={{ color: ammoColor, textShadow: ammoEmpty ? "0 0 8px #ff3d8b" : `0 0 6px ${ammoColor}88` }}>
+            {ammoText}
+          </span>
+        </div>
+        
+        {/* Ammo Gauge Bar - like the gauge boxes */}
+        <div className="relative h-2 w-full border bg-[#0a0d1c]" style={{ borderColor: `${color}55` }}>
+          <div
+            className="h-full transition-[width] duration-200 ease-out"
+            style={{ 
+              width: `${ammoPct * 100}%`, 
+              background: ammoEmpty 
+                ? "linear-gradient(90deg, #ff3d8b, #ff6b6b)"
+                : infiniteAmmo
+                  ? "linear-gradient(90deg, #7af6c8, #4be3ff)"
+                  : isMelee
+                    ? "linear-gradient(90deg, #a78bfa, #8b5cf6)"
+                    : `linear-gradient(90deg, ${color}, ${color}dd)`
+            }}
+          />
+          {/* Clip markers for ranged weapons */}
+          {maxAmmo && !infiniteAmmo && !isMelee && clip > 1 && (
+            <>
+              {Array.from({ length: clip - 1 }).map((_, i) => (
+                <div key={i} className="absolute top-0 bottom-0 w-px" style={{ 
+                  left: `${((i + 1) / clip) * 100}%`, 
+                  background: "rgba(0,0,0,0.6)" 
+                }} />
+              ))}
+            </>
+          )}
+          <div className="absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0_8px,rgba(0,0,0,0.15)_8px_10px)]" />
+        </div>
+      </div>
+      
+      {/* Active indicator */}
+      {active && (
+        <div className="w-2 h-2 rounded-full animate-pulse flex-shrink-0" style={{ 
+          background: color, 
+          boxShadow: `0 0 8px ${color}, 0 0 16px ${color}66` 
+        }} />
+      )}
+    </div>
+  );
+}
+
+// Gauge box component - each gauge in its own bordered rectangle like health HUD
+function GaugeBox({ color, icon: Icon, value, max, label, children }) {
+  const pct = max ? Math.max(0, Math.min(1, value / max)) : 0;
+  return (
+    <div className="relative border bg-[#060a16]/90 px-2 py-1.5 w-full" style={{ borderColor: `${color}55`, boxShadow: `inset 0 0 12px ${color}10` }}>
+      <span className="absolute -left-px -top-px h-1.5 w-1.5 border-l border-t" style={{ borderColor: color }} />
+      <span className="absolute -bottom-px -right-px h-1.5 w-1.5 border-b border-r" style={{ borderColor: color }} />
+      <div className="flex items-center gap-2">
+        {/* Label on the left */}
+        <div className="flex items-center gap-1.5 min-w-[55px]">
+          <span className="pa-pixel text-[7px] font-bold" style={{ color }}>
+            {label}
+          </span>
+          <Icon className="h-3.5 w-3.5 flex-shrink-0" style={{ color }} />
+        </div>
+        {/* Gauge bar */}
+        <div className="flex-1 relative h-2.5 border border-[#05060d] bg-[#0a0d1c]" style={{ minWidth: 0 }}>
+          <div
+            className="h-full transition-[width] duration-150"
+            style={{ width: `${pct * 100}%`, background: color }}
+          />
+          <div className="absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0_6px,#05060d_6px_8px)] opacity-60" />
+        </div>
+        {/* Percentage value */}
+        <span className="pa-pixel text-[7px] font-mono tabular-nums min-w-[35px] text-right" style={{ color }}>
+          {Math.ceil(pct * 100)}%
+        </span>
+      </div>
+      {children}
     </div>
   );
 }
@@ -133,282 +167,269 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
   const timerText = `${String(timerMinutes).padStart(2, "0")}:${String(timerSeconds).padStart(2, "0")}`;
   const accents = { cyan: "#4be3ff", violet: "#a78bfa", amber: "#ffd166", mint: "#7af6c8" };
   const accent = accents[hudSettings.accent] || accents.cyan;
-  const scales = { compact: 0.75, standard: 0.9, large: 1.0 };
+  const scales = { compact: 0.85, standard: 1.05, large: 1.2 };
   const scale = scales[hudSettings.scale] || scales.standard;
   const opacity = Math.max(0.55, Math.min(1, Number(hudSettings.opacity) || 0.92));
-  const mobileScale = isMobile ? 0.85 : 1;
+  const mobileScale = isMobile ? 0.9 : 1;
+
+  // Ensure exactly 3 hearts for lives display
+  const displayLives = Math.min(3, Math.max(0, hud.lives || 0));
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-10 select-none" style={{ opacity, transform: `scale(${scale * mobileScale})`, transformOrigin: "top center" }}>
-      {/* ---------- TOP BAR ---------- */}
-      <div className="pa-hud-top absolute inset-x-0 top-0 bg-gradient-to-b from-[#05060d]/90 via-[#05060d]/45 to-transparent px-[clamp(4px,1.5vw,12px)] pb-3 pt-[clamp(4px,1vh,8px)]">
-        <div className="flex items-start gap-[clamp(3px,1vw,8px)]">
-          {/* MINI-MAP - top left */}
-          <div className="pa-hud-minimap hidden sm:block flex-shrink-0 mr-2" style={{ marginTop: "2px" }}>
-            <MiniMap
-              playerX={hud.playerX}
-              playerY={hud.playerY}
-              levelWidth={hud.levelWidth}
-              levelHeight={hud.levelHeight}
-              accent={accent}
-              bossVisible={hud.bossVisible}
-              bossX={hud.boss?.x}
-              bossY={hud.boss?.y}
-              width={120}
-              height={50}
-            />
+    <div className="pointer-events-none absolute inset-0 z-10 select-none" style={{ opacity, transform: `scale(${scale * mobileScale})`, transformOrigin: "top left" }}>
+      
+      {/* ---------- TOP-LEFT: Health HUD (WIDER, REDUCED LENGTH) ---------- */}
+      <div className="pointer-events-auto absolute left-3 top-3 z-20" style={{ maxWidth: isMobile ? "340px" : "380px", minWidth: "300px" }}>
+        <div className="relative border bg-[#060a16]/90 px-3 py-1.5" style={{ borderColor: `${accent}55`, boxShadow: `inset 0 0 20px ${accent}15` }}>
+          <span className="absolute -left-px -top-px h-1.5 w-1.5 border-l border-t" style={{ borderColor: accent }} />
+          <span className="absolute -bottom-px -right-px h-1.5 w-1.5 border-b border-r" style={{ borderColor: accent }} />
+          
+          {/* HP Label + Value + HEAL (third width) */}
+          <div className="flex items-center justify-between mb-1">
+            <div className="flex items-center gap-1.5">
+              <span className="pa-pixel flex items-center gap-1 text-[9px]" style={{ color: accent }}>
+                <Shield className="h-4 w-4" />
+                <PixelFontText text="HP" className="text-[9px]" style={{ color: accent }} spacing={0.04} />
+              </span>
+              {/* HEAL indicator - THIRD WIDTH of health HUD (separate bar) */}
+              {healthPct < 0.3 && (
+                <div className="ml-2 relative border bg-[#160a18]/90 px-2 py-0.5" style={{ borderColor: "#ff3d8b55", width: "33%", minWidth: "100px" }}>
+                  <span className="absolute -left-px -top-px h-1 w-1 border-l border-t" style={{ borderColor: "#ff3d8b" }} />
+                  <span className="absolute -bottom-px -right-px h-1 w-1 border-b border-r" style={{ borderColor: "#ff3d8b" }} />
+                  <span className="pa-pixel text-[6px] animate-pulse flex items-center gap-0.5" style={{ color: "#ff3d8b" }}>
+                    <Activity className="h-3 w-3 inline-block" /> HEAL
+                  </span>
+                </div>
+              )}
+            </div>
+            <span className="pa-pixel text-[11px] text-white font-bold">
+              {Math.ceil(health)}
+              <span className="text-white/30 text-[9px]">/{maxHealth}</span>
+            </span>
           </div>
           
-          {/* LEFT: HP + lives + shards/coins */}
-          <div className="pa-hud-health min-w-0 flex-1 sm:max-w-[260px]">
-            <div className="relative border bg-[#060a16]/80 px-1.5 py-1" style={{ borderColor: `${accent}55`, boxShadow: `inset 0 0 12px ${accent}08` }}>
-              <span className="absolute -left-px -top-px h-1.5 w-1.5 border-l border-t" style={{ borderColor: accent }} />
-              <span className="absolute -bottom-px -right-px h-1.5 w-1.5 border-b border-r" style={{ borderColor: accent }} />
-              <div className="flex flex-col gap-0.5">
-                <div className="flex items-center justify-between">
-                  <span className="pa-pixel flex items-center gap-1 text-[7px]" style={{ color: accent }}>
-                    <Shield className="h-3 w-3" />
-                    <PixelFontText text="HP" className="text-[7px]" style={{ color: accent }} spacing={0.04} />
-                    {/* HEAL indicator when health is low */}
-                    {healthPct < 0.3 && (
-                      <span className="pa-pixel text-[5px] animate-pulse" style={{ color: "#ff3d8b" }}>
-                        <Activity className="h-2.5 w-2.5 inline-block mr-0.5" /> HEAL
-                      </span>
-                    )}
-                  </span>
-                  <span className="pa-pixel text-[8px] text-white">
-                    {Math.ceil(health)}
-                    <span className="text-white/30">/{maxHealth}</span>
-                  </span>
-                </div>
-                <div className="relative h-2.5 w-full border border-[#05060d] bg-[#0a0d1c]">
-                  <div
-                    className="h-full transition-[width] duration-150"
-                    style={{ width: `${healthPct * 100}%`, background: `linear-gradient(90deg, #1d8fb5, ${accent}, #7af6c8)` }}
-                  />
-                  <div className="absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0_6px,#05060d_6px_8px)] opacity-60" />
-                </div>
-              </div>
-              <div className="mt-1 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-1">
-                <div className="flex items-center gap-0.5">
-                  {Array.from({ length: Math.max(0, hud.lives) }).map((_, i) => (
-                    <Heart key={i} className="h-3 w-3 fill-[#ff3d8b] text-[#ff3d8b]" />
-                  ))}
-                </div>
-                {!arcade && !challengeMode ? (
-                  <div className="flex items-center gap-0.5 w-full sm:w-auto justify-start sm:justify-end">
-                    {hud.stage === 10 ? (
-                      <>
-                        <Gem
-                          className="h-3 w-3"
-                          style={{
-                            color: hud.collected ? "#ffd166" : "rgba(255,255,255,0.2)",
-                            fill: hud.collected ? "#ffd166" : "transparent",
-                          }}
-                        />
-                        <span className="pa-pixel ml-1 text-[6px] text-[#ffd166]">
-                          {hud.collected}/1 GRAND GEM
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        {Array.from({ length: 6 }).map((_, i) => (
-                          hud.starCurrency ? <Star
-                            key={i}
-                            className="h-3 w-3"
-                            style={{
-                              color: i < hud.shards ? hud.accent : "rgba(255,255,255,0.2)",
-                              fill: i < hud.shards ? hud.accent : "transparent",
-                            }}
-                          /> : <Gem
-                            key={i}
-                            className="h-3 w-3"
-                            style={{ color: i < hud.shards ? hud.accent : "rgba(255,255,255,0.2)", fill: i < hud.shards ? hud.accent : "transparent" }}
-                          />
-                        ))}
-                        <span className="pa-pixel ml-1 text-[6px]" style={{ color: hud.accent }}>
-                          {hud.collected}/{hud.totalShards} {hud.starCurrency ? "STARS" : "SHARDS"}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                ) : (
-                  <span className="pa-pixel text-[5px] tracking-widest" style={{ color: accent }}>{arcade ? "ARCADE RUN" : "TRIAL RUN"}</span>
-                )}
-              </div>
-            </div>
-
-            {hud.coinsTotal ? (
-              <div className="pa-hud-secondary mt-1 inline-flex items-center gap-1 border border-[#ffd166]/30 bg-[#1a1405]/80 px-1.5 py-0.5">
-                <Coins className="h-3 w-3 text-[#ffd166]" />
-                <span className="pa-pixel text-[7px] text-[#ffd166]">
-                  {hud.coins}/{hud.coinsTotal}
-                </span>
-                <PixelFontText text="COINS" className="text-[5px] text-[#ffd166]/60" spacing={0.04} />
-              </div>
-            ) : null}
+          {/* Health Bar */}
+          <div className="relative h-3.5 w-full border border-[#05060d] bg-[#0a0d1c] mb-1.5">
+            <div
+              className="h-full transition-[width] duration-150"
+              style={{ width: `${healthPct * 100}%`, background: `linear-gradient(90deg, #1d8fb5, ${accent}, #7af6c8)` }}
+            />
+            <div className="absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0_6px,#05060d_6px_8px)] opacity-60" />
           </div>
-
-          {/* CENTER: Stage name, time, score, boss health */}
-          <div className="pa-hud-center min-w-0 flex-1 text-center">
-            <div className="inline-flex items-center gap-1.5 bg-[#060a16]/70 px-2 py-0.5">
-              <PixelFontText
-                text={`S${String(hud.stage).padStart(2, "0")}`}
-                className="text-[7px]"
-                style={{ color: hud.accent }}
-                spacing={0.04}
-              />
-              <span className="h-2 w-px bg-white/15" />
-              <span className="pa-pixel max-w-[120px] truncate text-[7px] text-white sm:max-w-none">{hud.stageName}</span>
-              {hud.dual ? (
-                <PixelFontText text="DUAL" className="border border-[#ff3d8b]/50 px-1 text-[6px] text-[#ff3d8b]" spacing={0.04} />
-              ) : null}
-            </div>
-            <div className="mt-1 flex justify-center gap-1">
-              <div className="pa-hud-metric flex min-w-[56px] items-center gap-1 border px-1.5 py-0.5" style={{ borderColor: `${accent}66`, backgroundColor: `rgba(6,10,22,${opacity * 0.9})` }}>
-                <Clock3 className="h-2.5 w-2.5 shrink-0" style={{ color: accent }} />
-                <span className="min-w-0"><span className="pa-pixel block text-[4px] tracking-widest text-[#c6d2f2]/45">TIME</span><span className="pa-pixel block font-mono text-[7px] text-white">{timerText}</span></span>
-              </div>
-              <div className="pa-hud-metric flex min-w-[56px] items-center gap-1 border px-1.5 py-0.5" style={{ borderColor: `${accent}66`, backgroundColor: `rgba(6,10,22,${opacity * 0.9})` }}>
-                <Trophy className="h-2.5 w-2.5 shrink-0" style={{ color: accent }} />
-                <span className="min-w-0"><span className="pa-pixel block text-[4px] tracking-widest text-[#c6d2f2]/45">SCORE</span><span className="pa-pixel block font-mono text-[7px] text-white">{Math.max(0, Number(score) || 0).toLocaleString()}</span></span>
-              </div>
-            </div>
-            {hud.bossVisible ? (
-              <div className="mx-auto mt-1.5 w-[190px] max-w-full sm:w-[300px]">
-                <div className="flex items-center justify-between">
-                  <span className="pa-pixel flex items-center gap-1 text-[8px] text-[#ff3d8b]">
-                    {hud.ultimateBoss ? "ECLIPSE CORE" : "VOID CORE"}
-                    {hud.bossPhase === 3 ? <span className="border border-[#7af6c8]/60 bg-[#7af6c8]/15 px-1 text-[7px] text-[#7af6c8]">PHASE 3</span> : null}
-                    {hud.bossPhase === 2 ? (
-                      <span className="border border-[#ff9f45]/60 bg-[#ff9f45]/15 px-1 text-[7px] text-[#ff9f45]">PHASE 2</span>
-                    ) : null}
-                    {hud.bossShielded ? (
-                      <span className="border border-[#4be3ff]/60 bg-[#4be3ff]/15 px-1 text-[7px] text-[#4be3ff]">
-                        SHIELDED
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="pa-pixel text-[8px] text-[#c6d2f2]/50">{Math.ceil(bossPct * 100)}%</span>
-                </div>
-                <div className="relative mt-1 h-3 border border-[#05060d] bg-[#160a18]">
-                  <div
-                    className="h-full bg-gradient-to-r from-[#ff3d8b] via-[#ff7ab0] to-[#ffd166] transition-[width] duration-150"
-                    style={{ width: `${bossPct * 100}%` }}
-                  />
-                  <div className="absolute inset-y-0 left-1/2 w-px bg-black/50" />
-                </div>
-              </div>
-            ) : null}
-          </div>
-
-          {/* RIGHT: Dash/Energy/Burst meters + Weapon panels (compact, top-right) */}
-          <div className="pa-hud-extra flex flex-1 flex-col items-end sm:max-w-[220px]">
-            {/* Weapon panels - compact, top-right corner */}
-            <div className="flex flex-col items-end gap-1.5 mb-2">
-              {hud.weapons.map((weapon, i) => (
-                <WeaponPanel
-                  key={`${weapon}-${i}`}
-                  weapon={weapon}
-                  slot={i}
-                  active={i === hud.slot}
-                  ammo={hud.ammo}
-                  maxAmmo={hud.maxAmmo}
-                  infiniteAmmo={hud.infiniteAmmo}
-                  ammoEmpty={hud.ammoEmpty}
-                  weaponColor={i === 0 ? "#4be3ff" : "#a78bfa"}
-                  hud={hud}
+          
+          {/* Lives + Shards + Coins - COMPACT ROW */}
+          <div className="flex flex-row items-center justify-between gap-2 flex-wrap">
+            {/* Exactly 3 red hearts - SMALLER (like coin size but slightly bigger) */}
+            <div className="flex items-center gap-0.5">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <Heart
+                  key={i}
+                  className="h-4 w-4 fill-[#ff3d8b] text-[#ff3d8b]"
+                  style={{ opacity: i < displayLives ? 1 : 0.2, filter: i < displayLives ? "drop-shadow(0 0 3px #ff3d8b)" : "none" }}
                 />
               ))}
             </div>
-
-            {/* DASH meter - unified style */}
-            <div className="flex flex-col items-end gap-1">
-              <div className="flex items-center gap-1.5">
-                <div className="h-2 w-20 border border-[#4be3ff]/40 bg-[#0a0d1c]">
-                  <div className="h-full bg-[#4be3ff]" style={{ width: `${hud.dashReady ? "100%" : "0%"}` }} />
-                </div>
-                <Zap className={`h-3 w-3 flex-shrink-0 ${hud.dashReady ? "text-[#4be3ff]" : "text-white/25"}`} />
-              </div>
-              <div className="flex gap-0.5">
-                <Pip on={hud.dashReady} className="h-1.5 w-3" />
-                <Pip on={hud.dashReady} className="h-1.5 w-3" />
-                <Pip on={hud.dashReady} className="h-1.5 w-3" />
-              </div>
-            </div>
-
-            {/* RES / COMBO / OVERDRIVE meter - unified style */}
-            <div className="mt-2 flex flex-col items-end gap-1">
-              <div className="flex items-center gap-1.5">
-                <div className="h-2 w-20 border border-[#a78bfa]/40 bg-[#0a0d1c] relative">
-                  <div className="h-full bg-[#a78bfa]" style={{ width: `${hud.maxEnergy ? (hud.energy / hud.maxEnergy) * 100 : 0}%` }} />
-                  <div className="absolute top-0 bottom-0 w-[1px] bg-[#00ffff]/60" style={{ left: "25%" }} />
-                </div>
-                <Gauge className="h-3 w-3 flex-shrink-0 text-[#a78bfa]" />
-                {hud.combo > 1 ? <span className="pa-pixel text-[6px] text-[#ffd166] whitespace-nowrap">{hud.combo} HIT</span> : null}
-                {hud.overdriveReady && !hud.overdriveActive ? (
-                  <Zap className="h-3 w-3 flex-shrink-0 text-[#00ffff] animate-pulse" />
-                ) : null}
-                {hud.overdriveActive ? (
-                  <span className="pa-pixel text-[5px] text-[#00ffff] whitespace-nowrap">{Math.ceil(hud.overdriveTimer)}s</span>
-                ) : null}
-              </div>
-            </div>
-
-            {/* Resonance Burst gauge - unified style */}
-            <div className="mt-2 flex flex-col items-end gap-1">
-              <div className="flex items-center gap-1.5">
-                <div className="h-2 w-20 border bg-[#0a0d1c] relative" style={{ borderColor: hud.burstReady ? "#ffd166" : "#ffd166/40" }}>
-                  <div
-                    className="h-full transition-[width] duration-150"
+            
+            {!arcade && !challengeMode ? (
+              <div className="flex items-center gap-0.5 flex-1 min-w-0">
+                {/* Shards as green diamonds - SMALLER (like coin size but slightly bigger) */}
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Diamond
+                    key={i}
+                    className="h-4 w-4 flex-shrink-0"
                     style={{
-                      width: `${hud.burstGaugeMax ? (hud.burstGauge / hud.burstGaugeMax) * 100 : 0}%`,
-                      background: hud.burstReady
-                        ? "linear-gradient(90deg, #ffd166, #ff9f45, #ff3d8b)"
-                        : "linear-gradient(90deg, #ffd166/60, #ff9f45/60)"
+                      color: i < (hud.shards || 0) ? (hud.accent || "#7af6c8") : "rgba(255,255,255,0.2)",
+                      fill: i < (hud.shards || 0) ? (hud.accent || "#7af6c8") : "transparent",
+                      filter: i < (hud.shards || 0) ? "drop-shadow(0 0 3px #7af6c8)" : "none"
                     }}
                   />
-                  {hud.burstReady && (
-                    <div className="absolute inset-0 animate-pulse bg-gradient-to-r from-[#ffd166]/40 via-[#ff9f45]/40 to-[#ffd166]/40" />
-                  )}
-                </div>
-                <Radio className={`h-3 w-3 flex-shrink-0 ${hud.burstReady ? "text-[#ffd166] animate-pulse" : "text-[#ffd166]/50"}`} />
+                ))}
+                <span className="pa-pixel ml-1 text-[7px] truncate" style={{ color: hud.accent }}>
+                  {hud.collected || 0}/{hud.totalShards || 5} {hud.starCurrency ? "STARS" : "SHARDS"}
+                </span>
+              </div>
+            ) : (
+              <span className="pa-pixel text-[7px] tracking-widest" style={{ color: accent }}>{arcade ? "ARCADE RUN" : "TRIAL RUN"}</span>
+            )}
+
+            {/* Coins inline */}
+            {hud.coinsTotal ? (
+              <div className="pa-hud-secondary inline-flex items-center gap-1 border border-[#ffd166]/30 bg-[#1a1405]/80 px-1.5 py-0.5">
+                <Coins className="h-3.5 w-3.5 text-[#ffd166]" />
+                <span className="pa-pixel text-[8px] text-[#ffd166] font-bold">
+                  {hud.coins}/{hud.coinsTotal}
+                </span>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {/* ---------- RELOAD BUTTON (below health HUD) ---------- */}
+        <button
+          type="button"
+          onClick={onReload}
+          disabled={!hud.reloadReady}
+          aria-label={`${hud.reloadLabel || "Reload"}: ${hud.reloadsUsed}/${hud.reloadLimit} used`}
+          className={`pointer-events-auto w-full mt-2 flex min-h-9 items-center justify-center gap-1.5 border px-3 py-1.5 backdrop-blur-sm transition-colors ${
+            hud.reloadReady
+              ? "border-[#7af6c8]/70 bg-[#07140f]/90 text-[#7af6c8] hover:bg-[#7af6c8]/20"
+              : "border-white/10 bg-[#060a16]/70 text-white/25"
+          }`}
+        >
+          <RotateCcw className="h-4 w-4" />
+          <span className="pa-pixel text-[8px]">{hud.reloadLabel || "RELOAD"}</span>
+          <span className="pa-pixel text-[7px]">{hud.reloadsUsed}/{hud.reloadLimit}</span>
+        </button>
+      </div>
+
+      {/* ---------- TOP-CENTER: Stage, Time, Score, Combo ---------- */}
+      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-15 flex flex-col items-center gap-1.5">
+        {/* Stage Badge */}
+        <div className="inline-flex items-center gap-2.5 bg-[#060a16]/80 px-4 py-1.5" style={{ borderColor: `${accent}55`, boxShadow: `inset 0 0 14px ${accent}08` }}>
+          <span className="absolute -left-px -top-px h-1.5 w-1.5 border-l border-t" style={{ borderColor: accent }} />
+          <span className="absolute -bottom-px -right-px h-1.5 w-1.5 border-b border-r" style={{ borderColor: accent }} />
+          <PixelFontText
+            text={`S${String(hud.stage).padStart(2, "0")}`}
+            className="text-[9px]"
+            style={{ color: hud.accent }}
+            spacing={0.04}
+          />
+          <span className="h-4 w-px bg-white/15" />
+          <span className="pa-pixel max-w-[200px] truncate text-[9px] text-white sm:max-w-none">{hud.stageName}</span>
+          {hud.dual ? (
+            <PixelFontText text="DUAL" className="border border-[#ff3d8b]/50 px-2 text-[8px] text-[#ff3d8b]" spacing={0.04} />
+          ) : null}
+        </div>
+        
+        {/* Time / Score / Combo */}
+        <div className="flex justify-center gap-2 flex-wrap">
+          <div className="pa-hud-metric flex min-w-[80px] items-center gap-2 border px-3 py-1" style={{ borderColor: `${accent}66`, backgroundColor: `rgba(6,10,22,${opacity * 0.95})` }}>
+            <Clock3 className="h-3.5 w-3.5 shrink-0" style={{ color: accent }} />
+            <span className="min-w-0"><span className="pa-pixel block text-[5px] tracking-widest text-[#c6d2f2]/45">TIME</span><span className="pa-pixel block font-mono text-[9px] text-white">{timerText}</span></span>
+          </div>
+          <div className="pa-hud-metric flex min-w-[80px] items-center gap-2 border px-3 py-1" style={{ borderColor: `${accent}66`, backgroundColor: `rgba(6,10,22,${opacity * 0.95})` }}>
+            <Trophy className="h-3.5 w-3.5 shrink-0" style={{ color: accent }} />
+            <span className="min-w-0"><span className="pa-pixel block text-[5px] tracking-widest text-[#c6d2f2]/45">SCORE</span><span className="pa-pixel block font-mono text-[9px] text-white">{Math.max(0, Number(score) || 0).toLocaleString()}</span></span>
+          </div>
+          <div className="pa-hud-metric flex min-w-[80px] items-center gap-2 border px-3 py-1" style={{ borderColor: `${accent}66`, backgroundColor: `rgba(6,10,22,${opacity * 0.95})` }}>
+            <Zap className="h-3.5 w-3.5 shrink-0" style={{ color: "#ffd166" }} />
+            <span className="min-w-0"><span className="pa-pixel block text-[5px] tracking-widest text-[#c6d2f2]/45">COMBO</span><span className="pa-pixel block font-mono text-[9px] text-[#ffd166] font-bold">x{hud.combo || 1}</span></span>
+          </div>
+        </div>
+        
+        {/* Boss Health Bar */}
+        {hud.bossVisible ? (
+          <div className="mx-auto mt-1.5 w-[260px] max-w-full sm:w-[400px]">
+            <div className="relative border bg-[#060a16]/80 px-2 py-1.5" style={{ borderColor: "#ff3d8b55", boxShadow: "inset 0 0 14px #ff3d8b08" }}>
+              <span className="absolute -left-px -top-px h-1.5 w-1.5 border-l border-t" style={{ borderColor: "#ff3d8b" }} />
+              <span className="absolute -bottom-px -right-px h-1.5 w-1.5 border-b border-r" style={{ borderColor: "#ff3d8b" }} />
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="pa-pixel flex items-center gap-1 text-[9px] text-[#ff3d8b]">
+                  {hud.ultimateBoss ? "ECLIPSE CORE" : "VOID CORE"}
+                  {hud.bossPhase === 3 ? <span className="border border-[#7af6c8]/60 bg-[#7af6c8]/15 px-1.5 text-[8px] text-[#7af6c8]">PHASE 3</span> : null}
+                  {hud.bossPhase === 2 ? (
+                    <span className="border border-[#ff9f45]/60 bg-[#ff9f45]/15 px-1.5 text-[8px] text-[#ff9f45]">PHASE 2</span>
+                  ) : null}
+                  {hud.bossShielded ? (
+                    <span className="border border-[#4be3ff]/60 bg-[#4be3ff]/15 px-1.5 text-[8px] text-[#4be3ff]">SHIELDED</span>
+                  ) : null}
+                </span>
+                <span className="pa-pixel text-[9px] text-[#c6d2f2]/50">{Math.ceil(bossPct * 100)}%</span>
+              </div>
+              <div className="relative h-4 border border-[#05060d] bg-[#160a18]">
+                <div
+                  className="h-full bg-gradient-to-r from-[#ff3d8b] via-[#ff7ab0] to-[#ffd166] transition-[width] duration-150"
+                  style={{ width: `${bossPct * 100}%` }}
+                />
+                <div className="absolute inset-y-0 left-1/2 w-px bg-black/50" />
               </div>
             </div>
+          </div>
+        ) : null}
+      </div>
 
+      {/* ---------- TOP-RIGHT: Gauges + Abilities in ONE CONTAINER ---------- */}
+      <div className="pointer-events-auto absolute right-3 top-3 z-15" style={{ width: "280px" }}>
+        <div className="relative border bg-[#060a16]/90 p-2" style={{ borderColor: `${accent}55`, boxShadow: `inset 0 0 16px ${accent}10` }}>
+          <span className="absolute -left-px -top-px h-1.5 w-1.5 border-l border-t" style={{ borderColor: accent }} />
+          <span className="absolute -bottom-px -right-px h-1.5 w-1.5 border-b border-r" style={{ borderColor: accent }} />
+          
+          <div className="flex flex-col gap-1.5">
+            {/* DASH Gauge */}
+            <GaugeBox
+              color="#4be3ff"
+              icon={Zap}
+              value={hud.dashReady ? 1 : 0}
+              max={1}
+              label="DASH"
+            />
+            {/* ENERGY Gauge */}
+            <GaugeBox
+              color="#a78bfa"
+              icon={Gauge}
+              value={hud.energy || 0}
+              max={hud.maxEnergy || 25}
+              label="ENERGY"
+            />
+            {/* BURST Gauge */}
+            <GaugeBox
+              color="#ffd166"
+              icon={Radio}
+              value={hud.burstGauge || 0}
+              max={hud.burstGaugeMax || 100}
+              label="BURST"
+            />
+            
+            {/* Abilities inside the same container */}
             {hud.abilities?.length ? (
-              <div className="mt-2 hidden flex-wrap justify-end gap-0.5 sm:flex">
+              <div className="pt-1 border-t border-white/10 flex flex-wrap justify-end gap-1">
                 {hud.abilities.map((id) => (
                   <span
                     key={id}
                     title={ABILITIES[id]?.blurb}
-                    className="pa-pixel border border-[#7af6c8]/40 bg-[#7af6c8]/10 px-1 py-0.5 text-[5px] text-[#7af6c8]"
+                    className="pa-pixel border border-[#7af6c8]/40 bg-[#7af6c8]/10 px-2 py-0.5 text-[7px] text-[#7af6c8]"
                   >
                     {ABILITIES[id]?.glyph}
                   </span>
                 ))}
               </div>
             ) : null}
-            {arcade ? <div className="pa-hud-metric mt-2 flex items-center gap-1 border border-[#ffd166]/45 bg-[#100d08]/85 px-2 py-1"><Gem className="h-3 w-3 text-[#ffd166]"/><span className="pa-pixel text-[6px] text-[#ffd166]">RETRY {retryGems}</span></div> : null}
+            {arcade ? (
+              <div className="pt-1 border-t border-white/10 flex items-center gap-1">
+                <Gem className="h-3.5 w-3.5 text-[#ffd166]" />
+                <span className="pa-pixel text-[8px] text-[#ffd166]">RETRY {retryGems}</span>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>
 
-      {/* ---------- RELOAD / HEAL BUTTON (top-right, single) ---------- */}
+      {/* ---------- BOTTOM-LEFT: Weapons SIDE BY SIDE (FULLY VISIBLE) ---------- */}
+      <div className="pointer-events-auto absolute left-3 bottom-6 z-20 flex flex-row items-center gap-3" style={{ maxWidth: isMobile ? "560px" : "620px", minWidth: "400px" }}>
+        {hud.weapons.map((weapon, i) => (
+          <WeaponPanel
+            key={`${weapon}-${i}`}
+            weapon={weapon}
+            slot={i}
+            active={i === hud.slot}
+            ammo={hud.ammo}
+            maxAmmo={hud.maxAmmo}
+            infiniteAmmo={hud.infiniteAmmo}
+            ammoEmpty={hud.ammoEmpty}
+            weaponColor={i === 0 ? "#4be3ff" : "#a78bfa"}
+            hud={hud}
+          />
+        ))}
+      </div>
+
+      {/* ---------- PAUSE BUTTON (top-right) ---------- */}
       <button
         type="button"
-        onClick={onReload}
-        disabled={!hud.reloadReady}
-        aria-label={`${hud.reloadLabel || "Reload"}: ${hud.reloadsUsed}/${hud.reloadLimit} used`}
-        className={`pointer-events-auto absolute right-2 top-[76px] z-30 flex min-h-8 min-w-[72px] items-center justify-center gap-1 border px-1.5 py-1 backdrop-blur-sm transition-colors sm:right-4 sm:top-[84px] ${
-          hud.reloadReady
-            ? "border-[#7af6c8]/70 bg-[#07140f]/90 text-[#7af6c8] hover:bg-[#7af6c8]/20"
-            : "border-white/10 bg-[#060a16]/70 text-white/25"
-        }`}
+        onClick={() => window.dispatchEvent(new CustomEvent('pause-game'))}
+        aria-label="Pause"
+        className="pointer-events-auto absolute right-3 top-3 z-30 grid h-10 w-10 place-items-center border border-white/25 bg-[#0a0d1c]/80 text-white/85 backdrop-blur-sm rounded-full hover:border-[#4be3ff] hover:bg-[#4be3ff]/25"
       >
-        <RotateCcw className="h-3 w-3" />
-        <span className="pa-pixel text-[6px]">{hud.reloadLabel || "RELOAD"}</span>
-        <span className="pa-pixel text-[5px]">{hud.reloadsUsed}/{hud.reloadLimit}</span>
+        <Keyboard className="h-5 w-5" />
       </button>
 
       {/* ---------- CONTROLS HINT (bottom center, temporary, desktop only) ---------- */}
@@ -425,13 +446,13 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
 
       {/* ---------- DEBUG OVERLAY (FPS, frame time) - only when debug enabled ---------- */}
       {debugOverlay && (
-        <div className="pointer-events-auto absolute right-2 bottom-2 z-40 pa-panel px-2 py-1 bg-[#05060d]/95 border border-[#4be3ff]/30">
-          <div className="flex items-center gap-1.5">
-            <Monitor className="h-3.5 w-3.5 text-[#4be3ff]" />
-            <span className="pa-pixel text-[8px] font-bold text-[#4be3ff]">
+        <div className="pointer-events-auto absolute right-3 bottom-[55px] z-40 pa-panel px-2.5 py-1.5 bg-[#05060d]/95 border border-[#4be3ff]/30">
+          <div className="flex items-center gap-2">
+            <Monitor className="h-4 w-4 text-[#4be3ff]" />
+            <span className="pa-pixel text-[9px] font-bold text-[#4be3ff]">
               {hud.fps || 0} FPS
             </span>
-            <span className="pa-pixel text-[6px] text-[#4be3ff]/60">
+            <span className="pa-pixel text-[7px] text-[#4be3ff]/60">
               {hud.avgFrameTime ? `${hud.avgFrameTime}ms` : "--"}
             </span>
           </div>

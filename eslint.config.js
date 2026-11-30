@@ -45,6 +45,59 @@ const noJsxCommentLeak = {
   },
 };
 
+/** Custom rule: disallow documentation-style JSX comments that leak as HTML comments */
+const noJsxDocCommentLeak = {
+  meta: {
+    type: "problem",
+    docs: {
+      description: "Disallow documentation-style JSX comments that render as HTML comments",
+      recommended: true,
+    },
+    fixable: "code",
+    schema: [],
+    messages: {
+      jsxDocCommentLeak: "Documentation-style JSX comments ({{text}}) render as HTML comments. Remove or move outside JSX.",
+    },
+  },
+  create(context) {
+    const sourceCode = context.sourceCode;
+    const docPatterns = [
+      /Game phase:/i,
+      /^setup$/i,
+      /^options$/i,
+      /^result$/i,
+      /^gameover$/i,
+      /^run$/i,
+      /displays? /i,
+      /shows? /i,
+      /includes? /i,
+    ];
+    
+    return {
+      JSXOpeningElement(node) {
+        // Check comments before this element
+        const comments = sourceCode.getCommentsBefore(node);
+        comments.forEach((comment) => {
+          if (comment.type === "Block" && comment.value.startsWith("*")) {
+            const text = comment.value.trim();
+            const isDocComment = docPatterns.some((pattern) => pattern.test(text));
+            if (isDocComment) {
+              context.report({
+                node: comment,
+                messageId: "jsxDocCommentLeak",
+                data: { text: text.substring(0, 50) },
+                fix(fixer) {
+                  return fixer.remove(comment);
+                },
+              });
+            }
+          }
+        });
+      },
+    };
+  },
+};
+
 export default [
   {
     files: [
@@ -74,7 +127,7 @@ export default [
       react: pluginReact,
       "react-hooks": pluginReactHooks,
       "unused-imports": pluginUnusedImports,
-      "custom-rules": { rules: { "no-jsx-comment-leak": noJsxCommentLeak } },
+      "custom-rules": { rules: { "no-jsx-comment-leak": noJsxCommentLeak, "no-jsx-doc-comment-leak": noJsxDocCommentLeak } },
     },
     rules: {
       "no-unused-vars": "off",
@@ -98,6 +151,7 @@ export default [
       ],
       "react-hooks/rules-of-hooks": "error",
       "custom-rules/no-jsx-comment-leak": "error",
+      "custom-rules/no-jsx-doc-comment-leak": "error",
     },
   },
 ];

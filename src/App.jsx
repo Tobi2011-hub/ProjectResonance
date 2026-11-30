@@ -15,6 +15,7 @@ import NewWorldMap from './pages/NewWorldMap';
 import Stage from './pages/Stage';
 import Shop from './pages/Shop';
 import ChallengeMode from './pages/ChallengeMode';
+import StageLoadout from './pages/StageLoadout';
 import ArcadeMode from './pages/ArcadeMode';
 import TimeTrialMode from './pages/TimeTrialMode';
 import TrainingMode from './pages/TrainingMode';
@@ -54,6 +55,7 @@ const AuthenticatedApp = () => {
         <Route path="/world" element={<WorldMap />} />
         <Route path="/new-world" element={<NewWorldMap />} />
         <Route path="/stage/:stage" element={<Stage />} />
+        <Route path="/stage/:stage/loadout" element={<StageLoadout />} />
         <Route path="/level-select-map" element={<ChallengeMode />} />
         <Route path="/arcade" element={<ArcadeMode />} />
         <Route path="/timetrial" element={<TimeTrialMode />} />

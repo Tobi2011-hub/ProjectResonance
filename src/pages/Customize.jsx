@@ -27,6 +27,7 @@ import {
   sfx,
   writeSave,
 } from "@/game/core";
+import { CHALLENGES } from "@/game/challenges";
 
 const TABS = [
   { id: "frame", label: "FRAME", icon: "character" },
@@ -40,6 +41,14 @@ export default function Customize() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const isNew = searchParams.get("new") === "1";
+  const challengeId = Number(searchParams.get("challenge")) || 0;
+  const challenge = CHALLENGES.find(c => c.id === challengeId) || null;
+  
+  // Build restriction sets from challenge
+  const restrictedAbilities = new Set(challenge?.restrictedAbilities || []);
+  const restrictedWeapons = new Set(challenge?.restrictedWeapons || []);
+  const noAbilities = challenge?.noAbilities || false;
+  
   const [initial] = useState(() => {
     const existing = isNew ? null : loadSave();
     return { save: existing || createDefaultSave(), existingSave: Boolean(existing) };
@@ -75,7 +84,11 @@ export default function Customize() {
   ];
   const unlockedAbilities = { ...(save.abilities || {}) };
   if (!Number(unlockedAbilities[frame.startingAbility])) unlockedAbilities[frame.startingAbility] = 1;
-  const abilityIds = Object.keys(ABILITIES).filter((id) => Number(unlockedAbilities[id]) > 0);
+  // Filter abilities based on challenge restrictions
+  const availableAbilityIds = Object.keys(ABILITIES).filter((id) => 
+    Number(unlockedAbilities[id]) > 0 && !noAbilities && !restrictedAbilities.has(id)
+  );
+  const abilityIds = availableAbilityIds;
   const dual = primary === secondary;
   const maxHealth = dual ? DUAL.health : MAX_HEALTH;
 
@@ -126,7 +139,7 @@ export default function Customize() {
       setArmor({ body: palettes[next].body, accent: palettes[next].accent, glow: palettes[next].glow });
     };
     const pickWeapon = (current, setter, dir) => {
-      const available = WEAPON_ORDER.filter((id) => isWeaponOwned(save, id));
+      const available = WEAPON_ORDER.filter((id) => isWeaponOwned(save, id) && !restrictedWeapons.has(id));
       const idx = available.indexOf(current);
       setter(available[(idx + dir + available.length) % available.length]);
     };
@@ -262,6 +275,7 @@ export default function Customize() {
         id,
         ...WEAPON_TYPES[id],
         owned: isWeaponOwned(save, id),
+        restricted: restrictedWeapons.has(id),
       })),
       selected: primary,
     },
@@ -270,6 +284,7 @@ export default function Customize() {
         id,
         ...WEAPON_TYPES[id],
         owned: isWeaponOwned(save, id),
+        restricted: restrictedWeapons.has(id),
       })),
       selected: secondary,
     },
@@ -392,6 +407,7 @@ export default function Customize() {
                   types={WEAPON_TYPES}
                   order={WEAPON_ORDER.filter((id) => !SECRET_WEAPONS.includes(id) || isWeaponOwned(save, id))}
                   lockedIds={WEAPON_ORDER.filter((id) => (!SECRET_WEAPONS.includes(id) || isWeaponOwned(save, id)) && !isWeaponOwned(save, id))}
+                  restrictedIds={WEAPON_ORDER.filter((id) => (!SECRET_WEAPONS.includes(id) || isWeaponOwned(save, id)) && restrictedWeapons.has(id))}
                 />
               )}
               {currentTabId === "abilities" && (
