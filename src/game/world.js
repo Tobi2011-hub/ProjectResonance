@@ -2716,8 +2716,10 @@ export function drawShards(ctx, engine) {
 
 export function drawItems(ctx, engine) {
   const { assets, camera, checkpoints, level, exitActive, time } = engine;
+  if (!isFinite(camera.x)) return;
 
   checkpoints.forEach((cp) => {
+    if (!isFinite(cp.x) || !isFinite(cp.y)) return;
     const size = 44;
     const x = Math.round(cp.x - camera.x - size / 2);
     const y = Math.round(cp.y - size);
@@ -2883,6 +2885,7 @@ export function drawBoss(ctx, engine) {
   if (!boss || boss.state === "dead") return;
   const size = (typeof boss.h === "number" && isFinite(boss.h) && boss.h > 0) ? boss.h : 0;
   if (size <= 0) return;
+  if (!isFinite(boss.x) || !isFinite(boss.y) || !isFinite(boss.w) || !isFinite(camera.x)) return;
   const dx = Math.round(boss.x + boss.w / 2 - size / 2 - camera.x);
   const dy = Math.round(boss.y + boss.h - size + 6);
   if (!isFinite(dx) || !isFinite(dy)) return;
