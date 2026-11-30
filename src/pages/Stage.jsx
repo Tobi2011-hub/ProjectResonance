@@ -3,9 +3,9 @@ import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-
 import { ArrowLeft, Gem, HeartCrack, Lock, RotateCcw, Star } from "lucide-react";
 import { ClearOverlay, GameCanvas } from "@/components/game/GameUI";
 import { getLevel } from "@/game/world";
-import { completeChallenge, completeStage, hasPostgameUnlock, isLevelSelectUnlocked, isStageUnlocked, loadSave, NEW_WORLD_FINAL_STAGE, NEW_WORLD_STAGES, SECRET_STAGES } from "@/game/core";
+import { completeChallenge, completeStage, hasPostgameUnlock, isLevelSelectUnlocked, isStageUnlocked, loadSave, NEW_WORLD_FINAL_STAGE, NEW_WORLD_STAGES, SECRET_STAGES, recordChallengeSRank } from "@/game/core";
 import { CHALLENGES, getChallengeLevel } from "@/game/challenges";
-import { rankStoryRun } from "@/game/ranking";
+import { rankStoryRun, rankChallengeRun } from "@/game/ranking";
 
 export default function Stage() {
   const { stage } = useParams();
@@ -98,6 +98,13 @@ export default function Stage() {
       timeBonus;
     setRunScore((s) => s + score);
     const storyRank = !challenge && !isLevelSelect ? rankStoryRun(runTimer, payload.deaths || 0, level.width) : null;
+    const challengeRank = challenge ? rankChallengeRun(runTimer, payload.deaths || 0, runScore + score, level.width) : null;
+    
+    // Record S-rank for challenge if earned
+    if (challenge && challengeRank && challengeRank.grade === "S") {
+      recordChallengeSRank(challenge.id);
+    }
+    
     const result = challenge
       ? { save: completeChallenge(challenge.id), orbGain: 0 }
       : completeStage(level.id, {
@@ -128,6 +135,7 @@ export default function Stage() {
       runScore: runScore + score,
       deaths: payload.deaths || 0,
       storyRank,
+      challengeRank,
       storyMode: !challenge && !isLevelSelect,
       isLevelSelect: isLevelSelect || Boolean(challenge),
       challenge: challenge?.id,
@@ -208,6 +216,7 @@ export default function Stage() {
           runScore={clear.runScore ?? 0}
           deaths={clear.deaths ?? 0}
           storyRank={clear.storyRank}
+          challengeRank={clear.challengeRank}
           storyMode={clear.storyMode ?? false}
           isLevelSelect={clear.isLevelSelect ?? false}
           challengeReward={clear.challenge ? { id: clear.challenge, code: clear.emblemCode } : null}

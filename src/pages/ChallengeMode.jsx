@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Check, Lock, Play, Shield, Sparkles, ChevronRight } from "lucide-react";
+import { ArrowLeft, Check, Lock, Play, Shield, Sparkles, ChevronRight, AlertTriangle } from "lucide-react";
 import { PixelBackdrop } from "@/components/game/GameUI";
 import PixelFontText from "@/components/game/PixelFontText";
 import { CHALLENGES } from "@/game/challenges";
-import { WEAPON_ORDER, WEAPONS, ABILITIES, isLevelSelectUnlocked, isWeaponOwned, loadSave, sfx, getAllowedWeapons } from "@/game/core";
+import { WEAPON_ORDER, WEAPONS, ABILITIES, isLevelSelectUnlocked, isWeaponOwned, loadSave, sfx, getAllowedWeapons, isChallengeUnlocked, getChallengeBatchSRankCount, getChallengeBatch, isChallengeBatchUnlocked } from "@/game/core";
 import { getLevel } from "@/game/world";
 
 export default function ChallengeMode() {
@@ -16,11 +16,15 @@ export default function ChallengeMode() {
   const [selected, setSelected] = useState(1);
   const [showDetail, setShowDetail] = useState(false);
 
-  const unlocked = isLevelSelectUnlocked(save);
+  const mainCampaignUnlocked = isLevelSelectUnlocked(save);
   const emblems = save?.challengeEmblems || [];
   const challenge = CHALLENGES.find(c => c.id === selected) || CHALLENGES[0];
   const ownedWeapons = WEAPON_ORDER.filter((id) => isWeaponOwned(save, id));
   const level = getLevel(challenge.id);
+  const challengeBatch = getChallengeBatch(challenge.id);
+  const batchUnlocked = isChallengeBatchUnlocked(save, challengeBatch);
+  const challengeUnlocked = isChallengeUnlocked(save, challenge.id);
+  const sRanksInBatch = getChallengeBatchSRankCount(save, challengeBatch);
   
   // Calculate available abilities and weapons for selected challenge
   const availableAbilities = useMemo(() => {
@@ -44,8 +48,9 @@ export default function ChallengeMode() {
 
   if (!save) return null;
 
-  const isAvailable = challenge.id === 1 || emblems.includes(challenge.id - 1);
+  const isAvailable = challengeUnlocked;
   const done = emblems.includes(challenge.id);
+  const isFirstInBatch = challenge.id === (challengeBatch - 1) * 8 + 1;
 
   const goToLoadout = () => {
     sfx("select");
@@ -53,7 +58,7 @@ export default function ChallengeMode() {
   };
 
   const launch = () => {
-    if (!unlocked || !isAvailable) return;
+    if (!mainCampaignUnlocked || !batchUnlocked || !isAvailable) return;
     sfx("select");
     // Navigate directly to stage with challenge params
     navigate(`/stage/${challenge.id}?challenge=${challenge.id}&char=${character}&w1=${weaponA}&w2=${weaponB}`);
@@ -66,16 +71,31 @@ export default function ChallengeMode() {
         <button onClick={() => navigate("/")} className="pa-pixel flex items-center gap-2 text-[8px] text-[#c6d2f2]/60"><ArrowLeft size={14}/> MAIN MENU</button>
         <div className="text-right">
           <PixelFontText text="CHALLENGE MODE" className="text-[13px] sm:text-[17px] text-white"/>
-          <p className="pa-pixel mt-2 text-[7px] text-[#c6d2f2]/45">CLEAR ALL 10 MAIN STAGES TO UNLOCK · 24 CUSTOM TRIALS</p>
+          <p className="pa-pixel mt-2 text-[7px] text-[#c6d2f2]/45">
+            {mainCampaignUnlocked 
+              ? `BATCH ${challengeBatch} OF 3 · ${sRanksInBatch}/6 S-RANKS FOR NEXT BATCH`
+              : "CLEAR ALL 10 MAIN STAGES TO UNLOCK CHALLENGE MODE"
+            }
+          </p>
         </div>
       </header>
       
-      {!unlocked ? (
+      {!mainCampaignUnlocked ? (
         <div className="pa-panel mt-10 p-8 text-center">
           <Lock className="mx-auto text-[#ffd166]"/>
           <p className="pa-pixel mt-4 text-[9px]">CHALLENGE MODE LOCKED</p>
           <p className="mt-2 text-sm text-[#c6d2f2]/60">Beat every main stage to open the challenge ladder.</p>
           <button onClick={() => navigate("/world")} className="pa-pixel mt-5 border border-[#4be3ff]/50 px-5 py-3 text-[8px] text-[#4be3ff]">RETURN TO WORLD MAP</button>
+        </div>
+      ) : !batchUnlocked ? (
+        <div className="pa-panel mt-10 p-8 text-center">
+          <AlertTriangle className="mx-auto text-[#ffd166]"/>
+          <p className="pa-pixel mt-4 text-[9px]">BATCH {challengeBatch} LOCKED</p>
+          <p className="mt-2 text-sm text-[#c6d2f2]/60">
+            Earn <span className="text-[#ff3d8b] font-bold">{6 - sRanksInBatch}</span> more S-RANKS in Batch {challengeBatch - 1} to unlock Challenges {challengeBatch * 8 - 7}-{Math.min(challengeBatch * 8, 24)}.
+          </p>
+          <p className="pa-pixel mt-4 text-[7px] text-[#c6d2f2]/55">CURRENT: {sRanksInBatch}/6 S-RANKS</p>
+          <button onClick={() => setSelected((challengeBatch - 1) * 8 + 1)} className="pa-pixel mt-5 border border-[#4be3ff]/50 px-5 py-3 text-[8px] text-[#4be3ff]">GO TO BATCH {challengeBatch - 1}</button>
         </div>
       ) : showDetail ? (
         // Challenge Detail View - Shows debuffs, banned weapons and abilities
@@ -171,10 +191,14 @@ export default function ChallengeMode() {
           </div>
           <section className="mt-6 grid flex-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {CHALLENGES.map((item) => {
+              const itemBatch = getChallengeBatch(item.id);
+              const itemBatchUnlocked = isChallengeBatchUnlocked(save, itemBatch);
+              const itemUnlocked = isChallengeUnlocked(save, item.id);
               const itemDone = emblems.includes(item.id);
-              const itemAvailable = item.id === 1 || emblems.includes(item.id - 1);
+              const itemAvailable = itemBatchUnlocked && itemUnlocked;
               const restrictedAbilityCount = (item.restrictedAbilities || []).length;
               const restrictedWeaponCount = (item.restrictedWeapons || []).length;
+              const isFirstInBatch = item.id === (itemBatch - 1) * 8 + 1;
               return (
                 <button 
                   key={item.id} 
@@ -187,6 +211,9 @@ export default function ChallengeMode() {
                     <span className="pa-pixel text-[7px] tracking-widest" style={{color: item.accent}}>TRIAL {String(item.id).padStart(2,"0")}</span>
                     {itemDone ? <Check size={16} className="text-[#7af6c8]"/> : itemAvailable ? <Play size={14} style={{color: item.accent}}/> : <Lock size={14} className="text-white/30"/>}
                   </div>
+                  {isFirstInBatch && itemBatch > 1 && itemBatchUnlocked && (
+                    <span className="pa-pixel text-[6px] text-[#ffd166] mt-1 block">BATCH {itemBatch} STARTER</span>
+                  )}
                   <p className="pa-pixel mt-4 text-[10px]">{item.title}</p>
                   <p className="mt-2 text-xs leading-relaxed text-[#c6d2f2]/55">{item.subtitle}</p>
                   <div className="pa-pixel mt-3 flex flex-wrap gap-x-2 gap-y-1 text-[6px] text-[#c6d2f2]/45">

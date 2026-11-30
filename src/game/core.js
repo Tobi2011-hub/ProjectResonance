@@ -1338,6 +1338,7 @@ export const createDefaultSave = () => ({
   unlockedPalettes: [],
   unlockedWeapons: [],
   challengeEmblems: [],
+  challengeSRanks: {}, // Track S-rank achievements per challenge { challengeId: true }
   challengeVersion: 2,
   arcadeEmblem: false,
   cheatFlags: [],
@@ -1540,6 +1541,9 @@ function normalize(parsed) {
         .filter((id) => Number.isInteger(id) && id >= 1 && id <= (parsed.challengeVersion === 2 ? 6 : 18))
         .map((id) => parsed.challengeVersion === 2 ? id : Math.ceil(id / 3)))]
     : [];
+  save.challengeSRanks = parsed.challengeSRanks && typeof parsed.challengeSRanks === "object"
+    ? Object.fromEntries(Object.entries(parsed.challengeSRanks).filter(([id, val]) => Number.isInteger(Number(id)) && Number(id) >= 1 && Number(id) <= 24 && val === true))
+    : {};
   save.challengeVersion = 2;
   save.collectedCoins = Object.fromEntries(
     COIN_CHALLENGE_STAGES.map((stage) => [
@@ -1782,6 +1786,80 @@ export function completeChallenge(id) {
   const save = loadSave() || createDefaultSave();
   const challengeEmblems = [...new Set([...(save.challengeEmblems || []), id])];
   return writeSave({ challengeEmblems });
+}
+
+/**
+ * Record an S-rank achievement for a challenge.
+ * @param {number} id - Challenge ID (1-24).
+ * @returns {Object} Updated save object.
+ */
+export function recordChallengeSRank(id) {
+  if (!Number.isInteger(id) || id < 1 || id > 24) return loadSave();
+  const save = loadSave() || createDefaultSave();
+  const challengeSRanks = { ...(save.challengeSRanks || {}), [id]: true };
+  return writeSave({ challengeSRanks });
+}
+
+/**
+ * Count how many S-ranks have been earned in a challenge batch (1-8, 9-16, 17-24).
+ * @param {Object} save - Save object.
+ * @param {number} batch - Batch number (1, 2, or 3).
+ * @returns {number} Number of S-ranks in that batch.
+ */
+export function getChallengeBatchSRankCount(save, batch) {
+  if (!save?.challengeSRanks) return 0;
+  const start = (batch - 1) * 8 + 1;
+  const end = batch * 8;
+  let count = 0;
+  for (let id = start; id <= end; id += 1) {
+    if (save.challengeSRanks[id]) count += 1;
+  }
+  return count;
+}
+
+/**
+ * Check if a challenge batch is unlocked.
+ * Batch 1 (1-8): Unlocked after clearing all 10 main stages.
+ * Batch 2 (9-16): Unlocked after earning 6 S-ranks in Batch 1.
+ * Batch 3 (17-24): Unlocked after earning 6 S-ranks in Batch 2.
+ * @param {Object} save - Save object.
+ * @param {number} batch - Batch number (1, 2, or 3).
+ * @returns {boolean} True if batch is unlocked.
+ */
+export function isChallengeBatchUnlocked(save, batch) {
+  if (!save) return false;
+  // Batch 1 requires main campaign completion
+  if (batch === 1) return isLevelSelectUnlocked(save);
+  // Batch 2 requires 6 S-ranks in Batch 1
+  if (batch === 2) return getChallengeBatchSRankCount(save, 1) >= 6;
+  // Batch 3 requires 6 S-ranks in Batch 2
+  if (batch === 3) return getChallengeBatchSRankCount(save, 2) >= 6;
+  return false;
+}
+
+/**
+ * Check if a specific challenge is unlocked.
+ * @param {Object} save - Save object.
+ * @param {number} challengeId - Challenge ID (1-24).
+ * @returns {boolean} True if challenge is unlocked.
+ */
+export function isChallengeUnlocked(save, challengeId) {
+  if (!Number.isInteger(challengeId) || challengeId < 1 || challengeId > 24) return false;
+  const batch = Math.ceil(challengeId / 8);
+  if (!isChallengeBatchUnlocked(save, batch)) return false;
+  // Within an unlocked batch, challenges unlock sequentially (need previous emblem)
+  if (challengeId === (batch - 1) * 8 + 1) return true; // First challenge of each batch is always unlocked if batch is unlocked
+  const emblems = save?.challengeEmblems || [];
+  return emblems.includes(challengeId - 1);
+}
+
+/**
+ * Get the batch number (1-3) for a challenge ID.
+ * @param {number} challengeId - Challenge ID (1-24).
+ * @returns {number} Batch number (1, 2, or 3).
+ */
+export function getChallengeBatch(challengeId) {
+  return Math.ceil(challengeId / 8);
 }
 
 /**

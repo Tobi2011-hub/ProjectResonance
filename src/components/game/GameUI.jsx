@@ -119,6 +119,7 @@ export function ClearOverlay({
   runScore = 0,
   deaths = 0,
   storyRank = null,
+  challengeRank = null,
   storyMode = false,
   isLevelSelect = false,
   challengeReward = null,
@@ -127,8 +128,8 @@ export function ClearOverlay({
 }) {
   const accent = level.accent || "#4be3ff";
   const isChallenge = Boolean(challengeReward);
-  const showRunStats = isLevelSelect || storyMode;
-  const displayedRank = storyMode && storyRank ? storyRank : rankForScore(runScore);
+  const showRunStats = isLevelSelect || storyMode || isChallenge;
+  const displayedRank = storyMode && storyRank ? storyRank : isChallenge && challengeRank ? challengeRank : rankForScore(runScore);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#04050b]/95 px-3 py-4 sm:px-5 sm:py-8">
       <section
@@ -277,9 +278,9 @@ export function ClearOverlay({
                     {displayedRank.grade}
                   </span>
                 </p>
-                {storyMode ? <p className="pa-pixel flex flex-col items-start gap-1 text-[7px] text-[#c6d2f2]/55"><span>DEATHS</span><span className="font-mono text-[10px] text-white">{deaths}</span></p> : null}
+                {storyMode ? <p className="pa-pixel flex flex-col items-start gap-1 text-[7px] text-[#c6d2f2]/55"><span>DEATHS</span><span className="font-mono text-[10px] text-white">{deaths}</span></p> : isChallenge ? <p className="pa-pixel flex flex-col items-start gap-1 text-[7px] text-[#c6d2f2]/55"><span>DEATHS</span><span className="font-mono text-[10px] text-white">{deaths}</span></p> : null}
               </div>
-              {storyMode ? <p className="mt-3 border-t border-white/10 pt-2 text-left text-[11px] tracking-wide text-[#c6d2f2]/45">Story rank uses stage pace and deaths. Keep moving and stay alive to earn a higher grade.</p> : null}
+              {storyMode ? <p className="mt-3 border-t border-white/10 pt-2 text-left text-[11px] tracking-wide text-[#c6d2f2]/45">Story rank uses stage pace and deaths. Keep moving and stay alive to earn a higher grade.</p> : isChallenge ? <p className="mt-3 border-t border-white/10 pt-2 text-left text-[11px] tracking-wide text-[#c6d2f2]/45">Challenge rank rewards speed, survival, and high scores. S-rank unlocks progress toward the next batch.</p> : null}
             </div>
           ) : null}
 
