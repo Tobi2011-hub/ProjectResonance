@@ -15,6 +15,7 @@ import {
   stageStars,
   MAIN_STAGES,
   STAR_SECRETS,
+  isLevelSelectUnlocked,
 } from "@/game/core";
 
 const RANKS = [
@@ -223,7 +224,8 @@ export default function LevelSelectMap() {
 
   // Current stage data
   const level = LEVELS[selected - 1];
-  const unlocked = isStageUnlocked(save, selected);
+  const levelSelectUnlocked = isLevelSelectUnlocked(save);
+  const unlocked = levelSelectUnlocked || isStageUnlocked(save, selected);
   const cleared = Boolean(save?.cleared?.includes(selected));
   const selectedShards = save?.stars?.[selected] || [];
   const grandGemCollected = Boolean(selectedShards[0]);
@@ -250,7 +252,7 @@ export default function LevelSelectMap() {
   }
 
   const deploy = (stage = selected) => {
-    if (!isStageUnlocked(save, stage)) {
+    if (!isLevelSelectUnlocked(save) && !isStageUnlocked(save, stage)) {
       sfx("hurt");
       const target = LEVELS[stage - 1];
       if (target?.starOf) {

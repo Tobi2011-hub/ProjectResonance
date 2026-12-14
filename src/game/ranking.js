@@ -1,14 +1,28 @@
 // Import the shared horizontal movement speed and tile size used to estimate a fair stage-clear time.
 import { RUN_SPEED, TILE } from "./core";
 
+// Configurable rank thresholds (points out of 100). Ground Rule: all thresholds
+// live here so rebalancing never touches ranking logic. unit: points (0-100).
+export const RANK_CONFIG = {
+  D: { floor: 0,  color: "#c6d2f2", description: "Cleared the stage." },
+  C: { floor: 35, color: "#ffd166", description: "Solid clear; room to improve." },
+  B: { floor: 50, color: "#7af6c8", description: "Good execution, few mistakes." },
+  A: { floor: 65, color: "#4be3ff", description: "Strong run; near-optimal." },
+  S: { floor: 80, color: "#ff3d8b", description: "Excellent; minimal damage and time." },
+  SS: { floor: 95, color: "#ffffff", description: "Near-perfect run." },
+  VOID: { floor: 100, color: "#a78bfa", description: "Flawless; top-tier mastery." },
+};
+
 // Keep rank definitions in descending order so the first threshold the score meets is the earned grade.
 const RANKS = [
-  { grade: "S", color: "#ff3d8b", floor: 80 }, // Award the top rank at 80 points or higher (was 90)
-  { grade: "A", color: "#4be3ff", floor: 65 }, // Award rank A from 65 points up to the threshold above it (was 75)
-  { grade: "B", color: "#7af6c8", floor: 50 }, // Award rank B from 50 points up to the threshold above it (was 60)
-  { grade: "C", color: "#ffd166", floor: 35 }, // Award rank C from 35 points up to the threshold above it (was 45)
-  { grade: "D", color: "#c6d2f2", floor: 0 },  // Use rank D as the guaranteed fallback for any nonnegative score.
-]; // Close the ordered rank lookup table used by the scoring function below.
+  { grade: "VOID", color: RANK_CONFIG.VOID.color, floor: RANK_CONFIG.VOID.floor },
+  { grade: "SS", color: RANK_CONFIG.SS.color, floor: RANK_CONFIG.SS.floor },
+  { grade: "S", color: RANK_CONFIG.S.color, floor: RANK_CONFIG.S.floor },
+  { grade: "A", color: RANK_CONFIG.A.color, floor: RANK_CONFIG.A.floor },
+  { grade: "B", color: RANK_CONFIG.B.color, floor: RANK_CONFIG.B.floor },
+  { grade: "C", color: RANK_CONFIG.C.color, floor: RANK_CONFIG.C.floor },
+  { grade: "D", color: RANK_CONFIG.D.color, floor: RANK_CONFIG.D.floor },
+];
 
 /** Grade campaign clears using stage length, elapsed time, and deaths; return the grade and timing context for display. */
 export function rankStoryRun(seconds, deaths, levelWidth) {

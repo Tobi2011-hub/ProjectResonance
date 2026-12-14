@@ -29,6 +29,7 @@ import { CHEAT_CODES } from "@/data/balance";
 import { ARCADE_REWARDS } from "@/data/balance";
 import { FRUIT_POWERUPS } from "@/game/collectibles";
 import { ENEMY_VARIANTS } from "@/game/entities";
+import { SECRET_WEAPON_REWARDS } from "@/game/weapons";
 
 export function PanelFrame({ title, tag, children, onBack }) {
   return (
@@ -2081,7 +2082,7 @@ export function SecretHintsPanel({ save, onBack }) {
                   <span className="text-[#a78bfa]/70">Rate: {weapon.fireRate?.toFixed(2) || "—"} Hz</span>
                 </div>
                 <p className="mt-1 pa-pixel text-[7px] text-[#ffd166]/80">
-                  Unlock: Collect all coins in Challenge Stage {Object.entries({ 1: "starfang", 3: "sunhammer", 5: "thornbow", 19: "frostbell", 20: "stormfork", 21: "duskblade", 22: "sunlance", 23: "astralcore" }).find(([k, v]) => v === weapon.id)?.[0] || "?"}
+                  Unlock: Clear New World Stage {Object.entries(SECRET_WEAPON_REWARDS).find(([k, v]) => v === weapon.id)?.[0] || "?"}
                 </p>
               </div>
             </div>

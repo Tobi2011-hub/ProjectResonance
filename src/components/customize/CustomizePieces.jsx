@@ -3,11 +3,11 @@
  * armour swatches, weapon picker, ability picker, tab bar, and details panel.
  * Locked items (shop) show a padlock.
  */
-import { useEffect, useRef, useState } from "react";
-import { Lock, ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronRight, Lock } from "lucide-react";
 import { drawChar, loadAssets } from "@/game/world";
 import { ARMOR_PALETTES, LOCKED_PALETTES } from "@/game/palettes";
-import { ABILITIES } from "@/game/core";
+import { ABILITIES, ARMOR_RARITY_COLORS, ARMOR_RARITY_ORDER, getArmorPrice, isArmorOwned } from "@/game/core";
 import WeaponSprite from "@/components/game/WeaponSprite";
 
 export { ARMOR_PALETTES };
@@ -97,12 +97,202 @@ export function CharacterSelect({ characters, index, onSelect, active, lockedInd
   );
 }
 
-export function ArmorSwatches({ palettes, index, onSelect, active, armor, onColorChange }) {
+const ARMOR_STAT_LABELS = {
+  health: "HP",
+  energy: "ENERGY",
+  speed: "SPEED",
+  jump: "JUMP",
+  dash: "DASH",
+  fireRate: "FIRE RATE",
+  damage: "DAMAGE",
+};
+
+const ARMOR_MULT_STATS = new Set(["speed", "jump", "dash", "fireRate", "damage"]);
+
+/** Human-readable buff/debuff line, e.g. "HP +50 · SPEED ×0.95". */
+export function formatArmorStats(stats, isDebuff = false) {
+  if (!stats) return "";
+  return Object.entries(stats)
+    .map(([key, value]) => {
+      const label = ARMOR_STAT_LABELS[key] || key.toUpperCase();
+      if (ARMOR_MULT_STATS.has(key)) return `${label} ×${value}`;
+      const signed = value > 0 && !isDebuff ? `+${value}` : `${value}`;
+      return `${label} ${signed}`;
+    })
+    .join(" · ");
+}
+
+export function armorUnlockHint(piece) {
+  if (!piece?.unlock) return "";
+  return piece.unlock.kind === "rank"
+    ? `RANK ${piece.unlock.value} ON STAGE ${piece.unlock.target}`
+    : `COLLECT ${piece.unlock.value} STARS IN STAGE ${piece.unlock.target}`;
+}
+
+/** Six rarity buttons (ARMOR_RARITY_ORDER) with per-rarity owned counts. */
+export function ArmorRarityButtons({ pieces, save, rarity, onSelect }) {
+  return (
+    <div className="flex flex-wrap gap-1" role="group" aria-label="Armor rarity">
+      {ARMOR_RARITY_ORDER.map((name) => {
+        const color = ARMOR_RARITY_COLORS[name] || "#c6d2f2";
+        const inRarity = pieces.filter((piece) => piece.rarity === name);
+        const ownedInRarity = inRarity.filter((piece) => isArmorOwned(save, piece.id)).length;
+        const selected = rarity === name;
+        return (
+          <button
+            key={name}
+            type="button"
+            onClick={() => onSelect(name)}
+            aria-pressed={selected}
+            className={`pa-pixel min-h-[44px] min-w-[44px] border px-2 py-1.5 text-[7px] transition-colors ${
+              selected ? "text-white" : "border-[#2a2f52] text-[#c6d2f2]/60 hover:border-[#4be3ff]/60 hover:text-white"
+            }`}
+            style={selected ? { borderColor: color, backgroundColor: `${color}26`, boxShadow: `0 0 12px ${color}33` } : undefined}
+          >
+            <span style={{ color: selected ? color : undefined }}>{name.toUpperCase()}</span>
+            <span className="block text-[6px] opacity-70">{ownedInRarity}/{inRarity.length}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * ARMOR PIECE PICKER — armor pieces grouped by the six rarities
+ * (ARMOR_RARITY_ORDER / ARMOR_RARITY_COLORS), one button per rarity.
+ * Each piece shows a locked / owned / equipped indicator; owned pieces
+ * equip on click, locked pieces (disabled) show shop price or the
+ * progression condition when not for sale.
+ */
+export function ArmorPieceSelect({ pieces, save, equippedArmorId, onEquip, onUnequip, active }) {
+  const [rarity, setRarity] = useState(() => {
+    const equipped = pieces.find((piece) => piece.id === equippedArmorId);
+    if (equipped) return equipped.rarity;
+    const firstOwnedRarity = ARMOR_RARITY_ORDER
+      .map((name) => pieces.find((piece) => piece.rarity === name && isArmorOwned(save, piece.id)))
+      .find(Boolean);
+    return firstOwnedRarity?.rarity || ARMOR_RARITY_ORDER[0];
+  });
+  const ownedCount = useMemo(
+    () => pieces.filter((piece) => isArmorOwned(save, piece.id)).length,
+    [pieces, save]
+  );
+  const visible = useMemo(() => {
+    const rank = (piece) => {
+      if (piece.id === equippedArmorId) return 0;
+      if (isArmorOwned(save, piece.id)) return 1;
+      return 2;
+    };
+    return pieces
+      .filter((piece) => piece.rarity === rarity)
+      .sort((a, b) => rank(a) - rank(b));
+  }, [pieces, save, rarity, equippedArmorId]);
+
+  const rarityColor = ARMOR_RARITY_COLORS[rarity] || "#c6d2f2";
+
+  return (
+    <div className={`border p-3 transition-colors ${active ? "border-[#4be3ff]/70 bg-[#4be3ff]/[0.06]" : "border-[#2a2f52]"}`}>
+      <div className="flex items-center justify-between">
+        <p className="pa-pixel text-[8px] text-[#c6d2f2]/50">ARMOR PIECES</p>
+        <p className="pa-pixel text-[8px] text-white">{ownedCount}/{pieces.length} OWNED</p>
+      </div>
+      <div className="mb-3 mt-3">
+        <ArmorRarityButtons pieces={pieces} save={save} rarity={rarity} onSelect={setRarity} />
+      </div>
+      <p className="pa-pixel mb-2 text-[7px]" style={{ color: rarityColor }}>
+        {rarity.toUpperCase()} ARMOR · {visible.filter((piece) => isArmorOwned(save, piece.id)).length}/{visible.length} OWNED
+      </p>
+      <div className="space-y-1.5">
+        {onUnequip ? (
+          <button
+            type="button"
+            onClick={onUnequip}
+            aria-pressed={!equippedArmorId}
+            className={`relative flex min-h-[44px] w-full items-start gap-2.5 border px-2.5 py-2 text-left transition-colors ${
+              !equippedArmorId ? "border-[#4be3ff] bg-[#4be3ff]/10" : "border-[#2a2f52] hover:border-[#4be3ff]/50"
+            }`}
+          >
+            <span className="grid h-8 w-8 shrink-0 place-items-center border border-[#2a2f52] bg-black/30 text-[10px] text-[#c6d2f2]/60">—</span>
+            <span className="min-w-0 flex-1">
+              <span className="pa-pixel block text-[8px] text-white">No Armor Piece</span>
+              <span className="mt-1 block text-[10px] leading-snug text-[#c6d2f2]/50">Palette colours only — no buffs or debuffs.</span>
+            </span>
+            <span className={`pa-pixel flex min-h-[44px] min-w-[44px] shrink-0 items-center gap-1 text-[6px] ${!equippedArmorId ? "text-[#7af6c8]" : "text-[#4be3ff]"}`}>
+              {!equippedArmorId ? <><Check className="h-2.5 w-2.5" /> EQUIPPED</> : "EQUIP"}
+            </span>
+          </button>
+        ) : null}
+        {visible.map((piece) => {
+          const owned = isArmorOwned(save, piece.id);
+          const equipped = equippedArmorId === piece.id;
+          const price = getArmorPrice(piece.id);
+          const rarityColor = ARMOR_RARITY_COLORS[piece.rarity] || "#c6d2f2";
+          const buffs = formatArmorStats(piece.buff);
+          const debuffs = formatArmorStats(piece.debuff, true);
+          return (
+            <button
+              key={piece.id}
+              type="button"
+              onClick={() => onEquip(piece)}
+              disabled={!owned}
+              aria-pressed={equipped}
+              aria-label={`${piece.name} armor (${piece.rarity})${equipped ? " (equipped)" : owned ? " (owned)" : " (locked)"}`}
+              className={`relative flex min-h-[44px] w-full items-start gap-2.5 border px-2.5 py-2 text-left transition-colors ${
+                equipped ? "border-[#4be3ff] bg-[#4be3ff]/10" : "border-[#2a2f52] hover:border-[#4be3ff]/50"
+              } ${!owned ? "opacity-60" : ""}`}
+            >
+              <span
+                className="h-8 w-8 shrink-0 border border-[#2a2f52]"
+                style={{ background: `linear-gradient(135deg, ${piece.colors.body}, ${piece.colors.accent}, ${piece.colors.glow})` }}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-1">
+                  <span className="pa-pixel block text-[8px] text-white">{piece.name}</span>
+                  <span className="pa-pixel block text-[6px]" style={{ color: rarityColor }}>{piece.rarity.toUpperCase()}</span>
+                </span>
+                <span className="mt-1 block text-[10px] leading-snug text-[#c6d2f2]/50">{piece.description}</span>
+                {buffs ? <span className="pa-pixel mt-0.5 block text-[6px] text-[#7af6c8]/80">BUFF: {buffs}</span> : null}
+                {debuffs ? <span className="pa-pixel block text-[6px] text-[#ff3d8b]/80">DEBUFF: {debuffs}</span> : null}
+                {!owned ? (
+                  <>
+                    <span className="pa-pixel mt-1 block text-[6px] text-[#ffd166]">
+                      {price > 0 ? `${price} ORBS · SHOP` : "NOT FOR SALE"}
+                    </span>
+                    <span className="pa-pixel mt-0.5 block text-[6px] text-[#a78bfa]/70">{armorUnlockHint(piece)}</span>
+                  </>
+                ) : null}
+              </span>
+              {equipped ? (
+                <span className="pa-pixel flex min-h-[44px] min-w-[44px] shrink-0 items-center gap-1 text-[6px] text-[#7af6c8]">
+                  <Check className="h-2.5 w-2.5" /> EQUIPPED
+                </span>
+              ) : owned ? (
+                <span className="pa-pixel flex min-h-[44px] min-w-[44px] shrink-0 items-center gap-1 text-[6px] text-[#7af6c8]/80">
+                  <Check className="h-2.5 w-2.5" /> OWNED
+                </span>
+              ) : (
+                <span className="pa-pixel flex min-h-[44px] min-w-[44px] shrink-0 items-center gap-1 text-[6px] text-[#ffd166]">
+                  <Lock className="h-2.5 w-2.5" /> LOCKED
+                </span>
+              )}
+            </button>
+          );
+        })}
+        {visible.length === 0 ? (
+          <p className="pa-pixel py-4 text-center text-[8px] text-[#c6d2f2]/40">NO ARMOR IN THIS RARITY</p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function ArmorSwatches({ palettes, index, onSelect, active, armor, onColorChange, equippedName = "" }) {
   return (
     <div className={`border p-3 transition-colors ${active ? "border-[#4be3ff]/70 bg-[#4be3ff]/[0.06]" : "border-[#2a2f52]"}`}>
       <div className="flex items-center justify-between">
         <p className="pa-pixel text-[8px] text-[#c6d2f2]/50">CUSTOM RGB PALETTE</p>
-        <p className="pa-pixel text-[8px] text-white">{palettes[index]?.name}</p>
+        <p className="pa-pixel text-[8px] text-white">{equippedName || palettes[index]?.name}</p>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {palettes.map((palette, i) => (
@@ -218,7 +408,7 @@ export function AbilitySelect({ unlocked, loadout, onToggle, onRankChange, activ
 function WeaponIcon({ type }) {
   return (
     <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center border" style={{ borderColor: type.color, backgroundColor: `${type.color}12` }}>
-      <WeaponSprite sprite={type.sprite} size={32} label={`${type.name} weapon`} type={type.type} color={type.color} />
+      <WeaponSprite sprite={type.sprite} size={32} label={`${type.name} weapon`} type={type.type} color={type.color} silhouette={type.silhouette} />
     </span>
   );
 }
@@ -321,6 +511,7 @@ export function LoadoutDetails({
   dual,
   maxHealth,
   notice,
+  equippedArmorPiece = null,
   WEAPON_TYPES,
   ABILITIES,
   CHARACTERS,
@@ -337,6 +528,21 @@ export function LoadoutDetails({
             <p className="pa-pixel text-[12px] text-white">{frame.name}</p>
             <p className="mt-1 text-sm leading-snug tracking-wide text-[#c6d2f2]/55">{frame.blurb}</p>
           </div>
+          {equippedArmorPiece ? (
+            <div className="relative mt-3 w-full border border-[#2a2f52] bg-black/20 p-2.5 text-left">
+              <p className="pa-pixel text-[7px]" style={{ color: ARMOR_RARITY_COLORS[equippedArmorPiece.rarity] || "#c6d2f2" }}>
+                {equippedArmorPiece.rarity.toUpperCase()} ARMOR · EQUIPPED
+              </p>
+              <p className="pa-pixel mt-1 text-[9px] text-white">{equippedArmorPiece.name}</p>
+              <p className="mt-1 text-[10px] leading-snug text-[#c6d2f2]/50">{equippedArmorPiece.description}</p>
+              {formatArmorStats(equippedArmorPiece.buff) ? (
+                <p className="pa-pixel mt-1 text-[6px] text-[#7af6c8]/80">BUFF: {formatArmorStats(equippedArmorPiece.buff)}</p>
+              ) : null}
+              {formatArmorStats(equippedArmorPiece.debuff, true) ? (
+                <p className="pa-pixel mt-0.5 text-[6px] text-[#ff3d8b]/80">DEBUFF: {formatArmorStats(equippedArmorPiece.debuff, true)}</p>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       )}
 
@@ -363,6 +569,11 @@ export function LoadoutDetails({
           <span className="border border-[#ff3d8b]/40 px-2 py-1 text-[#ff3d8b]">
             SECONDARY · {WEAPON_TYPES[secondary]?.name}
           </span>
+          {equippedArmorPiece ? (
+            <span className="border border-[#7af6c8]/40 px-2 py-1 text-[#7af6c8]">
+              ARMOR · {equippedArmorPiece.name}
+            </span>
+          ) : null}
           <span className="pa-pixel text-[7px] text-[#7af6c8]">{maxHealth} HP</span>
         </div>
         {dual && (
@@ -397,7 +608,7 @@ export function WeaponPreview({ weapon, slot }) {
     <div className="border border-[#2a2f52] bg-black/20 p-3">
       <div className="flex items-start gap-3">
         <span className="mt-0.5 grid h-16 w-16 shrink-0 place-items-center border" style={{ borderColor: weapon.color, backgroundColor: `${weapon.color}12` }}>
-          <WeaponSprite sprite={weapon.sprite} size={48} label={`${weapon.name} weapon`} type={weapon.type} color={weapon.color} />
+          <WeaponSprite sprite={weapon.sprite} size={48} label={`${weapon.name} weapon`} type={weapon.type} color={weapon.color} silhouette={weapon.silhouette} />
         </span>
         <div className="min-w-0 flex-1">
           <p className="pa-pixel text-[8px] text-[#4be3ff]/70">{slot} WEAPON</p>

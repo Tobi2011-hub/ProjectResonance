@@ -361,7 +361,7 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
             <GaugeBox
               color="#4be3ff"
               icon={Zap}
-              value={hud.dashReady ? 1 : 0}
+              value={1 - (hud.dashCooldownPct || 0)}
               max={1}
               label="DASH"
               isMobile={isMobile}
@@ -379,7 +379,7 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
             <GaugeBox
               color={hud.voidActive ? "#ff3d8b" : "#ff3d8b88"}
               icon={Activity}
-              value={hud.voidActive ? 100 : 0}
+              value={hud.voidHpPct || 0}
               max={100}
               label="VOID"
               isMobile={isMobile}

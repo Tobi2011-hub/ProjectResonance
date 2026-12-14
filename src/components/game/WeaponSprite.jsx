@@ -10,9 +10,9 @@ const TYPE_ICONS = {
   boomerang: "↻",
 };
 
-export default function WeaponSprite({ sprite, size = 24, label = "Weapon art", type = "melee", color = "#4be3ff", className = "" }) {
+export default function WeaponSprite({ sprite, size = 24, label = "Weapon art", type = "melee", color = "#4be3ff", silhouette, className = "" }) {
   const hasSprite = sprite && Array.isArray(sprite) && sprite.length === 2;
-  const fallbackIcon = TYPE_ICONS[type] || TYPE_ICONS.melee;
+  const fallbackIcon = silhouette || TYPE_ICONS[type] || TYPE_ICONS.melee;
 
   return (
     <span

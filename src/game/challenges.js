@@ -45,8 +45,8 @@ export const CHALLENGES = [
     code: "VOLT-33", accent: "#ffd166", theme: "blue", lives: 3,
     restrictedAbilities: ["quickReload", "overdriveMastery"], // No reload/energy efficiency
     restrictedWeapons: ["spread", "flamethrower", "minigun"], // High ammo consumption weapons
-    // Weapon rules: Melee only - ranged weapons waste precious ammo
-    weaponRules: { allowedTypes: ["melee"], reason: "AMMO CONSERVATION · MELEE ONLY" },
+    // Weapon rules: All ranged types - ammo conservation, pick shots carefully
+    weaponRules: { allowedTypes: ["projectile", "beam", "explosive", "guided"], reason: "AMMO CONSERVATION · RANGED ONLY" },
   },
   {
     id: 4, title: "No Safe Ground", subtitle: "Weapon swap is locked. Wall-kick between the rising shelves.",
@@ -89,8 +89,8 @@ export const CHALLENGES = [
     code: "PATROL-07", accent: "#ff5a6e", theme: "red", lives: 3,
     restrictedAbilities: ["glide", "airDash"], // Ground-focused
     restrictedWeapons: ["sniper", "railgun"], // Long-range precision not needed
-    // Weapon rules: Melee only - rushers close distance fast
-    weaponRules: { allowedTypes: ["melee"], reason: "CLOSE QUARTERS · MELEE ONLY" },
+    // Weapon rules: All ranged types - rushers close distance fast, keep them at range
+    weaponRules: { allowedTypes: ["projectile", "beam", "explosive", "guided"], reason: "CLOSE QUARTERS · RANGED ONLY" },
   },
   {
     id: 8, title: "Phase Shift", subtitle: "Shields cycle. Strike only when the guard drops.",
@@ -285,8 +285,8 @@ export const CHALLENGES = [
     code: "VOLT-NM", accent: "#ffd166", theme: "gold", lives: 1,
     restrictedAbilities: ["quickReload", "overdriveMastery", "energySiphon", "magnet"],
     restrictedWeapons: ["spread", "flamethrower", "minigun", "rocket", "grenade", "shotgun"],
-    // Weapon rules: Ammo conservation - only efficient weapons
-    weaponRules: { allowedTypes: ["beam", "melee", "boomerang"], reason: "NO RELOAD · AMMO CONSERVATION CRITICAL" },
+    // Weapon rules: Ammo conservation - only efficient ranged weapons
+    weaponRules: { allowedTypes: ["beam", "boomerang", "projectile"], reason: "NO RELOAD · AMMO CONSERVATION CRITICAL" },
   },
   {
     id: 22, title: "No Safe Ground [Hard]", subtitle: "Swap locked, swift enemies, exoshield phase.",
@@ -327,9 +327,85 @@ export const CHALLENGES = [
     difficultyLock: "nightmare",
     code: "ZENITH-NM", accent: "#ff3d8b", theme: "pink", lives: 1,
     restrictedAbilities: ALL_ABILITIES,
-    restrictedWeapons: ["spread", "flamethrower", "rocket", "grenade", "shotgun", "minigun", "blade", "boomerang", "seeker", "homing"],
-    // Weapon rules: Ultimate challenge - only the strongest weapons
-    weaponRules: { allowedWeapons: ["buster", "rail", "sniper", "lance", "cyclone", "stormfork", "thornbow", "frostbell", "sunlance", "astralcore", "plasma", "mortar", "nova", "voidBuster"], reason: "ULTIMATE TEST · ONLY THE STRONGEST SURVIVE" },
+    restrictedWeapons: ["spread", "flamethrower", "rocket", "grenade", "shotgun", "minigun"],
+    // Weapon rules: Ultimate challenge - only the strongest ranged weapons
+    weaponRules: { allowedWeapons: ["buster", "rail", "lance", "cyclone", "stormfork", "thornbow", "frostbell", "sunlance", "astralcore", "plasma"], reason: "ULTIMATE TEST · ONLY THE STRONGEST SURVIVE" },
+  },
+
+  // --- Phase 3D: Expansion Challenges (25-30) ---
+  {
+    id: 25, title: "Mirror Blitz", subtitle: "Everything reversed. Relearn every route.",
+    damage: 0.88, incoming: 1.1, health: 0.9, speed: 1.0, enemy: 1.1, mirrorStage: true,
+    segments: 36, enemyEvery: 4, hazardEvery: 6, upperEvery: 5,
+    heights: [15, 14, 13, 14, 12, 13, 15, 14, 12, 13, 15, 14], gaps: [2, 2, 3, 2, 2, 3, 2, 2, 3, 2, 2, 0],
+    difficultyLock: "normal",
+    code: "MIRR-25", accent: "#7af6c8", theme: "green", lives: 3,
+    restrictedAbilities: [],
+    restrictedWeapons: [],
+    weaponRules: { allowedTypes: ["beam", "projectile", "explosive", "guided", "boomerang"], reason: "MIRRORED STAGE · ALL RANGED TYPES" },
+  },
+  {
+    id: 26, title: "Horde Wave", subtitle: "Double enemy spawns. No time to breathe.",
+    damage: 0.82, incoming: 1.2, health: 0.78, speed: 0.95, enemy: 1.3, enemyCountMult: 2.0,
+    segments: 44, enemyEvery: 2, hazardEvery: 5, upperEvery: 3,
+    heights: [15, 12, 14, 10, 13, 11, 15, 9, 12, 14, 10, 13, 11, 12], gaps: [2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 0],
+    enemyPool: ["rusher", "rusher", "shielded", "flyer", "tank", "ranged"],
+    affixChance: 0.15,
+    code: "HORDE-26", accent: "#ffd166", theme: "yellow", lives: 2,
+    restrictedAbilities: ["quickReload", "overdriveMastery"],
+    restrictedWeapons: [],
+    weaponRules: { allowedTypes: ["beam", "projectile", "explosive"], reason: "HORDE MODE · AREA DAMAGE REQUIRED" },
+  },
+  {
+    id: 27, title: "Void Gauntlet", subtitle: "All six elite affixes active simultaneously.",
+    damage: 0.75, incoming: 1.35, health: 0.65, speed: 0.88, enemy: 1.35,
+    segments: 46, enemyEvery: 3, hazardEvery: 4, upperEvery: 3,
+    heights: [15, 11, 13, 9, 14, 10, 8, 12, 15, 11, 9, 13, 10, 8], gaps: [3, 3, 2, 3, 2, 3, 3, 2, 3, 2, 3, 2, 3, 0],
+    enemyPool: ["rusher", "shielded", "flyer", "tank", "ranged", "support", "explosive", "summoner"],
+    forcedAffix: true, affixPool: ["armored", "regenerating", "explosive", "shielded", "swift", "berserk"], affixChance: 1.0,
+    difficultyLock: "hard",
+    code: "VOID-27", accent: "#c084fc", theme: "violet", lives: 1,
+    restrictedAbilities: ["magnet", "energySiphon", "quickReload"],
+    restrictedWeapons: [],
+    weaponRules: { allowedTypes: ["beam", "projectile", "explosive", "guided"], reason: "ALL AFFIXES · VERSATILE LOADOUT" },
+  },
+  {
+    id: 28, title: "Sniper's Perch", subtitle: "Long-range engagements only. No close quarters.",
+    damage: 0.9, incoming: 1.0, health: 0.95, speed: 1.0, enemy: 0.9,
+    segments: 40, enemyEvery: 5, hazardEvery: 8, upperEvery: 6,
+    heights: [15, 10, 12, 8, 14, 9, 11, 7, 13, 8, 10, 12], gaps: [4, 4, 3, 4, 3, 4, 3, 4, 3, 4, 0],
+    enemyPool: ["ranged", "ranged", "tank", "shielded"],
+    telegraphOnly: true,
+    code: "SNIP-28", accent: "#4be3ff", theme: "cyan", lives: 3,
+    restrictedAbilities: ["dashStrike", "pulseWave"],
+    restrictedWeapons: ["stormfork", "thornbow", "frostbell"],
+    weaponRules: { allowedWeapons: ["buster", "rail", "lance", "cyclone", "sunlance", "astralcore"], reason: "LONG RANGE · PRECISION WEAPONS ONLY" },
+  },
+  {
+    id: 29, title: "Energy Starved", subtitle: "No energy regeneration. Every ability costs double.",
+    damage: 0.85, incoming: 1.15, health: 0.85, speed: 0.96, enemy: 1.1, energyMult: 0.1,
+    segments: 42, enemyEvery: 3, hazardEvery: 6, upperEvery: 4,
+    heights: [15, 13, 14, 12, 15, 11, 13, 14, 12, 15, 10, 13], gaps: [2, 1, 2, 2, 1, 2, 2, 1, 2, 2, 1, 0],
+    enemyPool: ["rusher", "shielded", "flyer"],
+    affixChance: 0.1,
+    difficultyLock: "normal",
+    code: "STAR-29", accent: "#a78bfa", theme: "purple", lives: 3,
+    restrictedAbilities: ALL_ABILITIES,
+    restrictedWeapons: ["sunhammer", "duskblade", "starfang"],
+    weaponRules: { allowedTypes: ["beam", "projectile", "guided"], reason: "NO ENERGY · LOW-COST WEAPONS ONLY" },
+  },
+  {
+    id: 30, title: "Paradox Run", subtitle: "Time flows faster. Par time reduced by 30%.",
+    damage: 0.8, incoming: 1.25, health: 0.75, speed: 1.1, enemy: 1.2, timerMult: 2.0,
+    segments: 38, enemyEvery: 3, hazardEvery: 4, upperEvery: 3,
+    heights: [15, 12, 14, 10, 13, 11, 15, 9, 12, 14, 10, 12], gaps: [3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 0],
+    enemyPool: ["rusher", "shielded", "flyer", "tank", "ranged"],
+    affixChance: 0.2,
+    difficultyLock: "hard",
+    code: "PARA-30", accent: "#ff3d8b", theme: "pink", lives: 2,
+    restrictedAbilities: [],
+    restrictedWeapons: [],
+    weaponRules: { allowedTypes: ["beam", "projectile", "explosive", "guided", "boomerang"], reason: "SPEED DEMON · ALL RANGED TYPES" },
   },
 ];
 

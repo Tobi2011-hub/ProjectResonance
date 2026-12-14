@@ -46,6 +46,7 @@ import {
 } from "@/game/core";
 import { TITLE_MENU, MAIN_MODE_PANEL, EXTRAS_TABS, getUnlockedMenu, isSecretHintsUnlocked, setSecretHintsUnlocked } from "@/data/menu";
 import { getUnlockedExtraModes as getExtraModes } from "@/data/modes";
+import { CHALLENGES } from "@/game/challenges";
 
 const buildKeyHints = (controls) => {
   const keys = { ...DEFAULT_CONTROLS, ...(controls || {}) };
@@ -119,16 +120,21 @@ export default function Title() {
 
   // Build Extra Modes grid items
   const extraModeItems = useMemo(
-    () => getExtraModes(save).map((mode) => ({
-      id: mode.id,
-      label: mode.name,
-      meta: mode.unlocked ? (mode.rank ? `RANK ${mode.rank}` : mode.bestScore ? `BEST ${mode.bestScore(save)}` : "") : "LOCKED",
-      disabled: !mode.unlocked,
-      icon: mode.icon,
-      description: mode.description,
-      route: mode.route,
-      isNew: mode.isNew,
-    })),
+    () =>
+      getExtraModes(save).map((mode) => {
+        const rank = mode.unlocked ? mode.rank(save) : null;
+        const bestScore = mode.unlocked ? mode.bestScore(save) : null;
+        return {
+          id: mode.id,
+          label: mode.name,
+          meta: mode.unlocked ? (rank ? `RANK ${rank}` : bestScore ? `BEST ${bestScore}` : "") : "LOCKED",
+          disabled: !mode.unlocked,
+          icon: mode.icon,
+          description: mode.description,
+          route: mode.route,
+          isNew: mode.isNew,
+        };
+      }),
     [save]
   );
 
@@ -140,9 +146,9 @@ export default function Title() {
       case "arcade":
         return save?.arcadeEmblem ? "5 MODES" : "NEEDS SAVE";
       case "challenge":
-        return levelSelectUnlocked ? "24 TRIALS" : "LOCKED";
+        return levelSelectUnlocked ? `${CHALLENGES.length} TRIALS` : "LOCKED";
       case "extras":
-        return save ? "11 CATEGORIES" : "NEEDS SAVE";
+        return save ? `${EXTRAS_TABS.length} CATEGORIES` : "NEEDS SAVE";
       case "settings":
         return "SYSTEM CONFIG";
       case "exit":

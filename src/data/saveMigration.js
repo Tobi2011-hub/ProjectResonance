@@ -33,7 +33,21 @@ export function createDefaultSave() {
     unlockedCharacters: [],
     unlockedPalettes: [],
     unlockedWeapons: [],
+    unlockedArmors: [],
+    equippedArmorId: null,
+    stageLoadout: {
+      primary: "buster",
+      secondary: "blade",
+      character: 0,
+      armor: { body: "#4be3ff", accent: "#ff3d8b", glow: "#fff6c9" },
+      equippedArmorId: null,
+      abilityLoadout: [],
+      presets: [{}, {}, {}],
+      copiedFromStoryAt: null,
+    },
     challengeEmblems: [],
+    challengeSRanks: {},
+    challengeRanks: {},
     challengeVersion: 2,
     arcadeEmblem: false,
     checkpoint: null,
@@ -129,7 +143,7 @@ function migrateV1toV2(save) {
   save.cleared = Array.isArray(save.cleared) ? save.cleared : [];
   save.storyRanks = save.storyRanks && typeof save.storyRanks === "object"
     ? Object.fromEntries(Object.entries(save.storyRanks).filter(([stage, grade]) =>
-      ["S", "A", "B", "C", "D"].includes(grade)))
+      ["D", "C", "B", "A", "S", "SS", "VOID"].includes(grade)))
     : {};
   return save;
 }

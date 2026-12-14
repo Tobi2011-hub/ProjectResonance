@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Gem, Heart, Play, RotateCcw, Settings, Sparkles, Star, Trophy } from "lucide-react";
-import { loadAssets } from "@/game/world";
+import { loadAssets, validateAssets } from "@/game/world";
 import {
   ABILITIES,
   DEFAULT_CONTROLS,
@@ -383,6 +383,8 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
       }
     }).then((assets) => {
       if (disposed) return;
+      // Validate assets and warn about fallbacks
+      validateAssets();
       setLoading(false);
       const currentDifficulty = currentSave?.settings?.difficulty || "normal";
       const engine = new GameEngine({

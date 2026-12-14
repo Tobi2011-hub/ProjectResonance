@@ -299,11 +299,261 @@ Object.assign(MANIFEST, {
 
 let assetCache = null;
 
-function loadImage(src) {
+/**
+ * Creates a canvas-based fallback image for missing assets.
+ * @param {string} key - The asset key from MANIFEST
+ * @returns {HTMLCanvasElement} A canvas element that can be used like an image
+ */
+function createFallbackImage(key) {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+
+  // Theme backgrounds - simple colored rectangles (not currently used in rendering)
+  if (key.startsWith("bg_")) {
+    const theme = key.slice(3);
+    const colors = {
+      blue: "#1a3a5c",
+      purple: "#3a1a5a",
+      green: "#1a5c2a",
+      brown: "#5c3a1a",
+      gray: "#3a3a3a",
+      pink: "#5c1a3a",
+      yellow: "#5c5c1a",
+    };
+    canvas.width = 512;
+    canvas.height = 384;
+    ctx.fillStyle = colors[theme] || "#2a2a2a";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // Add theme label
+    ctx.fillStyle = "#fff";
+    ctx.font = "24px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`BG: ${theme.toUpperCase()}`, canvas.width / 2, canvas.height / 2);
+    return canvas;
+  }
+
+  // Terrain - simple tile pattern (not currently used, terrain drawn with primitives)
+  if (key === "terrain") {
+    canvas.width = 32;
+    canvas.height = 32;
+    ctx.fillStyle = "#2a2a2a";
+    ctx.fillRect(0, 0, 32, 32);
+    ctx.fillStyle = "#3a3a3a";
+    ctx.fillRect(0, 0, 16, 16);
+    ctx.fillRect(16, 16, 16, 16);
+    return canvas;
+  }
+
+  // Checkpoint off - 44x44 flag pole
+  if (key === "checkpoint_off") {
+    canvas.width = 44;
+    canvas.height = 44;
+    // Pole
+    ctx.fillStyle = "#666";
+    ctx.fillRect(20, 4, 4, 36);
+    // Flag (red, down)
+    ctx.fillStyle = "#c00";
+    ctx.beginPath();
+    ctx.moveTo(24, 8);
+    ctx.lineTo(40, 16);
+    ctx.lineTo(24, 24);
+    ctx.closePath();
+    ctx.fill();
+    // Base
+    ctx.fillStyle = "#444";
+    ctx.fillRect(16, 36, 12, 8);
+    return canvas;
+  }
+
+  // Checkpoint on - animated flag (64x64 per frame, 26 frames horizontally = 1664px wide)
+  if (key === "checkpoint_on") {
+    canvas.width = 1664; // 64 * 26
+    canvas.height = 64;
+    for (let frame = 0; frame < 26; frame++) {
+      const x = frame * 64;
+      // Pole
+      ctx.fillStyle = "#666";
+      ctx.fillRect(x + 30, 4, 4, 56);
+      // Flag waving - progresses from down to up
+      const progress = frame / 25;
+      const flagHeight = 8 + progress * 24;
+      const flagY = 20 - progress * 12;
+      ctx.fillStyle = "#0f0";
+      ctx.beginPath();
+      ctx.moveTo(x + 34, flagY);
+      ctx.lineTo(x + 34 + flagHeight * 0.8, flagY + flagHeight * 0.5);
+      ctx.lineTo(x + 34, flagY + flagHeight);
+      ctx.closePath();
+      ctx.fill();
+      // Glow effect on later frames
+      if (frame > 10) {
+        ctx.fillStyle = "rgba(0,255,0,0.3)";
+        ctx.beginPath();
+        ctx.arc(x + 32, flagY + flagHeight / 2, 15 + progress * 10, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    return canvas;
+  }
+
+  // Exit - simple door shape (not currently used, exit drawn with primitives)
+  if (key === "exit" || key === "exit_on") {
+    canvas.width = 64;
+    canvas.height = 96;
+    // Door frame
+    ctx.fillStyle = "#333";
+    ctx.fillRect(4, 4, 56, 88);
+    // Door
+    ctx.fillStyle = key === "exit_on" ? "#0f0" : "#666";
+    ctx.fillRect(8, 8, 48, 80);
+    // Highlight
+    ctx.fillStyle = key === "exit_on" ? "#8f8" : "#888";
+    ctx.fillRect(12, 12, 8, 72);
+    ctx.fillRect(44, 12, 8, 72);
+    return canvas;
+  }
+
+  // Spikes - triangular spike strip
+  if (key === "spikes") {
+    canvas.width = 128;
+    canvas.height = 32;
+    ctx.fillStyle = "#c00";
+    for (let i = 0; i < 8; i++) {
+      const x = i * 16;
+      ctx.beginPath();
+      ctx.moveTo(x, 32);
+      ctx.lineTo(x + 8, 0);
+      ctx.lineTo(x + 16, 32);
+      ctx.closePath();
+      ctx.fill();
+    }
+    return canvas;
+  }
+
+  // Saw - circular saw blade
+  if (key === "saw") {
+    canvas.width = 64;
+    canvas.height = 64;
+    const cx = 32, cy = 32, r = 28;
+    // Blade
+    ctx.fillStyle = "#888";
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    // Teeth
+    ctx.fillStyle = "#666";
+    for (let i = 0; i < 12; i++) {
+      const angle = (i / 12) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(angle) * (r - 4), cy + Math.sin(angle) * (r - 4));
+      ctx.lineTo(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r);
+      ctx.lineTo(cx + Math.cos(angle + 0.1) * r, cy + Math.sin(angle + 0.1) * r);
+      ctx.lineTo(cx + Math.cos(angle + 0.1) * (r - 4), cy + Math.sin(angle + 0.1) * (r - 4));
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Center
+    ctx.fillStyle = "#444";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+    ctx.fill();
+    return canvas;
+  }
+
+  // Fire - flame animation frames (not currently used, fire drawn with primitives)
+  if (key === "fire") {
+    canvas.width = 128; // 4 frames x 32
+    canvas.height = 32;
+    for (let frame = 0; frame < 4; frame++) {
+      const x = frame * 32;
+      ctx.fillStyle = `hsl(${15 + frame * 10}, 100%, 50%)`;
+      ctx.beginPath();
+      ctx.moveTo(x + 16, 32);
+      ctx.bezierCurveTo(x + 16, 32, x + 4, 8, x + 16, 0);
+      ctx.bezierCurveTo(x + 16, 0, x + 28, 8, x + 16, 32);
+      ctx.closePath();
+      ctx.fill();
+      // Inner flame
+      ctx.fillStyle = `hsl(${45 + frame * 10}, 100%, 65%)`;
+      ctx.beginPath();
+      ctx.moveTo(x + 16, 28);
+      ctx.bezierCurveTo(x + 16, 28, x + 10, 12, x + 16, 4);
+      ctx.bezierCurveTo(x + 16, 4, x + 22, 12, x + 16, 28);
+      ctx.closePath();
+      ctx.fill();
+    }
+    return canvas;
+  }
+
+  // Confetti - colorful squares (not currently used)
+  if (key === "confetti") {
+    canvas.width = 32;
+    canvas.height = 32;
+    const colors = ["#f00", "#0f0", "#00f", "#ff0", "#f0f", "#0ff"];
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = colors[i];
+      ctx.fillRect((i % 3) * 11, Math.floor(i / 3) * 11, 10, 10);
+    }
+    return canvas;
+  }
+
+  // Dust - small particles (not currently used)
+  if (key === "dust") {
+    canvas.width = 16;
+    canvas.height = 16;
+    ctx.fillStyle = "rgba(200,200,200,0.6)";
+    ctx.beginPath();
+    ctx.arc(8, 8, 6, 0, Math.PI * 2);
+    ctx.fill();
+    return canvas;
+  }
+
+  // Shadow - elliptical shadow (not currently used)
+  if (key === "shadow") {
+    canvas.width = 64;
+    canvas.height = 16;
+    const grad = ctx.createRadialGradient(32, 8, 0, 32, 8, 32);
+    grad.addColorStop(0, "rgba(0,0,0,0.5)");
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(32, 8, 32, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    return canvas;
+  }
+
+  // Default fallback - magenta square (indicates missing asset)
+  canvas.width = 32;
+  canvas.height = 32;
+  ctx.fillStyle = "#f0f";
+  ctx.fillRect(0, 0, 32, 32);
+  ctx.fillStyle = "#fff";
+  ctx.font = "10px monospace";
+  ctx.textAlign = "center";
+  ctx.fillText("?", 16, 22);
+  return canvas;
+}
+
+function loadImage(src, key) {
   return new Promise((resolve) => {
     const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
+    img.onload = () => {
+      // Validate image: check it has valid dimensions (not HTML fallback)
+      if (img.width > 0 && img.height > 0) {
+        resolve(img);
+      } else {
+        // Image loaded but is invalid (e.g., SPA index.html returned)
+        const fallback = createFallbackImage(key);
+        console.warn(`[Assets] Invalid image for ${src} (${img.width}x${img.height}), using fallback for ${key}`);
+        resolve(fallback);
+      }
+    };
+    img.onerror = () => {
+      // Generate canvas fallback instead of returning null
+      const fallback = createFallbackImage(key);
+      console.warn(`[Assets] Failed to load ${src}, using fallback for ${key}`);
+      resolve(fallback);
+    };
     img.src = src;
   });
 }
@@ -315,7 +565,7 @@ export function loadAssets(onProgress) {
   }
   const keys = Object.keys(MANIFEST);
   let loaded = 0;
-  return Promise.all(keys.map((key) => loadImage(MANIFEST[key]).then((img) => {
+  return Promise.all(keys.map((key) => loadImage(MANIFEST[key], key).then((img) => {
     loaded++;
     onProgress?.(loaded, keys.length);
     return img;
@@ -327,6 +577,52 @@ export function loadAssets(onProgress) {
     assetCache = assets;
     onProgress?.(keys.length, keys.length);
     return assets;
+  });
+}
+
+/**
+ * Validates all assets by attempting to load them and reporting any that use fallbacks.
+ * Call this at startup or with ?validate URL parameter.
+ * @returns {Promise<{ok: boolean, missing: string[], fallbackCount: number}>}
+ */
+export async function validateAssets() {
+  const assets = await loadAssets();
+  const missing = [];
+  let fallbackCount = 0;
+
+  for (const [key, img] of Object.entries(assets)) {
+    // Check if it's a canvas fallback (our fallbacks are HTMLCanvasElement, real images are HTMLImageElement)
+    const isFallback = img instanceof HTMLCanvasElement;
+    if (isFallback) {
+      missing.push(key);
+      fallbackCount++;
+    }
+  }
+
+  const result = {
+    ok: missing.length === 0,
+    missing,
+    fallbackCount,
+    total: Object.keys(assets).length,
+  };
+
+  if (missing.length > 0) {
+    console.group(`[Asset Validation] ${missing.length}/${result.total} assets using fallbacks:`);
+    missing.forEach((key) => console.warn(`  - ${key} (${MANIFEST[key]})`));
+    console.groupEnd();
+  } else {
+    console.log(`[Asset Validation] All ${result.total} assets loaded successfully.`);
+  }
+
+  return result;
+}
+
+// Auto-run validation if ?validate is in URL
+if (typeof window !== "undefined" && window.location?.search?.includes("validate")) {
+  validateAssets().then((result) => {
+    if (!result.ok) {
+      console.error(`[Asset Validation] FAILED: ${result.fallbackCount} missing assets`);
+    }
   });
 }
 
@@ -1165,7 +1461,7 @@ const MAIN = [
   { id: 5, name: "Greywater Docks", theme: "gray", width: 1080, seed: 5505, hard: 0.48, challenge: true },
   { id: 6, name: "Rose Circuit", theme: "pink", width: 1140, seed: 6606, hard: 0.55 },
   { id: 7, name: "Sunspire Run", theme: "yellow", width: 1200, seed: 7707, hard: 0.62 },
-  { id: 8, name: "Violet Rift", theme: "violet", width: 1250, seed: 8808, hard: 0.7 },
+  { id: 8, name: "Violet Rift", theme: "violet", width: 1250, seed: 8808, hard: 0.65, challenge: true },
   { id: 9, name: "Skyline Zero", theme: "cyan", width: 1300, seed: 9909, hard: 0.78 },
 ];
 
@@ -1264,14 +1560,9 @@ function appendBossArena(approach, cfg, arenaOffset, isUltimate = false) {
   // Boss arena floor
   const arenaPlatforms = [[floorLeft, floorY, floorWidth, 2]];
 
-  // INVISIBLE WALLS - vertical barriers that seal the arena during boss fight
-  // Positioned at entranceSealX and exitSealX so player can enter/exit before fight starts
+  // Arena seal positions (logical bounds only, no physical walls)
   const entranceSealX = floorLeft + 2;
   const exitSealX = floorRight - 2;
-  const invisibleWallTop = floorY - 15;
-  const invisibleWallHeight = 17; // Extends from floorY-15 to floorY+2
-  arenaPlatforms.push([entranceSealX, invisibleWallTop, 1, invisibleWallHeight]);
-  arenaPlatforms.push([exitSealX, invisibleWallTop, 1, invisibleWallHeight]);
 
   // Boss spawn position
   const bossX = floorLeft + Math.floor(floorWidth / 2);
@@ -1303,14 +1594,6 @@ function appendBossArena(approach, cfg, arenaOffset, isUltimate = false) {
     collisionPlatforms: [[floorLeft, floorY, floorWidth, 2]],
     grandGem: [bossX, grandGemY],
     ultimate: isUltimate,
-  };
-
-  // Invisible walls: activate during boss fight to seal arena horizontally and vertically
-  const invisibleWalls = {
-    left: entranceSealX,
-    right: exitSealX,
-    top: invisibleWallTop,
-    bottom: floorY + 2,
   };
 
   // Merge approach with arena
@@ -1346,7 +1629,6 @@ function appendBossArena(approach, cfg, arenaOffset, isUltimate = false) {
     starCurrency: Boolean(cfg.starCurrency),
     accent: STAGE_ACCENTS[cfg.id] || "#4be3ff",
     boss,
-    invisibleWalls,
     entranceSealX,
     isThreePart: false,
   };
@@ -1370,7 +1652,7 @@ const BOSS_STAGE = (() => {
   };
   
   const part1 = buildStage(part1Cfg);
-  part1.spawn = [2, 15];
+  part1.spawn = [2, 14];
   
   // Remove all stars/shards from PART 1 - they'll only get the Grand Gem after boss
   part1.stars = [];
@@ -1395,14 +1677,9 @@ const BOSS_STAGE = (() => {
 // Boss arena floor
   const arenaPlatforms = [[arenaFloorLeft, floorY, BOSS_ARENA_WIDTH, 2]];
 
-// INVISIBLE WALLS - vertical barriers that seal the arena during boss fight
-  // Positioned at entranceSealX and exitSealX so player can enter/exit before fight starts
+  // Arena seal positions (logical bounds only, no physical walls)
   const entranceSealX = arenaFloorLeft + 2;
   const exitSealX = arenaFloorRight - 2;
-  const invisibleWallTop = floorY - 15;
-  const invisibleWallHeight = 17; // Extends from floorY-15 to floorY+2
-  arenaPlatforms.push([entranceSealX, invisibleWallTop, 1, invisibleWallHeight]);
-arenaPlatforms.push([exitSealX, invisibleWallTop, 1, invisibleWallHeight]);
 
   // Straight corridor from boss arena exit to goal
   const exitCorridorPlatforms = [[arenaFloorRight, floorY, POST_ARENA_CORRIDOR, 2]];
@@ -1439,14 +1716,6 @@ arenaPlatforms.push([exitSealX, invisibleWallTop, 1, invisibleWallHeight]);
     ultimate: false,
   };
 
-  // Invisible walls: activate during boss fight to seal arena horizontally and vertically
-  const invisibleWalls = {
-    left: entranceSealX,
-    right: exitSealX,
-    top: invisibleWallTop,
-    bottom: floorY + 2,
-  };
-  
   // Merge everything
   return {
     id: part1Cfg.id,
@@ -1477,7 +1746,6 @@ arenaPlatforms.push([exitSealX, invisibleWallTop, 1, invisibleWallHeight]);
     starCurrency: false,
     accent: STAGE_ACCENTS[part1Cfg.id] || "#ff668f",
     boss,
-    invisibleWalls,
     entranceSealX,
     exitSealX,
     isThreePart: false,
@@ -1616,14 +1884,9 @@ const SECRET_STAGE_18 = (() => {
 // Boss arena floor
   const arenaPlatforms = [[arenaFloorLeft, floorY, BOSS_ARENA_WIDTH, 2]];
 
-// INVISIBLE WALLS - vertical barriers that seal the arena during boss fight
-  // Positioned at entranceSealX and exitSealX so player can enter/exit before fight starts
+  // Arena seal positions (logical bounds only, no physical walls)
   const entranceSealX = arenaFloorLeft + 2;
   const exitSealX = arenaFloorRight - 2;
-  const invisibleWallTop = floorY - 15;
-  const invisibleWallHeight = 17; // Extends from floorY-15 to floorY+2
-  arenaPlatforms.push([entranceSealX, invisibleWallTop, 1, invisibleWallHeight]);
-  arenaPlatforms.push([exitSealX, invisibleWallTop, 1, invisibleWallHeight]);
 
   // Straight corridor from boss arena exit to goal
   const exitCorridorPlatforms = [[arenaFloorRight, floorY, POST_ARENA_CORRIDOR, 2]];
@@ -1660,14 +1923,6 @@ const SECRET_STAGE_18 = (() => {
     ultimate: true,
   };
 
-  // Invisible walls: activate during boss fight to seal arena horizontally and vertically
-  const invisibleWalls = {
-    left: entranceSealX,
-    right: exitSealX,
-    top: invisibleWallTop,
-    bottom: floorY + 2,
-  };
-
   // Merge everything
   return {
     id: cfg.id,
@@ -1677,7 +1932,7 @@ const SECRET_STAGE_18 = (() => {
     width: totalWidth,
     height: ROWS,
     spawn: part1.spawn,
-    platforms: [...part1.platforms, ...corridorPlatforms, ...arenaPlatforms, ...exitCorridorPlatforms],
+    platforms: [[0, 15, totalWidth, ROWS - 15], ...part1.platforms, ...corridorPlatforms, ...arenaPlatforms, ...exitCorridorPlatforms],
     movers: [...part1.movers],
     trapSpikes: [...part1.trapSpikes],
     spikes: [...part1.spikes],
@@ -1698,7 +1953,6 @@ const SECRET_STAGE_18 = (() => {
     starCurrency: false,
     accent: STAGE_ACCENTS[cfg.id] || "#b28cff",
     boss,
-    invisibleWalls,
     entranceSealX,
     exitSealX,
     isThreePart: false,
@@ -1739,8 +1993,7 @@ ULTIMATE_STAGE.stars = fiveStars(ULTIMATE_STAGE);
 export const LEVELS = [
   ...MAIN.map(buildStage),
   BOSS_STAGE,
-  ...RIFTS.filter(r => r.id !== 18).map(buildStage),
-  SECRET_STAGE_18,
+  ...RIFTS.map(buildStage),
   ...POSTGAME.map(buildStage),
   ULTIMATE_STAGE,
 ];

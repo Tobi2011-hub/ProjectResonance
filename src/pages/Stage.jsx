@@ -3,7 +3,7 @@ import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-
 import { ArrowLeft, Gem, HeartCrack, Lock, RotateCcw, Star } from "lucide-react";
 import { ClearOverlay, GameCanvas } from "@/components/game/GameUI";
 import { getLevel } from "@/game/world";
-import { completeChallenge, completeStage, hasPostgameUnlock, isLevelSelectUnlocked, isStageUnlocked, loadSave, NEW_WORLD_FINAL_STAGE, NEW_WORLD_STAGES, SECRET_STAGES, recordChallengeSRank } from "@/game/core";
+import { completeChallenge, completeStage, hasPostgameUnlock, isChallengeUnlocked, isLevelSelectUnlocked, isStageUnlocked, loadSave, NEW_WORLD_FINAL_STAGE, NEW_WORLD_STAGES, SECRET_STAGES, recordChallengeRank, recordChallengeSRank } from "@/game/core";
 import { CHALLENGES, getChallengeLevel } from "@/game/challenges";
 import { rankStoryRun, rankChallengeRun } from "@/game/ranking";
 
@@ -31,7 +31,7 @@ export default function Stage() {
   const [timerActive, setTimerActive] = useState(false);
 
   useEffect(() => {
-    if (!save || (challenge && (!isLevelSelectUnlocked(save) || (challenge.id > 1 && !(save.challengeEmblems || []).includes(challenge.id - 1)))) || (!isStageUnlocked(save, level.id) && !isLevelSelectUnlocked(save))) return undefined;
+    if (!save || (challenge && !isChallengeUnlocked(save, challenge.id)) || (!isStageUnlocked(save, level.id) && !isLevelSelectUnlocked(save) && !challenge)) return undefined;
     const briefingTimer = setTimeout(() => {
       setBriefing(false);
       setTimerActive(true);
@@ -54,16 +54,16 @@ export default function Stage() {
   if (challengeId && !challenge) return <Navigate to="/level-select-map" replace />;
 
   if (newWorldRun && !isNewWorldStage) return <Navigate to="/world" replace />;
-  if (isNewWorldStage && (!newWorldRun || isLevelSelect || !hasPostgameUnlock(save) || !isStageUnlocked(save, level.id))) {
+  if (!challenge && isNewWorldStage && (!newWorldRun || isLevelSelect || !hasPostgameUnlock(save) || !isStageUnlocked(save, level.id))) {
     return <Navigate to={hasPostgameUnlock(save) ? "/new-world" : "/world"} replace />;
   }
-  if (!challenge && SECRET_STAGES.includes(level.id) && (isLevelSelect || !isStageUnlocked(save, level.id))) return <Navigate to="/world" replace />;
+  if (!challenge && !challengeId && SECRET_STAGES.includes(level.id) && !isStageUnlocked(save, level.id) && !(isLevelSelect && isLevelSelectUnlocked(save))) return <Navigate to="/world" replace />;
 
-  if (challenge && (!isLevelSelectUnlocked(save) || (challenge.id > 1 && !(save.challengeEmblems || []).includes(challenge.id - 1)))) {
-    return <div className="pa-root flex min-h-screen flex-col items-center justify-center px-6 text-center"><Lock className="h-8 w-8 text-[#ffd166]"/><p className="pa-pixel mt-5 text-[10px] text-white">CHALLENGE LOCKED</p><p className="mt-3 text-sm text-[#c6d2f2]/55">Clear the campaign and earn the previous emblem to continue.</p><button onClick={() => navigate("/level-select-map")} className="pa-pixel mt-6 border border-[#4be3ff]/50 px-5 py-3 text-[8px] text-[#4be3ff]">CHALLENGE MODE</button></div>;
+  if (challenge && !isChallengeUnlocked(save, challenge.id)) {
+    return <div className="pa-root flex min-h-screen flex-col items-center justify-center px-6 text-center"><Lock className="h-8 w-8 text-[#ffd166]"/><p className="pa-pixel mt-5 text-[10px] text-white">CHALLENGE LOCKED</p><p className="mt-3 text-sm text-[#c6d2f2]/55">Earn SS ranks on every stage of the previous group to unlock this group.</p><button onClick={() => navigate("/challenge")} className="pa-pixel mt-6 border border-[#4be3ff]/50 px-5 py-3 text-[8px] text-[#4be3ff]">CHALLENGE MODE</button></div>;
   }
 
-  if (!isStageUnlocked(save, level.id) && !(isLevelSelect && isLevelSelectUnlocked(save))) {
+  if (!challenge && !isStageUnlocked(save, level.id) && !(isLevelSelect && isLevelSelectUnlocked(save))) {
     return (
       <div className="pa-root flex min-h-screen flex-col items-center justify-center px-6 text-center">
         <Lock className="h-8 w-8 text-[#c6d2f2]/30" />
@@ -100,13 +100,16 @@ export default function Stage() {
     const storyRank = !challenge && !isLevelSelect ? rankStoryRun(runTimer, payload.deaths || 0, level.width) : null;
     const challengeRank = challenge ? rankChallengeRun(runTimer, payload.deaths || 0, runScore + score, level.width) : null;
     
-    // Record S-rank for challenge if earned
-    if (challenge && challengeRank && challengeRank.grade === "S") {
-      recordChallengeSRank(challenge.id);
+    // Record the best challenge rank (SS-or-better counts toward group unlocks)
+    if (challenge && challengeRank) {
+      recordChallengeRank(challenge.id, challengeRank.grade);
+      if (["S", "SS", "VOID"].includes(challengeRank.grade)) {
+        recordChallengeSRank(challenge.id);
+      }
     }
     
     const result = challenge
-      ? { save: completeChallenge(challenge.id), orbGain: 0 }
+      ? { save: completeChallenge(challenge.id, challengeRank?.grade), orbGain: 0 }
       : completeStage(level.id, {
           collected: payload.collected,
           noDeath: payload.noDeath,

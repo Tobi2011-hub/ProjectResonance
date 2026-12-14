@@ -6,6 +6,7 @@ import PixelFontText from "@/components/game/PixelFontText";
 import {
   AbilitySelect,
   ARMOR_PALETTES,
+  ArmorRarityButtons,
   ArmorSwatches,
   CharacterSelect,
   WeaponSelect,
@@ -14,6 +15,9 @@ import {
 } from "@/components/customize/CustomizePieces";
 import {
   ABILITIES,
+  ARMOR_PIECES,
+  ARMOR_RARITY_COLORS,
+  ARMOR_RARITY_ORDER,
   CHARACTERS,
   DUAL,
   MAX_HEALTH,
@@ -24,6 +28,9 @@ import {
   writeSave,
   normalizeAbilityLoadout,
   isWeaponOwned,
+  isArmorOwned,
+  getArmorPiece,
+  getArmorPrice,
   sfx,
   getActiveLoadout,
   getAllowedWeapons,
@@ -89,6 +96,7 @@ export default function StageLoadout() {
   // State
   const [character, setCharacter] = useState(initialCharacter);
   const [armor, setArmor] = useState(() => ({ ...initialArmor }));
+  const [equippedArmorId, setEquippedArmorId] = useState(activeLoadout.equippedArmorId || null);
   const [palettePick, setPalettePick] = useState(0);
   const [primary, setPrimary] = useState(initialPrimary);
   const [secondary, setSecondary] = useState(initialSecondary);
@@ -181,6 +189,27 @@ export default function StageLoadout() {
     });
   }, [weaponFilter, searchQuery, allowedWeaponIds, save]);
 
+  // Armor pieces are grouped by the six rarities; default to the equipped
+  // piece's rarity, else the first rarity with an owned piece.
+  const [armorRarity, setArmorRarity] = useState(() => {
+    const equippedPiece = equippedArmorId ? ARMOR_PIECES.find((p) => p.id === equippedArmorId) : null;
+    if (equippedPiece) return equippedPiece.rarity;
+    const firstOwned = ARMOR_RARITY_ORDER
+      .map((name) => ARMOR_PIECES.find((p) => p.rarity === name && isArmorOwned(save, p.id)))
+      .find(Boolean);
+    return firstOwned?.rarity || ARMOR_RARITY_ORDER[0];
+  });
+  const filteredArmors = useMemo(() => {
+    const rank = (p) => {
+      if (p.id === equippedArmorId) return 0;
+      if (isArmorOwned(save, p.id)) return 1;
+      return 2;
+    };
+    return ARMOR_PIECES
+      .filter((p) => p.rarity === armorRarity)
+      .sort((a, b) => rank(a) - rank(b));
+  }, [armorRarity, equippedArmorId, save]);
+
   // Filter abilities for display - only show allowed and restricted
   const filteredAbilityIds = useMemo(() => {
     let abilities = allAbilityIds;
@@ -210,7 +239,10 @@ export default function StageLoadout() {
     setCharacter(index);
     setPalettePick(0);
     setAbilityCursor(0);
-    setArmor({ body: CHARACTERS[index].body, accent: CHARACTERS[index].accent, glow: CHARACTERS[index].glow });
+    const equippedPiece = equippedArmorId ? getArmorPiece(equippedArmorId) : null;
+    setArmor(equippedPiece
+      ? { body: equippedPiece.colors.body, accent: equippedPiece.colors.accent, glow: equippedPiece.colors.glow }
+      : { body: CHARACTERS[index].body, accent: CHARACTERS[index].accent, glow: CHARACTERS[index].glow });
     setAbilityLoadout((current) => {
       const alreadyUnlocked = current.filter((entry) => Number(save.abilities?.[entry.id]) > 0);
       return alreadyUnlocked.length ? alreadyUnlocked : [{ id: CHARACTERS[index].startingAbility, rank: 1 }];
@@ -237,6 +269,26 @@ export default function StageLoadout() {
     }
     sfx("move");
     setter(id);
+  };
+
+  const handlePalette = (index, palette) => {
+    sfx("move");
+    setEquippedArmorId(null);
+    setPalettePick(index);
+    setArmor({ body: palette.body, accent: palette.accent, glow: palette.glow });
+  };
+
+  const handleArmor = (piece) => {
+    if (!isArmorOwned(save, piece.id)) {
+      setNotice("LOCKED ARMOR · EARN VIA RANK OR COLLECTIBLES, OR BUY IN SHOP");
+      return;
+    }
+    sfx("move");
+    setEquippedArmorId(piece.id);
+    setArmor({ body: piece.colors.body, accent: piece.colors.accent, glow: piece.colors.glow });
+    // Find palette index
+    const paletteIdx = palettes.findIndex(p => p.body === piece.colors.body && p.accent === piece.colors.accent);
+    setPalettePick(paletteIdx >= 0 ? paletteIdx : 0);
   };
 
   const handleAbilityToggle = (id) => {
@@ -269,6 +321,7 @@ export default function StageLoadout() {
     setSecondary(save.secondary);
     setCharacter(save.character);
     setArmor({ ...save.armor });
+    setEquippedArmorId(save.equippedArmorId || null);
     setAbilityLoadout(normalizeAbilityLoadout(save.abilityLoadout, save.abilities));
     setShowCopyPrompt(false);
     writeSave({
@@ -277,6 +330,7 @@ export default function StageLoadout() {
         secondary: save.secondary,
         character: save.character,
         armor: { ...save.armor },
+        equippedArmorId: save.equippedArmorId || null,
         abilityLoadout: normalizeAbilityLoadout(save.abilityLoadout, save.abilities),
         presets: [{}, {}, {}],
         copiedFromStoryAt: new Date().toISOString(),
@@ -308,6 +362,7 @@ export default function StageLoadout() {
         secondary, 
         character, 
         armor, 
+        equippedArmorId,
         abilityLoadout: loadout,
         presets: save.stageLoadout?.presets || [{}, {}, {}],
         copiedFromStoryAt: save.stageLoadout?.copiedFromStoryAt,
@@ -356,9 +411,12 @@ export default function StageLoadout() {
       if (TABS[activeTab].id === "frame") {
         chooseCharacter((character + dir + CHARACTERS.length) % CHARACTERS.length);
       } else if (TABS[activeTab].id === "armor") {
-        const next = (palettePick + dir + palettes.length) % palettes.length;
-        setPalettePick(next);
-        setArmor({ body: palettes[next].body, accent: palettes[next].accent, glow: palettes[next].glow });
+        const ownedArmors = filteredArmors.filter(p => isArmorOwned(save, p.id));
+        if (ownedArmors.length) {
+          const idx = ownedArmors.findIndex(p => p.id === equippedArmorId);
+          const nextIdx = (idx + dir + ownedArmors.length) % ownedArmors.length;
+          handleArmor(ownedArmors[nextIdx]);
+        }
       } else if (TABS[activeTab].id === "primary") pickWeapon(primary, setPrimary, dir);
       else if (TABS[activeTab].id === "secondary") pickWeapon(secondary, setSecondary, dir);
       else if (TABS[activeTab].id === "abilities" && filteredAbilityIds.length) {
@@ -534,7 +592,9 @@ export default function StageLoadout() {
               </div>
               <div className="flex items-center gap-2 text-[#c6d2f2]/65">
                 <span className="pa-pixel text-[6px] text-[#ff3d8b]/50">ARMOR</span>
-                <span className="border border-[#ff3d8b]/40 px-2 py-1 text-[#ff3d8b] flex-1 text-left">{palettes[palettePick]?.name}</span>
+                <span className="border border-[#ff3d8b]/40 px-2 py-1 text-[#ff3d8b] flex-1 text-left">
+                  {equippedArmorId ? `${getArmorPiece(equippedArmorId)?.name}` : palettes[palettePick]?.name}
+                </span>
               </div>
               <div className="flex items-center gap-2 text-[#c6d2f2]/65">
                 <span className="border border-[#4be3ff]/40 px-2 py-1 text-[#4be3ff]">PRIMARY · {WEAPON_TYPES[primary]?.name}</span>
@@ -631,23 +691,96 @@ export default function StageLoadout() {
 
             <div className="flex-1 overflow-y-auto pr-1">
               {currentTabId === "frame" && (
-                <CharacterSelect
-                  characters={CHARACTERS}
-                  index={character}
-                  onSelect={chooseCharacter}
-                  active={true}
-                  lockedIndexes={[]}
-                />
+                <div className="space-y-3">
+                  <CharacterSelect
+                    characters={CHARACTERS}
+                    index={character}
+                    onSelect={chooseCharacter}
+                    active={true}
+                    lockedIndexes={[]}
+                  />
+                  <ArmorSwatches
+                    palettes={palettes}
+                    index={equippedArmorId ? -1 : palettePick}
+                    onSelect={handlePalette}
+                    active={true}
+                    armor={armor}
+                    equippedName={equippedArmorId ? getArmorPiece(equippedArmorId)?.name || "" : ""}
+                    onColorChange={(key, value) => {
+                      setEquippedArmorId(null);
+                      setArmor((current) => ({ ...current, [key]: value }));
+                    }}
+                  />
+                </div>
               )}
               {currentTabId === "armor" && (
-                <ArmorSwatches
-                  palettes={palettes}
-                  index={palettePick}
-                  onSelect={(i, p) => { sfx("move"); setPalettePick(i); setArmor({ body: p.body, accent: p.accent, glow: p.glow }); }}
-                  active={true}
-                  armor={armor}
-                  onColorChange={(key, value) => setArmor((current) => ({ ...current, [key]: value }))}
-                />
+                <div className="border p-3 transition-colors border-[#4be3ff]/70 bg-[#4be3ff]/[0.06]">
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="pa-pixel text-[8px] text-[#c6d2f2]/50">ARMOR PIECES</p>
+                    <p className="pa-pixel text-[8px] text-white">
+                      {ARMOR_PIECES.filter((p) => isArmorOwned(save, p.id)).length}/{ARMOR_PIECES.length} OWNED
+                    </p>
+                  </div>
+                  <div className="mb-3 p-2 bg-[#070a18]/50 border border-[#2a2f52]">
+                    <ArmorRarityButtons pieces={ARMOR_PIECES} save={save} rarity={armorRarity} onSelect={setArmorRarity} />
+                    <p className="pa-pixel mt-2 text-[7px]" style={{ color: ARMOR_RARITY_COLORS[armorRarity] || "#c6d2f2" }}>
+                      {armorRarity.toUpperCase()} ARMOR · {filteredArmors.filter((p) => isArmorOwned(save, p.id)).length}/{filteredArmors.length} OWNED
+                    </p>
+                  </div>
+                  <div className="flex-1 overflow-y-auto pr-1 space-y-1">
+                    {filteredArmors.map((piece) => {
+                      const owned = isArmorOwned(save, piece.id);
+                      const rarityColor = ARMOR_RARITY_COLORS[piece.rarity] || "#c6d2f2";
+                      const buffs = Object.entries(piece.buff).map(([k, v]) => `${k}: ${v > 1 ? "+" + v : v}`).join(" · ");
+                      const debuffs = Object.entries(piece.debuff).map(([k, v]) => `${k}: ${v < 1 ? v : v}`).join(" · ");
+                      const isEquipped = equippedArmorId === piece.id;
+                      const price = getArmorPrice(piece.id);
+                      return (
+                        <button
+                          key={piece.id}
+                          type="button"
+                          onClick={() => handleArmor(piece)}
+                          className={`relative flex w-full items-start gap-2.5 border px-2.5 py-2 text-left transition-colors min-h-[44px] ${
+                            isEquipped
+                              ? "border-[#4be3ff] bg-[#4be3ff]/10"
+                              : "border-[#2a2f52] hover:border-[#4be3ff]/50"
+                          } ${!owned ? "opacity-60" : ""}`}
+                          disabled={!owned}
+                        >
+                          <div className="h-8 w-8 shrink-0 rounded border" style={{ background: `linear-gradient(135deg, ${piece.colors.body}, ${piece.colors.accent}, ${piece.colors.glow})` }} />
+                          <span className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1">
+                              <span className="pa-pixel block text-[8px] text-white">{piece.name}</span>
+                              <span className="pa-pixel block text-[6px]" style={{ color: rarityColor }}>{piece.rarity}</span>
+                            </div>
+                            <span className="mt-1 block text-[10px] leading-snug text-[#c6d2f2]/50">{piece.description}</span>
+                            {buffs && <span className="pa-pixel mt-0.5 block text-[6px] text-[#7af6c8]/70">BUFF: {buffs}</span>}
+                            {debuffs && <span className="pa-pixel block text-[6px] text-[#ff3d8b]/70">DEBUFF: {debuffs}</span>}
+                            {!owned && <span className="pa-pixel mt-1 block text-[6px] text-[#ffd166]">{price > 0 ? `${price} ORBS · SHOP` : "NOT FOR SALE"}</span>}
+                            {!owned && piece.unlock && (
+                              <span className="pa-pixel mt-0.5 block text-[6px] text-[#a78bfa]/60">
+                                {piece.unlock.kind === "rank" ? `RANK ${piece.unlock.value} ON STAGE ${piece.unlock.target}` : `COLLECT ${piece.unlock.value} STARS IN STAGE ${piece.unlock.target}`}
+                              </span>
+                            )}
+                          </span>
+                          {isEquipped ? (
+                            <span className="pa-pixel flex shrink-0 items-center gap-1 text-[6px] text-[#7af6c8] min-h-[44px] min-w-[44px]">
+                              <Check className="h-2.5 w-2.5" /> EQUIPPED
+                            </span>
+                          ) : owned ? (
+                            <span className="pa-pixel flex shrink-0 items-center gap-1 text-[6px] text-[#4be3ff] min-h-[44px] min-w-[44px]">
+                              EQUIP
+                            </span>
+                          ) : (
+                            <span className="pa-pixel flex shrink-0 items-center gap-1 text-[6px] text-[#ffd166] min-h-[44px] min-w-[44px]">
+                              <Lock className="h-2.5 w-2.5" /> LOCKED
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
               {(currentTabId === "primary" || currentTabId === "secondary") && (
                 <WeaponSelect

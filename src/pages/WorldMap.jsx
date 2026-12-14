@@ -173,6 +173,7 @@ export default function WorldMap() {
             <span className="pa-pixel flex items-center gap-1 text-[10px] text-[#4be3ff]">
               <Gem className="h-3.5 w-3.5" />
               <PixelFontText text={`${totalStars(save)}/${visibleStoryMaxStars(save)}`} className="text-[10px] text-[#4be3ff]" spacing={0.04} />
+              <span className="ml-2 text-[8px] text-[#c6d2f2]/50">({Math.round((totalStars(save) / visibleStoryMaxStars(save)) * 100)}%)</span>
             </span>
             <span className="pa-pixel flex items-center gap-1 text-[10px] text-[#ffd166]">
               <Gem className="h-3.5 w-3.5" />

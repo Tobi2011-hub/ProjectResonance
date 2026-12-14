@@ -86,7 +86,8 @@ import WeaponSprite from "@/components/game/WeaponSprite";
 
 /** One shop listing: art swatch, name, price and the buy button. */
 export default function ShopCard({ item, orbs, onBuy }) {
-  const affordable = orbs >= item.price;
+  const forSale = item.price > 0;
+  const affordable = forSale && orbs >= item.price;
   return (
     <div
       className={`relative border p-4 transition-colors ${
@@ -113,7 +114,7 @@ export default function ShopCard({ item, orbs, onBuy }) {
           </span>
         ) : (
           <span className="pa-pixel flex items-center gap-1 text-[7px] text-[#ffd166]">
-            <Gem className="h-3 w-3" /> {item.price}
+            <Gem className="h-3 w-3" /> {forSale ? item.price : "RANK ONLY"}
           </span>
         )}
         <button
@@ -128,7 +129,7 @@ export default function ShopCard({ item, orbs, onBuy }) {
               : "cursor-not-allowed border border-[#2a2f52] text-[#c6d2f2]/25"
           }`}
         >
-          {item.owned ? "OWNED" : affordable ? "BUY" : "NEED ORBS"}
+          {item.owned ? "OWNED" : !forSale ? "RANK ONLY" : affordable ? "BUY" : "NEED ORBS"}
         </button>
       </div>
     </div>

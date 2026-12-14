@@ -55,6 +55,11 @@ import {
   sfx,
   ring,
   addFlash,
+  CHARACTERS,
+  ARMOR_PIECES,
+  getArmorPiece,
+  isArmorOwned,
+  getEquippedArmor,
 } from "./core";
 import { WEAPONS } from "./weapons";
 import { AIR_COMBO, CHARGE, COMBO, ENERGY, MELEE_FRAME_DATA, MELEE_LIFE, PARRY, PLAYER_FRAME_DATA, ENEMY_STATS, VOID } from "../data/balance";
@@ -397,6 +402,124 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1, charged 
     };
   }
 
+  // Blade: rapid light bolts that build combo quickly.
+  if (def.id === "blade") {
+    return {
+      kind: "buster",
+      weapon: "blade",
+      x: player.x + (facing > 0 ? player.w : -20),
+      y: player.y + player.h * 0.42,
+      w: 10 * chargeSizeMult,
+      h: 10 * chargeSizeMult,
+      vx: facing * 640 * chargeSpeedMult,
+      vy: 0,
+      life: 0.8,
+      facing,
+      pierce: true,
+      hits: new Set(),
+      damage,
+      color: def.color,
+      signature: "comboChain",
+      comboBonus: 2, // Blade: each hit adds +2 to combo instead of +1
+      charged,
+    };
+  }
+
+  // Lance: long beam lance that punches through a whole line and breaks armor.
+  if (def.id === "lance") {
+    return {
+      kind: "buster",
+      weapon: "lance",
+      x: player.x + (facing > 0 ? player.w : -32),
+      y: player.y + player.h * 0.42,
+      w: 28 * chargeSizeMult,
+      h: 6 * chargeSizeMult,
+      vx: facing * 780 * chargeSpeedMult,
+      vy: 0,
+      life: 1.0,
+      facing,
+      pierce: true,
+      armorBreak: true, // Lance: ignores enemy shield/armor
+      hits: new Set(),
+      damage,
+      color: def.color,
+      signature: "extendedReach",
+      charged,
+    };
+  }
+
+  // Starfang: quick crescent bolts that crit at full combo.
+  if (def.id === "starfang") {
+    return {
+      kind: "buster",
+      weapon: "starfang",
+      x: player.x + (facing > 0 ? player.w : -20),
+      y: player.y + player.h * 0.42,
+      w: 10 * chargeSizeMult,
+      h: 10 * chargeSizeMult,
+      vx: facing * 700 * chargeSpeedMult,
+      vy: 0,
+      life: 0.9,
+      facing,
+      pierce: false,
+      hits: new Set(),
+      damage,
+      color: def.color,
+      signature: "quickCrescent",
+      critChance: 0, // Starfang: crit at full combo handled in engine
+      durabilityCost: 1, // consumes 1 durability per shot
+      charged,
+    };
+  }
+
+  // Sunhammer: heavy bolt that bursts into a shockwave on impact.
+  if (def.id === "sunhammer") {
+    return {
+      kind: "plasma",
+      weapon: "sunhammer",
+      x: originX,
+      y: originY,
+      w: 16 * chargeSizeMult,
+      h: 16 * chargeSizeMult,
+      vx: facing * 260 * chargeSpeedMult,
+      vy: 0,
+      life: 1.2,
+      facing,
+      damage,
+      color: def.color,
+      detonate: true,
+      explosionRadius: 48, // Sunhammer: shockwave on impact
+      signature: "shockwaveSlam",
+      shockwave: true,
+      charged,
+    };
+  }
+
+  // Duskblade: violet bolt that marks enemies; executing marked target deals 2x damage.
+  if (def.id === "duskblade") {
+    return {
+      kind: "buster",
+      weapon: "duskblade",
+      x: player.x + (facing > 0 ? player.w : -20),
+      y: player.y + player.h * 0.42,
+      w: 10 * chargeSizeMult,
+      h: 10 * chargeSizeMult,
+      vx: facing * 660 * chargeSpeedMult,
+      vy: 0,
+      life: 1.1,
+      facing,
+      pierce: false,
+      hits: new Set(),
+      damage,
+      color: def.color,
+      signature: "voidMarkExecute",
+      voidMark: true, // Duskblade: marks targets
+      executeMult: 2.0, // execute deals 2x damage
+      durabilityCost: 1,
+      charged,
+    };
+  }
+
   // Default buster-type: fast piercing laser round.
   return {
     kind: "buster",
@@ -602,7 +725,7 @@ export function drawExplosion(ctx, explosion, camX, camY) {
 // ---------------------------------------------------------------------------
 
 export class Player {
-  constructor(tx, ty, { character = "vg", armor, abilities = {}, maxHealth = MAX_HEALTH, challenge = null, godMode = false, infiniteEnergy = false } = {}) {
+  constructor(tx, ty, { character = "vg", armor, armorId, abilities = {}, maxHealth = MAX_HEALTH, challenge = null, godMode = false, infiniteEnergy = false } = {}) {
     this.w = PLAYER_W;
     this.h = PLAYER_H;
     this.maxHealth = maxHealth;
@@ -622,6 +745,7 @@ export class Player {
     this.lockTime = 0;
     this.dashTime = 0;
     this.dashCd = 0;
+    this.dashCdMax = 0;
     this.dashDir = 1;
     this.airDashes = 1;
     this.extraJumps = 1;
@@ -640,6 +764,34 @@ export class Player {
     this.challenge = challenge;
     this.godMode = godMode;
     this.infiniteEnergy = infiniteEnergy;
+    // Apply per-character statistics (multipliers on base PLAYER_STATS)
+    const charStats = CHARACTERS.find((c) => c.id === character)?.stats || { hp: 1, speed: 1, jump: 1, dash: 1, fireRate: 1 };
+    this.maxHealth = Math.round(maxHealth * charStats.hp);
+    this.health = this.maxHealth;
+    this.charSpeedMult = charStats.speed;
+    this.charJumpMult = charStats.jump;
+    this.charDashMult = charStats.dash;
+    this.charFireRateMult = charStats.fireRate;
+    // --- Armor buffs/debuffs ---
+    this.armorPiece = armorId ? getArmorPiece(armorId) : null;
+    this.armorDmgMult = 1;
+    if (this.armorPiece) {
+      const { buff, debuff } = this.armorPiece;
+      if (buff.health) this.maxHealth = Math.round(this.maxHealth + buff.health);
+      if (debuff.health) this.maxHealth = Math.round(this.maxHealth + debuff.health);
+      if (buff.speed) this.charSpeedMult *= buff.speed;
+      if (debuff.speed) this.charSpeedMult *= debuff.speed;
+      if (buff.jump) this.charJumpMult *= buff.jump;
+      if (debuff.jump) this.charJumpMult *= debuff.jump;
+      if (buff.dash) this.charDashMult *= buff.dash;
+      if (debuff.dash) this.charDashMult *= debuff.dash;
+      if (buff.fireRate) this.charFireRateMult *= buff.fireRate;
+      if (debuff.fireRate) this.charFireRateMult *= debuff.fireRate;
+      if (buff.damage) this.armorDmgMult = buff.damage;
+      if (debuff.damage) this.armorDmgMult *= debuff.damage;
+    }
+    this.maxHealth = Math.max(100, this.maxHealth);
+    this.health = this.maxHealth;
     this.maxExtraJumps = Number(this.abilities.leap) >= 2 ? 2 : 1;
     this.extraJumps = this.maxExtraJumps;
     this.dashVertical = 0;
@@ -655,6 +807,15 @@ export class Player {
     // --- new Phase 2 mechanics state ---
     this.maxEnergy = ENERGY.max;          // Resonance energy meter capacity (also Burst gauge)
     this.energy = ENERGY.max;             // current energy (starts full)
+    // Armor energy bonus
+    if (this.armorPiece?.buff.energy) {
+      this.maxEnergy = Math.round(this.maxEnergy + this.armorPiece.buff.energy);
+    }
+    if (this.armorPiece?.debuff.energy) {
+      this.maxEnergy = Math.max(1, Math.round(this.maxEnergy + this.armorPiece.debuff.energy));
+    }
+    this.energy = Math.min(this.energy, this.maxEnergy);
+    if (this.armorPiece) this.energy = this.maxEnergy;
     // Charge shot meter
     this.maxCharge = 100;                 // charge meter capacity (0-100)
     this.charge = 0;                      // current charge level (0-100)
@@ -775,7 +936,7 @@ export class Player {
     const moveDir = (right ? 1 : 0) - (left ? 1 : 0);
     const jumpHeld = input.isDown("jump");
     const glideFloat = !this.onGround && this.vy > 0 && jumpHeld && Number(this.abilities.glide) >= 2;
-    const runScale = (this.speedBoost || 1) * (this.challenge?.speed || 1);
+    const runScale = (this.speedBoost || 1) * (this.challenge?.speed || 1) * (this.charSpeedMult || 1);
 
     const walls = this.probeWalls(world);
     this.wallDir = walls.leftSolid ? -1 : walls.rightSolid ? 1 : 0;
@@ -807,6 +968,7 @@ export class Player {
       // Apply void mode dash cooldown reduction
       const voidDashMult = this.voidActive ? VOID.dashCooldownMult : 1;
       this.dashCd = (this.onGround ? DASH_COOLDOWN : AIR_DASH_COOLDOWN) * voidDashMult;
+      this.dashCdMax = this.dashCd;
       this.dashVertical = verticalDash;
       this.dashDir = moveDir !== 0 ? moveDir : this.facing;
       // dashStrike: dash deals damage
@@ -840,9 +1002,9 @@ export class Player {
       this.dashTime -= dt;
       if (this.dashVertical) {
         this.vx = 0;
-        this.vy = this.dashVertical * DASH_SPEED;
+        this.vy = this.dashVertical * DASH_SPEED * (this.charDashMult || 1);
       } else {
-        this.vx = this.dashDir * DASH_SPEED;
+        this.vx = this.dashDir * DASH_SPEED * (this.charDashMult || 1);
         this.vy = 0;
       }
       // Everyone gets dash i-frames (not just the Phase ability): the dash is a
@@ -897,7 +1059,7 @@ export class Player {
 
     if (this.dashTime <= 0 && this.jumpBuffer > 0) {
       if (this.onGround || this.coyote > 0) {
-        this.vy = JUMP_V;
+        this.vy = JUMP_V * (this.charJumpMult || 1);
         this.onGround = false;
         this.coyote = 0;
         this.jumpBuffer = 0;
@@ -919,7 +1081,7 @@ export class Player {
         if (engine?.effects) engine.effects.wallKick = 0.2;
       } else if (this.abilities.leap && this.extraJumps > 0) {
         this.extraJumps -= 1;
-        this.vy = JUMP_V * 0.92;
+        this.vy = JUMP_V * 0.92 * (this.charJumpMult || 1);
         this.jumpBuffer = 0;
         this.extraJumpActive = true;
         playSFX("jump");
@@ -1307,8 +1469,19 @@ export class Enemy {
     if (this.x < this.minX) this.dir = 1;
     if (this.x + this.w > this.maxX) this.dir = -1;
 
+    // Low-HP retreat: when below 30% HP and player is nearby, flee instead of patrol
+    let retreating = false;
+    if (player && !this.flyer && !this.charging && this.hp < this.maxHp * 0.3 && !this.hitStun) {
+      const dx = player.centerX - (this.x + this.w / 2);
+      const dist = Math.abs(dx);
+      if (dist < 400) {
+        this.dir = dx > 0 ? -1 : 1; // move away from player
+        retreating = true;
+      }
+    }
+
     if (this.hitStun > 0) this.hitStun = Math.max(0, this.hitStun - dt);
-    this.vx = this.hitStun > 0 ? this.hitDir * 190 : this.dir * this.speed;
+    this.vx = this.hitStun > 0 ? this.hitDir * 190 : this.dir * this.speed * (retreating ? 1.4 : 1.0);
     if (moveActorX(this, this.vx * dt, world)) this.dir *= -1;
     if (this.flyer) {
       this.y = this.baseY + Math.sin(this.animTime * 2 + this.flyPhase) * 18;
@@ -1457,6 +1630,76 @@ export class Enemy {
         };
         this.summons++;
         this.summonCooldown = this.variantStyle.summonInterval || 5.0;
+      }
+    }
+
+    // Sniper (Longbow): long-range aimed shots with extended telegraph
+    if (this.variant === "sniper" && player && !player.dead) {
+      this.shotCooldown -= dt;
+      const dx = player.centerX - (this.x + this.w / 2);
+      const dy = player.centerY - (this.y + this.h / 2);
+      const dist = Math.hypot(dx, dy);
+      const sight = this.variantStyle.sightRange || 700;
+      if (this.shotCooldown <= 0 && dist < sight && !this.telegraphActive) {
+        if (this.telegraphMs > 0) {
+          this.telegraphActive = true;
+          this.telegraphTimer = this.telegraphMs / 1000;
+          sfx("guard"); // long telegraph sound cue
+        } else {
+          this.telegraphActive = false;
+        }
+      }
+      if (this.telegraphActive && this.telegraphTimer <= 0) {
+        const angle = Math.atan2(dy, dx);
+        shot = {
+          kind: "enemy",
+          x: this.x + this.w / 2,
+          y: this.y + this.h / 2,
+          vx: Math.cos(angle) * (this.variantStyle.projectileSpeed || 420),
+          vy: Math.sin(angle) * (this.variantStyle.projectileSpeed || 420),
+          r: 4,
+          life: 4,
+          damage: Math.round((this.variantStyle.projectileDamage || 55) * ENEMY_DAMAGE_MULTIPLIER * (this.challengeDamageMultiplier || 1) * (this.damageMult || 1)),
+          color: this.variantStyle.accent || "#c084fc",
+        };
+        this.shotCooldown = this.variantStyle.fireInterval || 2.5;
+      }
+    }
+
+    // Brute: slow hulk with charging slam attack
+    if (this.variant === "brute" && player && !player.dead && !this.frozen) {
+      const dx = player.centerX - (this.x + this.w / 2);
+      const dy = player.centerY - (this.y + this.h / 2);
+      const dist = Math.hypot(dx, dy);
+      // Charge when player is close and not already charging
+      if (dist < 300 && !this.charging && !this.chargeTimer) {
+        this.charging = true;
+        this.chargeTimer = 0;
+        if (this.variantStyle.chargeTelegraphMs > 0) {
+          this.telegraphActive = true;
+          this.telegraphTimer = this.variantStyle.chargeTelegraphMs / 1000;
+          sfx("back");
+        }
+      }
+      if (this.charging) {
+        this.chargeTimer += dt;
+        this.vx = Math.sign(dx) * (this.variantStyle.chargeSpeed || 150);
+        this.flash = Math.min(1, this.chargeTimer * 2);
+        if (this.telegraphActive && this.telegraphTimer <= 0) {
+          this.telegraphActive = false;
+        }
+        // Slam on contact or after charge timeout
+        if (dist < 28 || this.chargeTimer > 2.5) {
+          this.charging = false;
+          this.chargeTimer = 0;
+          this.vx = 0;
+          if (dist < 28) {
+            // Contact slam - signal via high damage contact
+            this.contactDamage = this.variantStyle.contactDamage * 1.5;
+          }
+        }
+      } else {
+        this.chargeTimer = 0;
       }
     }
 

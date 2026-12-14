@@ -5,6 +5,7 @@
  */
 import { Clock, Trophy, Target, Settings, LogOut, BookOpen, Award, Sparkles, ShoppingBag, User, Star, Shield, Zap, HelpCircle, Gamepad2, ChevronRight } from "lucide-react";
 import { isLevelSelectUnlocked } from "../game/core";
+import { CHALLENGES } from "../game/challenges";
 
 /**
  * Main title screen buttons (exactly 6 in specified order)
@@ -31,7 +32,7 @@ export const TITLE_MENU = [
     id: "challenge",
     label: "Challenge Mode",
     icon: Target, // Challenge target
-    description: "24 custom trials with unique modifiers. Earn emblems.",
+    description: `${CHALLENGES.length} custom trials with unique modifiers. Earn emblems.`,
     unlock: (save) => save && isLevelSelectUnlocked(save), // Requires campaign clear
     action: "navigate:/level-select-map",
   },

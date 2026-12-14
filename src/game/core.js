@@ -18,7 +18,9 @@
  * ============================================================================
  */
 import { CHALLENGE_WEAPONS, SECRET_WEAPON_REWARDS, SECRET_WEAPONS, WEAPONS, WEAPON_ORDER } from "./weapons";
+import { syncSaveToBackend } from "@/api/saveService";
 import { LOCKED_CHARACTERS, LOCKED_PALETTES } from "./palettes";
+import { ARMOR_PIECES, ARMOR_IDS, getArmorPiece, isArmorUnlocked, getUnlockedArmors } from "./armor";
 import { BALANCE_VERSION, FEEL_TUNING, PLAYER_STATS, ARCADE_BALANCE, ARCADE_MODES, ARCADE_REWARDS, TIME_TRIAL_BALANCE, TRAINING_BALANCE, WEEKLY_CHALLENGE_BALANCE, MUTATOR_BALANCE, STAGE_PAR_TIMES, QUALITY_PRESETS, DEFAULT_QUALITY, WORLD_THEMES } from "../data/balance";
 import { migrateSave } from "../data/saveMigration";
 
@@ -189,7 +191,7 @@ export const ENEMY_DAMAGE = Math.round(120 * ENEMY_DAMAGE_MULTIPLIER);
 export const BOSS_DAMAGE = Math.round(160 * ENEMY_DAMAGE_MULTIPLIER);
 
 /** Damage from spikes, saws, traps, lava and pits. */
-export const SPIKE_DAMAGE = 110;
+export const SPIKE_DAMAGE = 90;
 
 /** Debug overlay flag: when true, the hitbox/hurtbox debug layer draws on top of
  *  the canvas. Toggled by the "show hitboxes" cheat code. Normal play is
@@ -1245,15 +1247,15 @@ export const ORIGINAL_STAGES = [...Array.from({ length: MAIN_STAGES }, (_, index
 export const TOTAL_STAGES = NEW_WORLD_FINAL_STAGE;
 export const STARS_PER_STAGE = 6;
 export const MAX_STARS = ORIGINAL_STAGES.length * STARS_PER_STAGE;
-export const COIN_CHALLENGE_STAGES = [1, 3, 5];
+export const COIN_CHALLENGE_STAGES = [1, 3, 5, 8];
 export const COINS_PER_CHALLENGE_STAGE = 10;
 
 export const CHARACTERS = [
-  { id: "vg", name: "Vanguard", prefix: "vg", body: "#4be3ff", accent: "#ff3d8b", glow: "#fff6c9", blurb: "Balanced frame. Standard dash tuning.", startingAbility: "magnet" },
-  { id: "nf", name: "Wraith", prefix: "nf", body: "#a78bfa", accent: "#4be3ff", glow: "#e6d9ff", blurb: "Light chassis. Sharper wall-kick arc.", startingAbility: "leap" },
-  { id: "pm", name: "Ember", prefix: "pm", body: "#ff8a3d", accent: "#ffd166", glow: "#fff0b3", blurb: "Heavy plating. Wider melee reach.", startingAbility: "phase" },
-  { id: "sx", name: "Sentinel", prefix: "en", body: "#7af6c8", accent: "#ff3d8b", glow: "#d8fff2", blurb: "Salvaged enemy chassis. Wide, low, relentless.", startingAbility: "overdrive" },
-  { id: "vx", name: "Valkyrie", prefix: "vx", body: "#ffd166", accent: "#7af6c8", glow: "#fff8d6", blurb: "High-altitude frame. Fast recovery and long aerial drift.", startingAbility: "glide" },
+  { id: "vg", name: "Vanguard", prefix: "vg", body: "#4be3ff", accent: "#ff3d8b", glow: "#fff6c9", blurb: "Balanced frame. Standard dash tuning.", startingAbility: "magnet", stats: { hp: 1.0, speed: 1.0, jump: 1.0, dash: 1.0, fireRate: 1.0 } },
+  { id: "nf", name: "Wraith", prefix: "nf", body: "#a78bfa", accent: "#4be3ff", glow: "#e6d9ff", blurb: "Light chassis. Sharper wall-kick arc.", startingAbility: "leap", stats: { hp: 0.85, speed: 1.15, jump: 1.1, dash: 1.1, fireRate: 0.95 } },
+  { id: "pm", name: "Ember", prefix: "pm", body: "#ff8a3d", accent: "#ffd166", glow: "#fff0b3", blurb: "Heavy plating. Wider melee reach.", startingAbility: "phase", stats: { hp: 1.25, speed: 0.85, jump: 0.9, dash: 0.9, fireRate: 1.05 } },
+  { id: "sx", name: "Sentinel", prefix: "en", body: "#7af6c8", accent: "#ff3d8b", glow: "#d8fff2", blurb: "Salvaged enemy chassis. Wide, low, relentless.", startingAbility: "overdrive", stats: { hp: 1.1, speed: 0.95, jump: 0.95, dash: 1.0, fireRate: 1.0 } },
+  { id: "vx", name: "Valkyrie", prefix: "vx", body: "#ffd166", accent: "#7af6c8", glow: "#fff8d6", blurb: "High-altitude frame. Fast recovery and long aerial drift.", startingAbility: "glide", stats: { hp: 0.9, speed: 1.0, jump: 1.2, dash: 1.05, fireRate: 0.95 } },
 ];
 
 // The armoury lives in weapons.js: one table shared by the engine, HUD and menus.
@@ -1268,6 +1270,21 @@ export {
   DUAL,
   isAmmoWeapon,
 } from "./weapons";
+
+// Armor system re-exports
+export {
+  ARMOR_PIECES,
+  ARMOR_IDS,
+  ARMOR_PIECE_COUNT,
+  ARMOR_RARITY_ORDER,
+  ARMOR_RARITY_COLORS,
+  getArmorPiece,
+  getArmorsByRarity,
+  getArmorsGroupedByRarity,
+  getArmorPrice,
+  isArmorUnlocked,
+  getUnlockedArmors,
+} from "./armor";
 
 export const ABILITIES = {
   // --- Original movement abilities (retuned) ---
@@ -1339,6 +1356,7 @@ export const createDefaultSave = () => ({
     secondary: "blade",
     character: 0,
     armor: { body: "#4be3ff", accent: "#ff3d8b", glow: "#fff6c9" },
+    equippedArmorId: null,
     abilityLoadout: [],
     presets: [{}, {}, {}], // 3 presets
     copiedFromStoryAt: null,
@@ -1348,8 +1366,11 @@ export const createDefaultSave = () => ({
   unlockedCharacters: [],
   unlockedPalettes: [],
   unlockedWeapons: [],
+  unlockedArmors: [],
+  equippedArmorId: null,
   challengeEmblems: [],
   challengeSRanks: {}, // Track S-rank achievements per challenge { challengeId: true }
+  challengeRanks: {}, // Track best rank per challenge { challengeId: "D"|"C"|"B"|"A"|"S"|"SS"|"VOID" }
   challengeVersion: 2,
   arcadeEmblem: false,
   cheatFlags: [],
@@ -1503,6 +1524,7 @@ function normalize(parsed) {
     abilityLoadout: Array.isArray(parsedStageLoadout.abilityLoadout)
       ? normalizeAbilityLoadout(parsedStageLoadout.abilityLoadout, save.abilities)
       : baseStageLoadout.abilityLoadout,
+    equippedArmorId: ARMOR_IDS.includes(parsedStageLoadout.equippedArmorId) ? parsedStageLoadout.equippedArmorId : null,
     presets: Array.isArray(parsedStageLoadout.presets)
       ? parsedStageLoadout.presets.slice(0, 3).map((p) => (p && typeof p === "object" ? { ...baseStageLoadout.presets[0], ...p } : { ...baseStageLoadout.presets[0] }))
       : baseStageLoadout.presets,
@@ -1515,6 +1537,7 @@ function normalize(parsed) {
       secondary: save.secondary,
       character: save.character,
       armor: { ...save.armor },
+      equippedArmorId: ARMOR_IDS.includes(parsed.equippedArmorId) ? parsed.equippedArmorId : null,
       abilityLoadout: [...save.abilityLoadout],
       presets: [{}, {}, {}],
       copiedFromStoryAt: new Date().toISOString(),
@@ -1529,7 +1552,7 @@ function normalize(parsed) {
   save.cleared = Array.isArray(parsed.cleared) ? parsed.cleared : [];
   save.highestStage = Math.max(1, Math.min(MAIN_STAGES, Math.floor(Number(parsed.highestStage) || 1)));
   save.storyRanks = parsed.storyRanks && typeof parsed.storyRanks === "object"
-    ? Object.fromEntries(Object.entries(parsed.storyRanks).filter(([stage, grade]) => Number(stage) >= 1 && Number(stage) <= TOTAL_STAGES && ["S", "A", "B", "C", "D"].includes(grade)))
+    ? Object.fromEntries(Object.entries(parsed.storyRanks).filter(([stage, grade]) => Number(stage) >= 1 && Number(stage) <= TOTAL_STAGES && ["D", "C", "B", "A", "S", "SS", "VOID"].includes(grade)))
     : {};
   save.stageRecords = parsed.stageRecords && typeof parsed.stageRecords === "object"
     ? Object.fromEntries(Object.entries(parsed.stageRecords).map(([stage, record]) => [stage, {
@@ -1545,15 +1568,25 @@ function normalize(parsed) {
   save.unlockedWeapons = Array.isArray(parsed.unlockedWeapons)
     ? [...new Set(parsed.unlockedWeapons.map(migrateWeaponId))]
     : [];
+  save.unlockedArmors = Array.isArray(parsed.unlockedArmors)
+    ? [...new Set(parsed.unlockedArmors.filter((id) => ARMOR_IDS.includes(id)))]
+    : [];
+  save.equippedArmorId = ARMOR_IDS.includes(parsed.equippedArmorId) ? parsed.equippedArmorId : null;
+  if (save.equippedArmorId && !isArmorUnlocked(save, save.equippedArmorId)) save.equippedArmorId = null;
+  if (save.stageLoadout?.equippedArmorId && !isArmorUnlocked(save, save.stageLoadout.equippedArmorId)) save.stageLoadout.equippedArmorId = null;
   // The old ladder had 18 short modifier runs. Preserve earned progress when
   // it migrates into the new six route trials (three legacy clears per tier).
   save.challengeEmblems = Array.isArray(parsed.challengeEmblems)
     ? [...new Set(parsed.challengeEmblems
-        .filter((id) => Number.isInteger(id) && id >= 1 && id <= (parsed.challengeVersion === 2 ? 6 : 18))
+        .filter((id) => Number.isInteger(id) && id >= 1 && id <= (parsed.challengeVersion === 2 ? 30 : 18))
         .map((id) => parsed.challengeVersion === 2 ? id : Math.ceil(id / 3)))]
     : [];
   save.challengeSRanks = parsed.challengeSRanks && typeof parsed.challengeSRanks === "object"
-    ? Object.fromEntries(Object.entries(parsed.challengeSRanks).filter(([id, val]) => Number.isInteger(Number(id)) && Number(id) >= 1 && Number(id) <= 24 && val === true))
+    ? Object.fromEntries(Object.entries(parsed.challengeSRanks).filter(([id, val]) => Number.isInteger(Number(id)) && Number(id) >= 1 && Number(id) <= 30 && val === true))
+    : {};
+  save.challengeRanks = parsed.challengeRanks && typeof parsed.challengeRanks === "object"
+    ? Object.fromEntries(Object.entries(parsed.challengeRanks).filter(([id, grade]) =>
+        Number.isInteger(Number(id)) && Number(id) >= 1 && Number(id) <= 30 && ["D", "C", "B", "A", "S", "SS", "VOID"].includes(grade)))
     : {};
   save.challengeVersion = 2;
   save.collectedCoins = Object.fromEntries(
@@ -1607,6 +1640,11 @@ export function writeSave(patch) {
   }
   if (patch?.stars) next.stars = { ...current.stars, ...patch.stars };
   if (patch?.armor) next.armor = { ...current.armor, ...patch.armor };
+  if (patch?.unlockedArmors) next.unlockedArmors = Array.from(new Set([...(current.unlockedArmors || []), ...patch.unlockedArmors]));
+  if ("equippedArmorId" in (patch || {})) {
+    next.equippedArmorId = ARMOR_IDS.includes(patch.equippedArmorId) ? patch.equippedArmorId : null;
+  }
+  if (next.equippedArmorId && !isArmorUnlocked(next, next.equippedArmorId)) next.equippedArmorId = null;
   if (patch?.settings) {
     next.settings = { ...current.settings, ...patch.settings };
     next.settings.backgrounds = { ...current.settings.backgrounds, ...(patch.settings.backgrounds || {}) };
@@ -1633,16 +1671,21 @@ export function writeSave(patch) {
       abilityLoadout: Array.isArray(patch.stageLoadout.abilityLoadout)
         ? normalizeAbilityLoadout(patch.stageLoadout.abilityLoadout, next.abilities)
         : current.stageLoadout?.abilityLoadout || baseSL.abilityLoadout,
+      equippedArmorId: "equippedArmorId" in patch.stageLoadout
+        ? (ARMOR_IDS.includes(patch.stageLoadout.equippedArmorId) ? patch.stageLoadout.equippedArmorId : null)
+        : (current.stageLoadout?.equippedArmorId ?? baseSL.equippedArmorId ?? null),
       presets: Array.isArray(patch.stageLoadout.presets)
         ? patch.stageLoadout.presets.slice(0, 3).map((p, i) => (p && typeof p === "object" ? { ...baseSL.presets[i] || {}, ...p } : { ...baseSL.presets[i] || {} }))
         : current.stageLoadout?.presets || baseSL.presets,
       copiedFromStoryAt: patch.stageLoadout.copiedFromStoryAt ?? current.stageLoadout?.copiedFromStoryAt ?? null,
     };
+    if (next.stageLoadout.equippedArmorId && !isArmorUnlocked(next, next.stageLoadout.equippedArmorId)) next.stageLoadout.equippedArmorId = null;
   }
   if (patch?.collectedCoins) {
     next.collectedCoins = { ...current.collectedCoins, ...patch.collectedCoins };
   }
   localStorage.setItem(saveSlotKey(getActiveSaveSlot()), JSON.stringify(next));
+  syncSaveToBackend(next).catch(() => {});
   return next;
 }
 
@@ -1667,6 +1710,7 @@ export function hasSave() {
  */
 export function getActiveLoadout(save, stageId, mode = "story", level = null) {
   const useStageLoadout = mode !== "story" || (level?.weaponRules && Object.keys(level.weaponRules).length > 0);
+  const ownedEquippedArmorId = (id) => (id && isArmorOwned(save, id) ? id : null);
   if (!useStageLoadout) {
     // Story loadout
     return {
@@ -1674,6 +1718,7 @@ export function getActiveLoadout(save, stageId, mode = "story", level = null) {
       secondary: save.secondary,
       character: save.character,
       armor: save.armor,
+      equippedArmorId: ownedEquippedArmorId(save.equippedArmorId),
       abilityLoadout: save.abilityLoadout,
     };
   }
@@ -1684,6 +1729,7 @@ export function getActiveLoadout(save, stageId, mode = "story", level = null) {
     secondary: sl.secondary,
     character: sl.character,
     armor: sl.armor,
+    equippedArmorId: ownedEquippedArmorId(sl.equippedArmorId),
     abilityLoadout: sl.abilityLoadout,
   };
 }
@@ -1787,28 +1833,65 @@ export function isLevelSelectUnlocked(save) {
   return Boolean(save && Array.from({ length: MAIN_STAGES }, (_, i) => i + 1).every((stage) => (save.cleared || []).includes(stage)));
 }
 
+export const CHALLENGE_TOTAL = 30;
+export const CHALLENGE_GROUP_SIZE = 7;
+const CHALLENGE_RANK_ORDER = { D: 1, C: 2, B: 3, A: 4, S: 5, SS: 6, VOID: 7 };
+
 /**
  * Mark a challenge as completed and add its emblem to the save.
- * @param {number} id - Challenge ID (1-24).
+ * @param {number} id - Challenge ID (1-30).
+ * @param {string} [rank] - Rank grade achieved; only stored if it beats the saved best.
  * @returns {Object} Updated save object.
  */
-export function completeChallenge(id) {
-  if (!Number.isInteger(id) || id < 1 || id > 24) return loadSave();
+export function completeChallenge(id, rank) {
+  if (!Number.isInteger(id) || id < 1 || id > 30) return loadSave();
   const save = loadSave() || createDefaultSave();
   const challengeEmblems = [...new Set([...(save.challengeEmblems || []), id])];
-  return writeSave({ challengeEmblems });
+  const updates = { challengeEmblems };
+  const existingRank = save.challengeRanks?.[id];
+  if (rank && CHALLENGE_RANK_ORDER[rank] && (!existingRank || CHALLENGE_RANK_ORDER[rank] > CHALLENGE_RANK_ORDER[existingRank])) {
+    updates.challengeRanks = { ...(save.challengeRanks || {}), [id]: rank };
+  }
+  return writeSave(updates);
 }
 
 /**
  * Record an S-rank achievement for a challenge.
- * @param {number} id - Challenge ID (1-24).
+ * @param {number} id - Challenge ID (1-30).
  * @returns {Object} Updated save object.
  */
 export function recordChallengeSRank(id) {
-  if (!Number.isInteger(id) || id < 1 || id > 24) return loadSave();
+  if (!Number.isInteger(id) || id < 1 || id > 30) return loadSave();
   const save = loadSave() || createDefaultSave();
   const challengeSRanks = { ...(save.challengeSRanks || {}), [id]: true };
   return writeSave({ challengeSRanks });
+}
+
+/**
+ * Record the best rank achieved for a challenge.
+ * @param {number} id - Challenge ID (1-30).
+ * @param {string} rank - Rank grade (D, C, B, A, S, SS, VOID).
+ * @returns {Object} Updated save object.
+ */
+export function recordChallengeRank(id, rank) {
+  if (!Number.isInteger(id) || id < 1 || id > 30) return loadSave();
+  if (!rank || !CHALLENGE_RANK_ORDER[rank]) return loadSave();
+  const save = loadSave() || createDefaultSave();
+  const existing = save.challengeRanks?.[id];
+  if (existing && CHALLENGE_RANK_ORDER[existing] >= CHALLENGE_RANK_ORDER[rank]) return save; // Don't downgrade
+  const challengeRanks = { ...(save.challengeRanks || {}), [id]: rank };
+  return writeSave({ challengeRanks });
+}
+
+/**
+ * Get the best rank achieved for a challenge.
+ * @param {Object} save - Save object.
+ * @param {number} id - Challenge ID.
+ * @returns {string|null} Rank grade or null if not yet completed.
+ */
+export function getChallengeRank(save, id) {
+  if (!save?.challengeRanks) return null;
+  return save.challengeRanks[id] || null;
 }
 
 /**
@@ -1820,7 +1903,7 @@ export function recordChallengeSRank(id) {
 export function getChallengeBatchSRankCount(save, batch) {
   if (!save?.challengeSRanks) return 0;
   const start = (batch - 1) * 8 + 1;
-  const end = batch * 8;
+  const end = Math.min(batch * 8, 30);
   let count = 0;
   for (let id = start; id <= end; id += 1) {
     if (save.challengeSRanks[id]) count += 1;
@@ -1845,29 +1928,108 @@ export function isChallengeBatchUnlocked(save, batch) {
   if (batch === 2) return getChallengeBatchSRankCount(save, 1) >= 6;
   // Batch 3 requires 6 S-ranks in Batch 2
   if (batch === 3) return getChallengeBatchSRankCount(save, 2) >= 6;
+  // Batch 4 requires 6 S-ranks in Batch 3
+  if (batch === 4) return getChallengeBatchSRankCount(save, 3) >= 6;
   return false;
 }
 
 /**
- * Check if a specific challenge is unlocked.
- * @param {Object} save - Save object.
- * @param {number} challengeId - Challenge ID (1-24).
- * @returns {boolean} True if challenge is unlocked.
+ * Get the progressive-unlock group (0-based, CHALLENGE_GROUP_SIZE stages each)
+ * for a challenge ID.
+ * @param {number} challengeId - Challenge ID (1-30).
+ * @returns {number} Group index (0 for challenges 1-7, 1 for 8-14, ...).
  */
-export function isChallengeUnlocked(save, challengeId) {
-  if (!Number.isInteger(challengeId) || challengeId < 1 || challengeId > 24) return false;
-  const batch = Math.ceil(challengeId / 8);
-  if (!isChallengeBatchUnlocked(save, batch)) return false;
-  // Within an unlocked batch, challenges unlock sequentially (need previous emblem)
-  if (challengeId === (batch - 1) * 8 + 1) return true; // First challenge of each batch is always unlocked if batch is unlocked
-  const emblems = save?.challengeEmblems || [];
-  return emblems.includes(challengeId - 1);
+export function getChallengeGroup(challengeId) {
+  if (!Number.isInteger(challengeId) || challengeId < 1) return 0;
+  return Math.floor((challengeId - 1) / CHALLENGE_GROUP_SIZE);
 }
 
 /**
- * Get the batch number (1-3) for a challenge ID.
- * @param {number} challengeId - Challenge ID (1-24).
- * @returns {number} Batch number (1, 2, or 3).
+ * ID range of a challenge group, clamped to the total challenge count so a
+ * final partial group is handled correctly.
+ * @param {number} group - 0-based group index.
+ * @returns {{start: number, end: number, size: number}} Inclusive ID range.
+ */
+export function getChallengeGroupRange(group) {
+  const start = group * CHALLENGE_GROUP_SIZE + 1;
+  const end = Math.min(group * CHALLENGE_GROUP_SIZE + CHALLENGE_GROUP_SIZE, CHALLENGE_TOTAL);
+  return { start, end, size: Math.max(0, end - start + 1) };
+}
+
+/** Total number of challenge groups (final group may be partial). */
+export function getChallengeGroupCount() {
+  return Math.ceil(CHALLENGE_TOTAL / CHALLENGE_GROUP_SIZE);
+}
+
+/**
+ * Count stages in a group whose best rank meets or beats SS (SS or VOID).
+ * @param {Object} save - Save object.
+ * @param {number} group - 0-based group index.
+ * @returns {number} Number of SS-or-better ranks in the group.
+ */
+export function getChallengeGroupSSCount(save, group) {
+  const { start, end } = getChallengeGroupRange(group);
+  let count = 0;
+  for (let id = start; id <= end; id += 1) {
+    if ((CHALLENGE_RANK_ORDER[save?.challengeRanks?.[id]] || 0) >= CHALLENGE_RANK_ORDER.SS) count += 1;
+  }
+  return count;
+}
+
+/**
+ * Whether a stage was reachable under the legacy batch system (batch 2+ via
+ * 6 S-ranks in the previous batch, then sequentially). Used only to keep
+ * previously unlocked stages unlocked after the group-of-7 change.
+ */
+function legacyChallengeStageUnlocked(save, challengeId) {
+  const batch = Math.ceil(challengeId / 8);
+  if (batch < 2) return false;
+  if (getChallengeBatchSRankCount(save, batch - 1) < 6) return false;
+  if (challengeId === (batch - 1) * 8 + 1) return true;
+  return (save?.challengeEmblems || []).includes(challengeId - 1);
+}
+
+/**
+ * Check if a challenge group is unlocked. Group 0 is always available; a
+ * later group unlocks once every stage of the previous group has an SS (or
+ * better) rank. Groups the player already has progress in — or had reached
+ * under the legacy batch rules — stay unlocked.
+ * @param {Object} save - Save object.
+ * @param {number} group - 0-based group index.
+ * @returns {boolean} True if the group is unlocked.
+ */
+export function isChallengeGroupUnlocked(save, group) {
+  if (!save || !Number.isInteger(group) || group < 0) return false;
+  if (group === 0) return true;
+  const { start, end, size } = getChallengeGroupRange(group);
+  if (size === 0) return false;
+  if (getChallengeGroupSSCount(save, group - 1) >= getChallengeGroupRange(group - 1).size) return true;
+  const emblems = save.challengeEmblems || [];
+  for (let id = start; id <= end; id += 1) {
+    if (emblems.includes(id) || save.challengeRanks?.[id] || save.challengeSRanks?.[id]) return true;
+    if (legacyChallengeStageUnlocked(save, id)) return true;
+  }
+  return false;
+}
+
+/**
+ * Check if a specific challenge is unlocked under progressive group unlocking:
+ * Group 1 (challenges 1-7) first, then each next group of seven after SS
+ * ranks on every stage of the previous group. Challenge Mode only — Main
+ * Mode progression is unaffected.
+ * @param {Object} save - Save object.
+ * @param {number} challengeId - Challenge ID (1-30).
+ * @returns {boolean} True if challenge is unlocked.
+ */
+export function isChallengeUnlocked(save, challengeId) {
+  if (!Number.isInteger(challengeId) || challengeId < 1 || challengeId > 30) return false;
+  return isChallengeGroupUnlocked(save, getChallengeGroup(challengeId));
+}
+
+/**
+ * Get the batch number (1-4) for a challenge ID.
+ * @param {number} challengeId - Challenge ID (1-30).
+ * @returns {number} Batch number (1-4).
  */
 export function getChallengeBatch(challengeId) {
   return Math.ceil(challengeId / 8);
@@ -1957,9 +2119,9 @@ export function completeStage(stage, { collected = 0, noDeath = false, coins = 0
   }
 
   if (rank?.grade) {
-    const order = ["S", "A", "B", "C", "D"];
+    const order = ["D", "C", "B", "A", "S", "SS", "VOID"];
     const oldRank = storyRanks[stage];
-    if (!oldRank || order.indexOf(rank.grade) < order.indexOf(oldRank)) storyRanks[stage] = rank.grade;
+    if (order.includes(rank.grade) && (!oldRank || order.indexOf(rank.grade) > order.indexOf(oldRank))) storyRanks[stage] = rank.grade;
   }
 
   if (SECRET_ABILITIES[stage]) {
@@ -1991,6 +2153,29 @@ export function completeStage(stage, { collected = 0, noDeath = false, coins = 0
     stars[stage] = list;
   }
 
+  // Unlock armor pieces tied to this stage's (updated) rank or collectible count.
+  const unlockedArmors = new Set(save.unlockedArmors || []);
+  for (const id of getUnlockedArmors(save)) unlockedArmors.add(id);
+  const newlyUnlockedArmors = [];
+  const stageStarCount = (stars[stage] || []).filter(Boolean).length;
+  for (const piece of ARMOR_PIECES) {
+    if (unlockedArmors.has(piece.id)) continue;
+    const { kind, target, value } = piece.unlock;
+    if (target !== stage) continue;
+    let eligible = false;
+    if (kind === "rank") {
+      const rankOrder = { D: 1, C: 2, B: 3, A: 4, S: 5, SS: 6, VOID: 7 };
+      const bestRank = storyRanks[stage];
+      eligible = Boolean(bestRank && rankOrder[bestRank] >= rankOrder[value]);
+    } else if (kind === "collectible") {
+      eligible = Math.max(stageStarCount, Math.min(collected || 0, STARS_TOTAL)) >= value;
+    }
+    if (eligible) {
+      unlockedArmors.add(piece.id);
+      newlyUnlockedArmors.push(piece.id);
+    }
+  }
+
   const orbGain =
     (stage > MAIN_STAGES && stage <= 18 ? ORBS_PER_SECRET : ORBS_PER_STAGE) +
     collected * ORBS_PER_STAR +
@@ -2007,10 +2192,11 @@ export function completeStage(stage, { collected = 0, noDeath = false, coins = 0
     storyRanks,
     stageRecords,
     unlockedWeapons: Array.from(unlockedWeapons),
+    unlockedArmors: Array.from(unlockedArmors),
     orbs: (save.orbs || 0) + orbGain,
     highestStage: MAIN_STAGES >= stage ? Math.min(MAIN_STAGES, Math.max(save.highestStage || 1, stage + 1)) : save.highestStage,
   });
-  return { save: next, unlockedSecret, unlockedAbility, replacementAbility, abilityRank, abilityUpgraded, unlockedWeapon, orbGain };
+  return { save: next, unlockedSecret, unlockedAbility, replacementAbility, abilityRank, abilityUpgraded, unlockedWeapon, unlockedArmors: newlyUnlockedArmors, orbGain };
 }
 
 /**
@@ -2055,6 +2241,28 @@ export function isWeaponOwned(save, id) {
 }
 
 /**
+ * Check if an armor piece is owned by the player.
+ * @param {Object} save - Save object.
+ * @param {string} id - Armor piece id.
+ * @returns {boolean} True if armor is owned/unlocked.
+ */
+export function isArmorOwned(save, id) {
+  return isArmorUnlocked(save, id);
+}
+
+/**
+ * Get the equipped armor piece for a save (or the equipped armor colors).
+ * @param {Object} save - Save object.
+ * @returns {Object|null} The armor piece object, or null if none equipped.
+ */
+export function getEquippedArmor(save) {
+  if (!save) return null;
+  const id = save.equippedArmorId;
+  if (!id || !isArmorOwned(save, id)) return null;
+  return getArmorPiece(id);
+}
+
+/**
  * Check if a character frame is owned by the player.
  * Checks current save and all other save slots for the unlock.
  * @param {Object} save - Save object.
@@ -2069,6 +2277,16 @@ export function isCharacterOwned(save, index) {
     if ((slotSave?.unlockedCharacters || []).includes(index)) return true;
   }
   return false;
+}
+
+/**
+ * Check if an ability is owned by the player.
+ * @param {Object} save - Save object.
+ * @param {string} id - Ability id.
+ * @returns {boolean} True if ability is owned.
+ */
+export function isAbilityOwned(save, id) {
+  return Number((save?.abilities || {})[id] || 0) > 0;
 }
 
 /**

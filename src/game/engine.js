@@ -147,6 +147,7 @@ export default class GameEngine {
     this.player = new Player(level.spawn[0], level.spawn[1], {
       character: this.character.prefix,
       armor: loadout.armor,
+      armorId: loadout.equippedArmorId,
       abilities: this.abilities,
       maxHealth: this.maxHealth,
       challenge: this.challenge,
@@ -781,7 +782,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
         }
         const shot = fireWeapon(type, this.player, {
           overdrive: Number(this.abilities.overdrive) || 0,
-          mult: this.damageMult * (this.player.damageBoost || 1) * (WEAPONS[this.weapons[this.slot]]?.passiveDamage || 1) * comboMult,
+          mult: this.damageMult * (this.player.damageBoost || 1) * (WEAPONS[this.weapons[this.slot]]?.passiveDamage || 1) * comboMult * (this.player.armorDmgMult || 1),
           charged: isChargedShot,
         });
         if (shot.kind === "blade") this.blades.push(shot);
@@ -793,7 +794,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
 
         // Apply charge shot cooldown multiplier
         const chargeCdMult = isChargedShot ? CHARGE.cooldownMult : 1;
-        this.player.fireCd = COOLDOWN[type] * this.cooldownMult * (this.player.fireBoost || 1) * chargeCdMult;
+        this.player.fireCd = COOLDOWN[type] * this.cooldownMult * (this.player.fireBoost || 1) * chargeCdMult / (this.player.charFireRateMult || 1);
         this.player.fireAnim = 0.16;
         playSFX("fire", type);
         createBurst(shot.originX || shot.x, shot.originY || shot.y, def.category === "melee" ? "#fff6c9" : shot.color, def.category === "melee" ? 10 : 6, 180, 0.2, false);
@@ -831,6 +832,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       // Check if we can activate void (not on cooldown from auto-disable)
       if (this.player.voidCooldown <= 0) {
         this.player.voidActive = !this.player.voidActive;
+        this.player.voidCooldown = 0.5; // brief cooldown on manual toggle to prevent spam
         if (this.player.voidActive) {
           playSFX("dash"); // activation sound
         } else {
@@ -1482,10 +1484,28 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
             enemy.bleed = (enemy.bleed || 0) + (bullet.bleedDps || 8) * (bullet.bleedDuration || 4.0);
             enemy.bleedDps = bullet.bleedDps || 8;
           }
+          // Signature: voidMarkExecute (Duskblade) — execute marked targets for 2x damage.
+          if (bullet.signature === "voidMarkExecute" && enemy.voidMarked) {
+            damage = Math.round(damage * (bullet.executeMult || 2.0));
+            enemy.voidMarked = false;
+          }
           this.hitEnemy(enemy, damage, bullet.x, bullet.y);
           // Signature: chainLightning (Stormfork) — chain to nearby enemies.
           if (bullet.signature === "chainLightning" && bullet.chainTargets) {
             this.chainLightning(bullet, enemy);
+          }
+          // Signature: comboChain (Blade) — bonus combo per hit.
+          if (bullet.signature === "comboChain" && bullet.comboBonus) {
+            this.player.addCombo(bullet.comboBonus);
+          }
+          // Signature: quickCrescent (Starfang) — crit at full combo.
+          if (bullet.signature === "quickCrescent" && bullet.critChance !== undefined) {
+            if (this.player.combo >= 100) damage = Math.round(damage * 2);
+          }
+          // Signature: voidMarkExecute (Duskblade) — mark targets for execute.
+          if (bullet.signature === "voidMarkExecute" && bullet.voidMark) {
+            enemy.voidMarked = true;
+            enemy.voidMarkTime = 3.0;
           }
           if (!bullet.pierce) {
             alive = false;
@@ -2690,11 +2710,23 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
   }
 
   detonate(bullet) {
-    const radius = 36;
+    const radius = bullet.explosionRadius || 36;
+    const damage = bullet.damage || 6;
     this.explosions.push({ x: bullet.x, y: bullet.y, radius, life: 0.36, max: 0.36 });
-    this.damageArea({ x: bullet.x - radius, y: bullet.y - radius, w: radius * 2, h: radius * 2 }, 6, bullet.x, bullet.y);
-    burst(this.effects, bullet.x, bullet.y, { count: 20, color: "#7af6c8", speed: 200, life: 0.5 });
-    ring(this.effects, bullet.x, bullet.y, radius, "#9bf7d3", 0.3);
+    this.damageArea({ x: bullet.x - radius, y: bullet.y - radius, w: radius * 2, h: radius * 2 }, damage, bullet.x, bullet.y);
+    // Signature: shockwaveSlam (Sunhammer) — shockwave hits all grounded enemies in radius.
+    if (bullet.signature === "shockwaveSlam") {
+      this.enemies.forEach((enemy) => {
+        if (enemy.alive && Math.hypot(enemy.x + enemy.w / 2 - bullet.x, enemy.y + enemy.h / 2 - bullet.y) <= radius) {
+          this.hitEnemy(enemy, damage, bullet.x, bullet.y);
+        }
+      });
+      if (this.boss && this.boss.active && Math.hypot(this.boss.x + this.boss.w / 2 - bullet.x, this.boss.y + this.boss.h / 2 - bullet.y) <= radius) {
+        this.boss.damage(damage, this);
+      }
+    }
+    burst(this.effects, bullet.x, bullet.y, { count: 20, color: bullet.color || "#7af6c8", speed: 200, life: 0.5 });
+    ring(this.effects, bullet.x, bullet.y, radius, bullet.color || "#9bf7d3", 0.3);
     shake(this.effects, 5);
     this.hitstop = Math.max(this.hitstop, 0.05);
     sfx("explode");
@@ -2857,8 +2889,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     // Boss trigger: horizontal entrance seal for stages with sealed arena (two-part or three-part)
     const hasSealedArena = this.level.boss &&
       typeof this.level.boss.x === "number" &&
-      this.level.entranceSealX &&
-      this.level.invisibleWalls;
+      this.level.entranceSealX;
     if (
       hasSealedArena &&
       !this.bossTriggered &&
@@ -2975,9 +3006,9 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     } else if (this.boss) {
       camTarget = this.boss.x + this.boss.w / 2 - VIEW_W / 2;
     }
-    if (this.level.invisibleWalls) {
-      const leftBound = this.level.invisibleWalls.left * TILE;
-      const rightBound = this.level.invisibleWalls.right * TILE - VIEW_W;
+    if (this.level.boss && this.level.boss.arenaMinX !== undefined) {
+      const leftBound = this.level.boss.arenaMinX * TILE;
+      const rightBound = this.level.boss.arenaMaxX * TILE - VIEW_W;
       camTarget = clamp(camTarget, leftBound, rightBound);
     } else {
       camTarget = clamp(camTarget, 0, this.level.width * TILE - VIEW_W);
@@ -3251,9 +3282,9 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
   updateCamera(dt) {
     if (this.camera.locked) {
       // When camera is locked (boss fight), constrain to arena bounds
-      if (this.level.invisibleWalls) {
-        const leftBound = this.level.invisibleWalls.left * TILE;
-        const rightBound = this.level.invisibleWalls.right * TILE - VIEW_W;
+      if (this.level.boss && this.level.boss.arenaMinX !== undefined) {
+        const leftBound = this.level.boss.arenaMinX * TILE;
+        const rightBound = this.level.boss.arenaMaxX * TILE - VIEW_W;
         this.camera.target = clamp(this.camera.target, leftBound, rightBound);
       }
       this.camera.x += (this.camera.target - this.camera.x) * Math.min(1, dt * 6);
@@ -3369,6 +3400,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       coinsTotal: this.coinsTotal,
       challenge: Boolean(this.level.challenge),
       dashReady: this.player.dashCd <= 0,
+      dashCooldownPct: this.player.dashCdMax > 0 ? this.player.dashCd / this.player.dashCdMax : 0,
       energy: Math.round(this.player.energy),
       maxEnergy: this.player.maxEnergy,
       // Charge shot gauge (replaces energy gauge visually)
@@ -3378,6 +3410,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       // Void mode gauge
       voidActive: this.player.voidActive,
       voidCooldown: this.player.voidCooldown,
+      voidHpPct: this.player.voidActive ? Math.round((this.player.health / this.player.maxHealth) * 100) : 0,
       combo: this.player.combo,
       maxCombo: this.player.maxCombo,
       overdriveReady: this.player.energy >= 25,
@@ -3448,17 +3481,13 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     this.hooks.onHud(hud);
   }
 
-  /** Invisible walls: stage edges plus a sealed arena once the boss wakes up. */
+  /** Arena bounds: stage edges plus a sealed arena once the boss wakes up. */
   applyBounds() {
     const player = this.player;
     const sealed = this.level.boss && this.bossTriggered && !this.bossDefeated;
-    const hasInvisibleWalls = sealed && this.level.invisibleWalls;
     let left, right;
 
-    if (hasInvisibleWalls) {
-      left = this.level.invisibleWalls.left * TILE;
-      right = this.level.invisibleWalls.right * TILE - player.w;
-    } else if (sealed) {
+    if (sealed && this.level.boss.arenaMinX !== undefined) {
       left = (this.level.boss.arenaMinX + 1) * TILE;
       right = this.level.boss.arenaMaxX * TILE - player.w;
     } else {

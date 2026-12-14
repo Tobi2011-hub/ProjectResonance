@@ -5,6 +5,7 @@ import { PixelBackdrop } from "@/components/game/GameUI";
 import {
   AbilitySelect,
   ARMOR_PALETTES,
+  ArmorPieceSelect,
   ArmorSwatches,
   CharacterSelect,
   WeaponSelect,
@@ -13,6 +14,7 @@ import {
 } from "@/components/customize/CustomizePieces";
 import {
   ABILITIES,
+  ARMOR_PIECES,
   CHARACTERS,
   DUAL,
   MAX_HEALTH,
@@ -21,6 +23,8 @@ import {
   WEAPON_TYPES,
   clearSave,
   createDefaultSave,
+  getArmorPiece,
+  isArmorOwned,
   loadSave,
   normalizeAbilityLoadout,
   isWeaponOwned,
@@ -65,6 +69,10 @@ export default function Customize() {
     ...(isNew ? {} : save.armor),
   }));
   const [palettePick, setPalettePick] = useState(0);
+  const [equippedArmorId, setEquippedArmorId] = useState(() => {
+    const id = isNew ? null : save.equippedArmorId;
+    return id && isArmorOwned(save, id) ? id : null;
+  });
   const [primary, setPrimary] = useState(WEAPON_TYPES[save.primary] ? save.primary : "buster");
   const [secondary, setSecondary] = useState(WEAPON_TYPES[save.secondary] ? save.secondary : "blade");
   const [abilityLoadout, setAbilityLoadout] = useState(() =>
@@ -91,6 +99,7 @@ export default function Customize() {
   const abilityIds = availableAbilityIds;
   const dual = primary === secondary;
   const maxHealth = dual ? DUAL.health : MAX_HEALTH;
+  const equippedArmorPiece = equippedArmorId ? getArmorPiece(equippedArmorId) : null;
 
   useEffect(() => {
     if (!notice) return undefined;
@@ -105,6 +114,7 @@ export default function Customize() {
     }
     setCharacter(index);
     setPalettePick(0);
+    setEquippedArmorId(null);
     setAbilityCursor(0);
     setArmor({ body: CHARACTERS[index].body, accent: CHARACTERS[index].accent, glow: CHARACTERS[index].glow });
     if (isNew) {
@@ -117,18 +127,35 @@ export default function Customize() {
     }
   };
 
+  const handleEquipArmor = (piece) => {
+    if (!piece || !isArmorOwned(save, piece.id)) {
+      setNotice("LOCKED ARMOR · BUY IT IN THE SHOP OR EARN IT IN GAME");
+      return;
+    }
+    sfx("select");
+    setEquippedArmorId(piece.id);
+    setArmor({ body: piece.colors.body, accent: piece.colors.accent, glow: piece.colors.glow });
+  };
+
+  const handleUnequipArmor = () => {
+    sfx("move");
+    setEquippedArmorId(null);
+    setPalettePick(0);
+    setArmor({ body: frame.body, accent: frame.accent, glow: frame.glow });
+  };
+
   const start = () => {
     if (leaving) return;
     sfx("select");
     setLeaving(true);
     const loadout = normalizeAbilityLoadout(abilityLoadout, unlockedAbilities);
     if (isExistingSave) {
-      writeSave({ character, armor, primary, secondary, abilityLoadout: loadout });
+      writeSave({ character, armor, primary, secondary, abilityLoadout: loadout, equippedArmorId });
       setTimeout(() => navigate("/world"), 1600);
       return;
     }
     clearSave();
-    writeSave({ character, armor, primary, secondary, abilityLoadout: loadout });
+    writeSave({ character, armor, primary, secondary, abilityLoadout: loadout, equippedArmorId });
     setTimeout(() => navigate("/stage/1"), 1000);
   };
 
@@ -158,7 +185,18 @@ export default function Customize() {
           return;
         }
         chooseCharacter((character + dir + CHARACTERS.length) % CHARACTERS.length);
-      } else if (TABS[activeTab].id === "armor") pickPalette(dir);
+      } else if (TABS[activeTab].id === "armor") {
+        const ownedPieces = ARMOR_PIECES.filter((piece) => isArmorOwned(save, piece.id));
+        if (!ownedPieces.length) {
+          pickPalette(dir);
+        } else {
+          const idx = ownedPieces.findIndex((piece) => piece.id === equippedArmorId);
+          const nextIdx = idx < 0
+            ? (dir > 0 ? 0 : ownedPieces.length - 1)
+            : (idx + dir + ownedPieces.length) % ownedPieces.length;
+          handleEquipArmor(ownedPieces[nextIdx]);
+        }
+      }
       else if (TABS[activeTab].id === "primary") pickWeapon(primary, setPrimary, dir);
       else if (TABS[activeTab].id === "secondary") pickWeapon(secondary, setSecondary, dir);
       else if (TABS[activeTab].id === "abilities" && abilityIds.length) {
@@ -211,7 +249,7 @@ export default function Customize() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [activeTab, abilityCursor, palettePick, primary, secondary]);
+  }, [activeTab, abilityCursor, palettePick, primary, secondary, equippedArmorId]);
 
   const handleCharacter = (index) => {
     sfx("move");
@@ -220,6 +258,7 @@ export default function Customize() {
 
   const handlePalette = (index, palette) => {
     sfx("move");
+    setEquippedArmorId(null);
     setPalettePick(index);
     setArmor({ body: palette.body, accent: palette.accent, glow: palette.glow });
   };
@@ -261,14 +300,14 @@ export default function Customize() {
       selected: character,
     },
     armor: {
-      items: palettes.map((p, i) => ({
-        id: i,
-        label: p.name,
-        body: p.body,
-        accent: p.accent,
-        glow: p.glow,
+      items: ARMOR_PIECES.map((piece) => ({
+        id: piece.id,
+        label: piece.name,
+        rarity: piece.rarity,
+        owned: isArmorOwned(save, piece.id),
+        equipped: equippedArmorId === piece.id,
       })),
-      selected: palettePick,
+      selected: equippedArmorId,
     },
     primary: {
       items: WEAPON_ORDER.filter((id) => !SECRET_WEAPONS.includes(id) || isWeaponOwned(save, id)).map((id) => ({
@@ -353,7 +392,7 @@ export default function Customize() {
               </div>
               <div className="flex items-center gap-2 text-[#c6d2f2]/65">
                 <span className="pa-pixel text-[6px] text-[#ff3d8b]/50">ARMOR</span>
-                <span className="border border-[#ff3d8b]/40 px-2 py-1 text-[#ff3d8b] flex-1 text-left">{palettes[palettePick]?.name}</span>
+                <span className="border border-[#ff3d8b]/40 px-2 py-1 text-[#ff3d8b] flex-1 text-left">{equippedArmorPiece ? equippedArmorPiece.name : palettes[palettePick]?.name}</span>
               </div>
               <div className="flex items-center gap-2 text-[#c6d2f2]/65">
                 <span className="border border-[#4be3ff]/40 px-2 py-1 text-[#4be3ff]">PRIMARY · {WEAPON_TYPES[primary]?.name}</span>
@@ -380,22 +419,36 @@ export default function Customize() {
             </div>
             <div className="flex-1 overflow-y-auto pr-1">
               {currentTabId === "frame" && (
-                <CharacterSelect
-                  characters={CHARACTERS}
-                  index={character}
-                  onSelect={handleCharacter}
-                  active={true}
-                  lockedIndexes={isExistingSave ? CHARACTERS.map((_, i) => i).filter((i) => i !== character) : []}
-                />
+                <div className="space-y-3">
+                  <CharacterSelect
+                    characters={CHARACTERS}
+                    index={character}
+                    onSelect={handleCharacter}
+                    active={true}
+                    lockedIndexes={isExistingSave ? CHARACTERS.map((_, i) => i).filter((i) => i !== character) : []}
+                  />
+                  <ArmorSwatches
+                    palettes={palettes}
+                    index={equippedArmorId ? -1 : palettePick}
+                    onSelect={handlePalette}
+                    active={true}
+                    armor={armor}
+                    equippedName={equippedArmorPiece?.name || ""}
+                    onColorChange={(key, value) => {
+                      setEquippedArmorId(null);
+                      setArmor((current) => ({ ...current, [key]: value }));
+                    }}
+                  />
+                </div>
               )}
               {currentTabId === "armor" && (
-                <ArmorSwatches
-                  palettes={palettes}
-                  index={palettePick}
-                  onSelect={handlePalette}
+                <ArmorPieceSelect
+                  pieces={ARMOR_PIECES}
+                  save={save}
+                  equippedArmorId={equippedArmorId}
+                  onEquip={handleEquipArmor}
+                  onUnequip={handleUnequipArmor}
                   active={true}
-                  armor={armor}
-                  onColorChange={(key, value) => setArmor((current) => ({ ...current, [key]: value }))}
                 />
               )}
               {(currentTabId === "primary" || currentTabId === "secondary") && (
@@ -441,6 +494,7 @@ export default function Customize() {
               dual={dual}
               maxHealth={maxHealth}
               notice={notice}
+              equippedArmorPiece={equippedArmorPiece}
               WEAPON_TYPES={WEAPON_TYPES}
               ABILITIES={ABILITIES}
               CHARACTERS={CHARACTERS}
