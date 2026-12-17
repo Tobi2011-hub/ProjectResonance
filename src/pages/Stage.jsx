@@ -3,9 +3,10 @@ import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-
 import { ArrowLeft, Gem, HeartCrack, Lock, RotateCcw, Star } from "lucide-react";
 import { ClearOverlay, GameCanvas } from "@/components/game/GameUI";
 import { getLevel } from "@/game/world";
-import { completeChallenge, completeStage, hasPostgameUnlock, isChallengeUnlocked, isLevelSelectUnlocked, isStageUnlocked, loadSave, NEW_WORLD_FINAL_STAGE, NEW_WORLD_STAGES, SECRET_STAGES, recordChallengeRank, recordChallengeSRank } from "@/game/core";
+import { completeChallenge, completeStage, hasPostgameUnlock, isChallengeUnlocked, isLevelSelectUnlocked, isStageUnlocked, loadSave, NEW_WORLD_FINAL_STAGE, NEW_WORLD_STAGES, SECRET_STAGES, recordChallengeRank, recordChallengeSRank, recordRift, recordVoidStoryRank, unlockVoidWeaponsForStage } from "@/game/core";
 import { CHALLENGES, getChallengeLevel } from "@/game/challenges";
-import { rankStoryRun, rankChallengeRun } from "@/game/ranking";
+import { rankStoryRun, rankChallengeRun, rankVoidStoryRun } from "@/game/ranking";
+import { VOID_MODE } from "@/data/balance";
 
 export default function Stage() {
   const { stage } = useParams();
@@ -97,8 +98,24 @@ export default function Stage() {
       (payload.noDeath ? 500 : 0) +
       timeBonus;
     setRunScore((s) => s + score);
-    const storyRank = !challenge && !isLevelSelect ? rankStoryRun(runTimer, payload.deaths || 0, level.width) : null;
+    const isVoidRun = Boolean(payload.isVoid) && !challenge;
+    const storyRank = !challenge && !isLevelSelect && !isVoidRun ? rankStoryRun(runTimer, payload.deaths || 0, level.width) : null;
+    const voidRank = isVoidRun
+      ? rankVoidStoryRun(runTimer, payload.deaths || 0, level.width, {
+          damageTaken: payload.damageTaken || 0,
+          maxHealth: payload.maxHealth || 1000,
+          riftsTaken: (payload.riftsCollectedBefore || 0) + (payload.riftsTaken || 0),
+          riftsTotal: payload.riftsTotal || 0,
+        })
+      : null;
     const challengeRank = challenge ? rankChallengeRun(runTimer, payload.deaths || 0, runScore + score, level.width) : null;
+
+    let voidWeaponUnlocks = [];
+    if (voidRank) {
+      recordVoidStoryRank(level.id, voidRank.grade, { time: runTimer, score: runScore + score });
+      // SS+/VOID Void ranks grant this stage's Void weapons (tiered by grade + Rifts).
+      voidWeaponUnlocks = unlockVoidWeaponsForStage(level.id).unlocked;
+    }
     
     // Record the best challenge rank (SS-or-better counts toward group unlocks)
     if (challenge && challengeRank) {
@@ -118,6 +135,7 @@ export default function Stage() {
           rank: storyRank,
           time: runTimer,
           score: runScore + score,
+          rewardMult: isVoidRun ? VOID_MODE.rewardMult : 1,
         });
     setClear({
       shards: payload.shards,
@@ -130,7 +148,8 @@ export default function Stage() {
       replacementAbility: result.replacementAbility,
       abilityRank: result.abilityRank,
       abilityUpgraded: result.abilityUpgraded,
-      unlockedWeapon: result.unlockedWeapon,
+      unlockedWeapon: result.unlockedWeapon || voidWeaponUnlocks[0] || null,
+      voidWeaponUnlocks,
       orbGain: result.orbGain,
       coins: payload.coins,
       coinsTotal: payload.coinsTotal,
@@ -139,6 +158,10 @@ export default function Stage() {
       deaths: payload.deaths || 0,
       storyRank,
       challengeRank,
+      voidRank,
+      voidMode: isVoidRun,
+      riftsTaken: (payload.riftsCollectedBefore || 0) + (payload.riftsTaken || 0),
+      riftsTotal: payload.riftsTotal || 0,
       storyMode: !challenge && !isLevelSelect,
       isLevelSelect: isLevelSelect || Boolean(challenge),
       challenge: challenge?.id,
@@ -159,9 +182,11 @@ export default function Stage() {
           onPauseChange={(paused) => setTimerActive(!paused)}
           onQuit={() => navigate(challenge || isLevelSelect ? "/level-select-map" : newWorldRun ? "/new-world" : "/world")}
           onScore={(amount) => setRunScore((s) => s + amount)}
+          onRift={(index) => { if (!challenge) recordRift(level.id, index); }}
           timer={runTimer}
           score={runScore}
           challenge={challengeConfig}
+          gameMode={challenge ? "challenge" : "story"}
         />
       ) : (
         <div className="fixed inset-0 z-30 flex items-center justify-center overflow-hidden bg-[#04050b] px-5">
@@ -195,6 +220,11 @@ export default function Stage() {
             >
               {challenge ? "BEGIN CHALLENGE" : "BEGIN STAGE"}
             </button>
+            {!challenge && save.settings?.difficulty === "hard" ? (
+              <p className="pa-pixel mt-4 border border-[#a855f7]/50 bg-[#2e1065]/30 px-3 py-2 text-[7px] leading-relaxed text-[#d8b4fe]">
+                VOID MODE · 1 LIFE ONLY · ABILITIES DISABLED · CHECKPOINTS IGNORED · DAMAGE TAKEN UP
+              </p>
+            ) : null}
           </section>
         </div>
       )}
@@ -211,6 +241,7 @@ export default function Stage() {
           abilityRank={clear.abilityRank}
           abilityUpgraded={clear.abilityUpgraded}
           unlockedWeapon={clear.unlockedWeapon}
+          voidWeaponUnlocks={clear.voidWeaponUnlocks ?? []}
           orbGain={clear.orbGain}
           coins={clear.coins}
           coinsTotal={clear.coinsTotal}
@@ -220,6 +251,10 @@ export default function Stage() {
           deaths={clear.deaths ?? 0}
           storyRank={clear.storyRank}
           challengeRank={clear.challengeRank}
+          voidRank={clear.voidRank}
+          voidMode={clear.voidMode ?? false}
+          riftsTaken={clear.riftsTaken ?? 0}
+          riftsTotal={clear.riftsTotal ?? 0}
           storyMode={clear.storyMode ?? false}
           isLevelSelect={clear.isLevelSelect ?? false}
           challengeReward={clear.challenge ? { id: clear.challenge, code: clear.emblemCode } : null}

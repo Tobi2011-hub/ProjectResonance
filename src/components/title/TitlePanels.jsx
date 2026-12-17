@@ -24,6 +24,7 @@ import {
   ACTIVE_SAVE_SLOT_KEY,
   SECRET_WEAPONS,
   SECRET_ABILITIES,
+  voidRiftProgress,
 } from "@/game/core";
 import { CHEAT_CODES } from "@/data/balance";
 import { ARCADE_REWARDS } from "@/data/balance";
@@ -658,11 +659,14 @@ export function SettingsPanel({ settings, onChange, onBack, onFullscreenToggle, 
                 "GAME DIFFICULTY",
                 Object.entries(DIFFICULTY_SETTINGS).map(([key, value]) => ({
                   value: key,
-label: `${value.name} ${value.description ? `· ${value.description}` : ""}`,
+                  label: key === "hard" ? "HARD · VOID MODE" : value.name.toUpperCase(),
                 })),
                 settings.difficulty || "normal",
                 (difficulty) => onChange({ difficulty })
               )}
+              <p className="pa-pixel text-[7px] leading-relaxed text-[#a855f7]/80">
+                HARD = VOID MODE: tougher enemies and bosses, weaker weapons, 1 life only, abilities disabled, heavier damage taken. Story stages hide collectible Rifts — gather all 30 to earn the Void Emblem and unlock the Void Gauge. Also applies in Arcade.
+              </p>
             </div>
             <div className="space-y-4 border border-[#2a2f52] bg-black/20 p-3">
               <p className="pa-pixel text-[8px] tracking-widest text-[#4be3ff]">CHEAT CODES</p>
@@ -1020,6 +1024,8 @@ export function EmblemViewer({ save, onBack }) {
   const challengeEmblems = save?.challengeEmblems || [];
   const arcadeEmblem = save?.arcadeEmblem || false;
   const weeklyEmblems = save?.weeklyEmblems || [];
+  const voidProgress = voidRiftProgress(save || {});
+  const voidEmblem = Boolean(save?.voidEmblem) || voidProgress.complete;
 
   const allEmblems = [
     // Challenge emblems (1-6)
@@ -1067,6 +1073,17 @@ export function EmblemViewer({ save, onBack }) {
       unlocked: false,
       category: "ARCADE",
     },
+    // Void emblem — collect every Rift in Void Mode story stages
+    {
+      id: "void_emblem",
+      name: "VOID EMBLEM",
+      code: "VOID-EMBLEM",
+      description: voidEmblem
+        ? "Every Rift recovered. The Void Gauge is unlocked."
+        : `Collect all ${voidProgress.total} Rifts in HARD (Void Mode) story stages (${voidProgress.collected}/${voidProgress.total}). Unlocks the Void Gauge.`,
+      unlocked: voidEmblem,
+      category: "VOID",
+    },
     // Weekly emblems
     {
       id: "weekly_top10",
@@ -1086,7 +1103,7 @@ export function EmblemViewer({ save, onBack }) {
     },
   ];
 
-  const categories = ["CHALLENGE", "ARCADE", "WEEKLY"];
+  const categories = ["CHALLENGE", "ARCADE", "VOID", "WEEKLY"];
 
   return (
     <PanelFrame tag="COLLECTION" title="Emblem Viewer" onBack={onBack}>

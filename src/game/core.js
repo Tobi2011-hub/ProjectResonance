@@ -17,11 +17,11 @@
  *  NOT SAFE: the export names — other files import them by name.
  * ============================================================================
  */
-import { CHALLENGE_WEAPONS, SECRET_WEAPON_REWARDS, SECRET_WEAPONS, WEAPONS, WEAPON_ORDER } from "./weapons";
+import { CHALLENGE_WEAPONS, SECRET_WEAPON_REWARDS, SECRET_WEAPONS, VOID_WEAPONS, VOID_WEAPON_REWARDS, WEAPONS, WEAPON_ORDER } from "./weapons";
 import { syncSaveToBackend } from "@/api/saveService";
 import { LOCKED_CHARACTERS, LOCKED_PALETTES } from "./palettes";
 import { ARMOR_PIECES, ARMOR_IDS, getArmorPiece, isArmorUnlocked, getUnlockedArmors } from "./armor";
-import { BALANCE_VERSION, FEEL_TUNING, PLAYER_STATS, ARCADE_BALANCE, ARCADE_MODES, ARCADE_REWARDS, TIME_TRIAL_BALANCE, TRAINING_BALANCE, WEEKLY_CHALLENGE_BALANCE, MUTATOR_BALANCE, STAGE_PAR_TIMES, QUALITY_PRESETS, DEFAULT_QUALITY, WORLD_THEMES } from "../data/balance";
+import { BALANCE_VERSION, FEEL_TUNING, PLAYER_STATS, ARCADE_BALANCE, ARCADE_MODES, ARCADE_REWARDS, TIME_TRIAL_BALANCE, TRAINING_BALANCE, WEEKLY_CHALLENGE_BALANCE, MUTATOR_BALANCE, STAGE_PAR_TIMES, QUALITY_PRESETS, DEFAULT_QUALITY, WORLD_THEMES, VOID_MODE, VOID_RIFT_STAGE_IDS, VOID_RIFTS_PER_STAGE, VOID_RIFT_TOTAL } from "../data/balance";
 import { migrateSave } from "../data/saveMigration";
 
 export { QUALITY_PRESETS, DEFAULT_QUALITY, WORLD_THEMES } from "../data/balance";
@@ -162,9 +162,8 @@ export const ENEMY_DAMAGE_MULTIPLIER = 1.0;
 import { DIFFICULTIES } from "../data/balance";
 
 const mapDifficulty = (key, diff) => {
-  // enemySpeedMult and telegraphMult don't exist in new format; use sensible defaults
-  const enemySpeedMult = 1.0;
-  const telegraphMult = key === "easy" ? 1.25 : key === "hard" ? 0.85 : key === "nightmare" ? 0.7 : 1.0;
+  const enemySpeedMult = key === "easy" ? 0.9 : key === "hard" ? VOID_MODE.enemySpeedMult : key === "nightmare" ? 1.3 : 1.0;
+  const telegraphMult = key === "easy" ? 1.25 : key === "hard" ? VOID_MODE.telegraphMult : key === "nightmare" ? 0.7 : 1.0;
   return {
     name: diff.name,
     enemyHealthMult: diff.enemyHpMult,
@@ -173,6 +172,11 @@ const mapDifficulty = (key, diff) => {
     telegraphMult,
     playerDamageMult: diff.playerDmgDealtMult,
     playerHealthMult: 1 / diff.playerDmgTakenMult, // inverse: higher takenMult = lower healthMult
+    playerDamageTakenMult: diff.playerDmgTakenMult,
+    rewardMult: diff.rewardMult,
+    bossHpMult: key === "hard" ? VOID_MODE.bossHpMult : key === "nightmare" ? 1.6 : 1.0,
+    bossDamageMult: key === "hard" ? VOID_MODE.bossDmgMult : key === "nightmare" ? 1.3 : 1.0,
+    bossTempoMult: key === "hard" ? VOID_MODE.bossTempoMult : 1.0,
     description: diff.description,
   };
 };
@@ -1267,6 +1271,8 @@ export {
   CHALLENGE_WEAPONS,
   SECRET_WEAPON_REWARDS,
   SECRET_WEAPONS,
+  VOID_WEAPONS,
+  VOID_WEAPON_REWARDS,
   DUAL,
   isAmmoWeapon,
 } from "./weapons";
@@ -1373,6 +1379,11 @@ export const createDefaultSave = () => ({
   challengeRanks: {}, // Track best rank per challenge { challengeId: "D"|"C"|"B"|"A"|"S"|"SS"|"VOID" }
   challengeVersion: 2,
   arcadeEmblem: false,
+  voidRifts: {},        // { stageId: [bool x VOID_RIFTS_PER_STAGE] } — Main Campaign Void Rifts
+  voidStoryRanks: {},   // { stageId: grade } — separate from Normal storyRanks
+  voidStageRecords: {}, // { stageId: { bestTime, bestScore } } — Void records only
+  voidEmblem: false,    // earned when every canonical Void Rift is collected
+  voidGaugeUnlocked: false, // Void Gauge (HP-drain toggle) unlock, follows the Emblem
   cheatFlags: [],
   weeklyEmblems: [],
   checkpoint: null,
@@ -1589,6 +1600,25 @@ function normalize(parsed) {
         Number.isInteger(Number(id)) && Number(id) >= 1 && Number(id) <= 30 && ["D", "C", "B", "A", "S", "SS", "VOID"].includes(grade)))
     : {};
   save.challengeVersion = 2;
+  save.voidRifts = Object.fromEntries(
+    VOID_RIFT_STAGE_IDS.map((stage) => [
+      stage,
+      Array.isArray(parsed.voidRifts?.[stage])
+        ? Array.from({ length: VOID_RIFTS_PER_STAGE }, (_, i) => Boolean(parsed.voidRifts[stage][i]))
+        : Array(VOID_RIFTS_PER_STAGE).fill(false),
+    ])
+  );
+  save.voidStoryRanks = parsed.voidStoryRanks && typeof parsed.voidStoryRanks === "object"
+    ? Object.fromEntries(Object.entries(parsed.voidStoryRanks).filter(([stage, grade]) => VOID_RIFT_STAGE_IDS.includes(Number(stage)) && ["D", "C", "B", "A", "S", "SS", "VOID"].includes(grade)))
+    : {};
+  save.voidStageRecords = parsed.voidStageRecords && typeof parsed.voidStageRecords === "object"
+    ? Object.fromEntries(Object.entries(parsed.voidStageRecords).map(([stage, record]) => [stage, {
+        bestTime: Math.max(0, Number(record?.bestTime) || 0),
+        bestScore: Math.max(0, Number(record?.bestScore) || 0),
+      }]))
+    : {};
+  save.voidEmblem = Boolean(parsed.voidEmblem) || voidRiftProgress(save).complete;
+  save.voidGaugeUnlocked = Boolean(parsed.voidGaugeUnlocked) || save.voidEmblem;
   save.collectedCoins = Object.fromEntries(
     COIN_CHALLENGE_STAGES.map((stage) => [
       stage,
@@ -1684,6 +1714,17 @@ export function writeSave(patch) {
   if (patch?.collectedCoins) {
     next.collectedCoins = { ...current.collectedCoins, ...patch.collectedCoins };
   }
+  if (patch?.voidRifts) {
+    next.voidRifts = { ...(current.voidRifts || {}), ...patch.voidRifts };
+  }
+  if (patch?.voidStoryRanks) {
+    next.voidStoryRanks = { ...(current.voidStoryRanks || {}), ...patch.voidStoryRanks };
+  }
+  if (patch?.voidStageRecords) {
+    next.voidStageRecords = { ...(current.voidStageRecords || {}), ...patch.voidStageRecords };
+  }
+  if (next.voidRifts && voidRiftProgress(next).complete) next.voidEmblem = true;
+  if (next.voidEmblem) next.voidGaugeUnlocked = true;
   localStorage.setItem(saveSlotKey(getActiveSaveSlot()), JSON.stringify(next));
   syncSaveToBackend(next).catch(() => {});
   return next;
@@ -2088,7 +2129,7 @@ export function isStageUnlocked(save, stage) {
  * @param {number} opts.score - Score earned.
  * @returns {Object} Updated save object.
  */
-export function completeStage(stage, { collected = 0, noDeath = false, coins = 0, coinsTotal = 0, rank = null, time = 0, score = 0 } = {}) {
+export function completeStage(stage, { collected = 0, noDeath = false, coins = 0, coinsTotal = 0, rank = null, time = 0, score = 0, rewardMult = 1 } = {}) {
   const save = loadSave() || createDefaultSave();
   const cleared = new Set([...(save.cleared || []), stage]);
   const secrets = new Set(save.secrets || []);
@@ -2176,13 +2217,14 @@ export function completeStage(stage, { collected = 0, noDeath = false, coins = 0
     }
   }
 
-  const orbGain =
+  const orbGain = Math.round((
     (stage > MAIN_STAGES && stage <= 18 ? ORBS_PER_SECRET : ORBS_PER_STAGE) +
     collected * ORBS_PER_STAR +
     Math.max(0, coins) * 2 +
     (coinsTotal > 0 && coins >= coinsTotal ? 20 : 0) +
     (unlockedWeapon ? 60 : 0) +
-    (unlockedSecret ? 40 : 0);
+    (unlockedSecret ? 40 : 0)
+  ) * Math.max(0, rewardMult || 1));
 
   const next = writeSave({
     cleared: Array.from(cleared),
@@ -2212,6 +2254,101 @@ export function recordStar(stage, index) {
   return writeSave({ stars: { [stage]: list } });
 }
 
+/** True when a stage carries Rifts in Void Mode (Main Campaign ids 1-10). */
+export function isVoidRiftStage(stage) {
+  return VOID_RIFT_STAGE_IDS.includes(Number(stage));
+}
+
+/** Sanitized Rift flags for one stage: always VOID_RIFTS_PER_STAGE booleans. */
+export function stageVoidRifts(save, stage) {
+  const list = save?.voidRifts?.[stage];
+  return Array.from({ length: VOID_RIFTS_PER_STAGE }, (_, i) => Boolean(list?.[i]));
+}
+
+/** Canonical Rift progress across all Void Story Stages. */
+export function voidRiftProgress(save) {
+  let collected = 0;
+  for (const stage of VOID_RIFT_STAGE_IDS) {
+    collected += stageVoidRifts(save, stage).filter(Boolean).length;
+  }
+  return { collected, total: VOID_RIFT_TOTAL, perStage: VOID_RIFTS_PER_STAGE, complete: collected >= VOID_RIFT_TOTAL };
+}
+
+/**
+ * Record a Rift collected in a Void Story Stage. Idempotent: replays never
+ * duplicate a Rift. Completing the full set earns the Void Emblem and
+ * unlocks the Void Gauge (both persisted, enforced again in writeSave).
+ * @returns {Object} Updated save object.
+ */
+export function recordRift(stage, index) {
+  if (!isVoidRiftStage(stage) || !Number.isInteger(index) || index < 0 || index >= VOID_RIFTS_PER_STAGE) return loadSave() || createDefaultSave();
+  const save = loadSave() || createDefaultSave();
+  const list = [...stageVoidRifts(save, stage)];
+  if (list[index]) return save;
+  list[index] = true;
+  const voidRifts = { ...(save.voidRifts || {}), [stage]: list };
+  const patch = { voidRifts };
+  if (voidRiftProgress({ voidRifts }).complete) {
+    patch.voidEmblem = true;
+    patch.voidGaugeUnlocked = true;
+  }
+  return writeSave(patch);
+}
+
+const VOID_RANK_ORDER = { D: 1, C: 2, B: 3, A: 4, S: 5, SS: 6, VOID: 7 };
+
+/**
+ * Record the best Void rank for a stage, separately from Normal storyRanks.
+ * Keeps the best time/score in voidStageRecords.
+ * @returns {Object} Updated save object.
+ */
+export function recordVoidStoryRank(stage, grade, { time = 0, score = 0 } = {}) {
+  if (!isVoidRiftStage(stage) || !VOID_RANK_ORDER[grade]) return loadSave() || createDefaultSave();
+  const save = loadSave() || createDefaultSave();
+  const patch = {};
+  const existing = save.voidStoryRanks?.[stage];
+  if (!existing || VOID_RANK_ORDER[grade] > VOID_RANK_ORDER[existing]) {
+    patch.voidStoryRanks = { ...(save.voidStoryRanks || {}), [stage]: grade };
+  }
+  const prev = save.voidStageRecords?.[stage] || {};
+  patch.voidStageRecords = {
+    ...(save.voidStageRecords || {}),
+    [stage]: {
+      bestTime: prev.bestTime ? Math.min(prev.bestTime, Math.max(0, time)) : Math.max(0, time),
+      bestScore: Math.max(prev.bestScore || 0, Math.max(0, score)),
+    },
+  };
+  return writeSave(patch);
+}
+
+/**
+ * Grant any Void weapons whose requirement for `stage` is now met, based on
+ * the BEST saved Void rank + collected Rifts (so earlier SS runs count too).
+ * Tiers: ss = SS+, void = VOID (100), ssRifts = SS+ and all 3 stage Rifts.
+ * @returns {{save: Object, unlocked: string[]}} Newly granted weapon ids.
+ */
+export function unlockVoidWeaponsForStage(stage) {
+  const save = loadSave() || createDefaultSave();
+  const rankValue = VOID_RANK_ORDER[save.voidStoryRanks?.[stage]] || 0;
+  if (rankValue < VOID_RANK_ORDER.SS) return { save, unlocked: [] };
+  const riftsComplete = stageVoidRifts(save, stage).every(Boolean);
+  const owned = new Set(save.unlockedWeapons || []);
+  const unlocked = [];
+  VOID_WEAPON_REWARDS.forEach(({ id, stage: rewardStage, tier }) => {
+    if (rewardStage !== Number(stage) || owned.has(id)) return;
+    const eligible =
+      tier === "ss" ||
+      (tier === "void" && rankValue >= VOID_RANK_ORDER.VOID) ||
+      (tier === "ssRifts" && riftsComplete);
+    if (eligible) {
+      owned.add(id);
+      unlocked.push(id);
+    }
+  });
+  if (!unlocked.length) return { save, unlocked };
+  return { save: writeSave({ unlockedWeapons: Array.from(owned) }), unlocked };
+}
+
 /**
  * Save a checkpoint within a stage for resuming later.
  * @param {number} stage - Stage number.
@@ -2236,7 +2373,7 @@ export function saveCheckpoint(stage, checkpointIndex) {
 export function isWeaponOwned(save, id) {
   const weapon = WEAPONS[id];
   if (!weapon) return false;
-  if (["rail", "seeker", "lance", ...SECRET_WEAPONS].includes(id)) return (save?.unlockedWeapons || []).includes(id);
+  if (["rail", "seeker", "lance", ...SECRET_WEAPONS, ...VOID_WEAPONS].includes(id)) return (save?.unlockedWeapons || []).includes(id);
   return true;
 }
 
@@ -2346,7 +2483,7 @@ export function getAllowedWeapons(save, level) {
 }
 
 // Re-export arcade balance for UI pages
-export { ARCADE_BALANCE, ARCADE_MODES, ARCADE_REWARDS, TIME_TRIAL_BALANCE, TRAINING_BALANCE, WEEKLY_CHALLENGE_BALANCE, MUTATOR_BALANCE, STAGE_PAR_TIMES };
+export { ARCADE_BALANCE, ARCADE_MODES, ARCADE_REWARDS, TIME_TRIAL_BALANCE, TRAINING_BALANCE, WEEKLY_CHALLENGE_BALANCE, MUTATOR_BALANCE, STAGE_PAR_TIMES, VOID_MODE, VOID_RIFT_STAGE_IDS, VOID_RIFTS_PER_STAGE, VOID_RIFT_TOTAL };
 
 /**
  * Create a summary object for a save slot (for the load game UI).

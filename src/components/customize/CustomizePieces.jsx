@@ -441,13 +441,18 @@ export function WeaponSelect({ title, value, onChange, active, types, order, loc
                   {type.name} <span className="text-[#c6d2f2]/35">· {type.type.toUpperCase()}</span>
                 </span>
                 <span className="mt-1 block text-[11px] leading-snug text-[#c6d2f2]/50">{type.description}</span>
+                {locked && type.unlockStage ? (
+                  <span className="pa-pixel mt-1 block text-[6px] text-[#c084fc]/90">
+                    UNLOCK: {type.unlockTier === "void" ? `VOID RANK (100) ON VOID STAGE ${type.unlockStage}` : type.unlockTier === "ssRifts" ? `SS RANK + ALL 3 RIFTS ON VOID STAGE ${type.unlockStage}` : `SS RANK ON VOID STAGE ${type.unlockStage}`}
+                  </span>
+                ) : null}
                 <span className="pa-pixel mt-1 block text-[6px] text-[#7af6c8]/70">
                   {ammoLabel} · {type.damage} DMG · {type.fireRate?.toFixed(2) || "—"} Hz
                 </span>
               </span>
               {locked ? (
-                <span className="pa-pixel flex shrink-0 items-center gap-1 text-[6px] text-[#ffd166] min-h-[44px] min-w-[44px]">
-                  <Lock className="h-2.5 w-2.5" /> SHOP
+                <span className="pa-pixel flex shrink-0 items-center gap-1 text-[6px] text-[#c084fc] min-h-[44px] min-w-[44px]">
+                  <Lock className="h-2.5 w-2.5" /> {type.unlockStage ? `VOID ${type.unlockStage}` : "SHOP"}
                 </span>
               ) : restricted ? (
                 <span className="pa-pixel flex shrink-0 items-center gap-1 text-[6px] text-[#ff3d8b] min-h-[44px] min-w-[44px]">

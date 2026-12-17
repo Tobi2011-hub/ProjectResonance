@@ -285,7 +285,7 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
       </div>
 
       {/* ---------- TOP-CENTER: Stage, Time, Score, Combo ---------- */}
-      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-15 flex flex-col items-center gap-1" style={{ transform: isMobile ? "scale(0.85)" : "none", transformOrigin: "top center" }}>
+      <div className="absolute top-3 left-1/2 z-15 flex flex-col items-center gap-1" style={{ transform: `translateX(-50%) scale(${isMobile ? 0.85 : 1})`, transformOrigin: "top center" }}>
         {/* Stage Badge */}
         <div className="inline-flex items-center gap-2 bg-[#060a16]/80 px-3 py-1" style={{ borderColor: `${accent}55`, boxShadow: `inset 0 0 14px ${accent}08` }}>
           <span className="absolute -left-px -top-px h-1.5 w-1.5 border-l border-t" style={{ borderColor: accent }} />
@@ -300,6 +300,18 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
           <span className="pa-pixel max-w-[160px] truncate" style={{ fontSize: isMobile ? "7px" : "9px", color: "white" }}>{hud.stageName}</span>
           {hud.dual ? (
             <PixelFontText text="DUAL" className="border border-[#ff3d8b]/50 px-1.5" style={{ fontSize: isMobile ? "6px" : "8px", color: "#ff3d8b" }} spacing={0.04} />
+          ) : null}
+          {hud.isVoid ? (
+            <span className="pa-pixel border border-[#a855f7]/70 bg-[#2e1065]/70 px-1.5 py-px" style={{ fontSize: isMobile ? "6px" : "8px", color: "#d8b4fe" }}>HARD · VOID</span>
+          ) : null}
+          {hud.oneLife ? (
+            <span className="pa-pixel border border-[#ff3d8b]/60 bg-[#2a0a18]/70 px-1.5 py-px" style={{ fontSize: isMobile ? "6px" : "8px", color: "#fda4af" }}>1 LIFE · NO ABILITIES</span>
+          ) : null}
+          {hud.riftsTotal > 0 ? (
+            <span className="pa-pixel inline-flex items-center gap-1 border border-[#a855f7]/50 bg-[#1e1033]/70 px-1.5 py-px" style={{ fontSize: isMobile ? "6px" : "8px", color: "#c084fc" }}>
+              <Diamond className={isMobile ? "h-2.5 w-2.5 fill-[#c084fc] text-[#c084fc]" : "h-3 w-3 fill-[#c084fc] text-[#c084fc]"} />
+              RIFT {hud.riftsTaken || 0}/{hud.riftsTotal}
+            </span>
           ) : null}
         </div>
         
@@ -375,13 +387,13 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
               label="CHARGE"
               isMobile={isMobile}
             />
-            {/* VOID Gauge */}
+            {/* VOID Gauge (locked until the Void Emblem is earned) */}
             <GaugeBox
-              color={hud.voidActive ? "#ff3d8b" : "#ff3d8b88"}
+              color={hud.voidActive ? "#ff3d8b" : hud.voidUnlocked ? "#ff3d8b88" : "#5b6478"}
               icon={Activity}
-              value={hud.voidHpPct || 0}
+              value={hud.voidUnlocked ? (hud.voidHpPct || 0) : 0}
               max={100}
-              label="VOID"
+              label={hud.voidUnlocked ? "VOID" : "LOCKED"}
               isMobile={isMobile}
             />
             
@@ -397,6 +409,11 @@ export default function GameHud({ hud, onReload, timer = 0, score = 0, retryGems
                     {ABILITIES[id]?.glyph}
                   </span>
                 ))}
+              </div>
+            ) : null}
+            {hud.abilitiesDisabled ? (
+              <div className="pt-0.5 border-t border-white/10">
+                <span className="pa-pixel border border-[#ff3d8b]/40 bg-[#ff3d8b]/10 px-1.5 py-0.5" style={{ fontSize: isMobile ? "6px" : "7px", color: "#fda4af" }}>ABILITIES DISABLED</span>
               </div>
             ) : null}
             {arcade ? (

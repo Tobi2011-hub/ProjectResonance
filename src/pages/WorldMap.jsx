@@ -19,6 +19,12 @@ import {
   stageStars,
   totalStars,
   visibleStoryMaxStars,
+  stageVoidRifts,
+  isVoidRiftStage,
+  voidRiftProgress,
+  writeSave,
+  VOID_WEAPON_REWARDS,
+  WEAPONS,
 } from "@/game/core";
 
 // One map node: icon (or padlock), shard badge and the selected tooltip.
@@ -251,7 +257,48 @@ export default function WorldMap() {
                 <span className="world-map__stage-meta">{cleared ? "Cleared" : unlocked ? "Ready" : "Locked"}</span>
                 <span className="world-map__stage-meta">Primary {WEAPON_TYPES[save.primary]?.name}</span>
                 <span className="world-map__stage-meta">Secondary {WEAPON_TYPES[save.secondary]?.name}</span>
-                {level.challenge ? (
+              {isVoidRiftStage(selected) ? (
+                <div className="mt-3 border border-[#a855f7]/40 bg-[#2e1065]/15 p-4">
+                  <p className="pa-pixel text-[8px] text-[#d8b4fe]">VOID MODE · HARD</p>
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <p className="pa-pixel flex items-center gap-2 text-[10px] text-[#c084fc]">
+                      <Gem className="h-4 w-4 fill-current" />
+                      RIFTS {stageVoidRifts(save, selected).filter(Boolean).length} / 3
+                    </p>
+                    <p className="pa-pixel text-[9px] text-[#e9d5ff]/70">
+                      VOID RANK {save.voidStoryRanks?.[selected] || "—"}
+                    </p>
+                    <p className="pa-pixel text-[9px] text-[#c6d2f2]/50">
+                      TOTAL {voidRiftProgress(save).collected}/{voidRiftProgress(save).total}
+                      {save.voidEmblem ? " · VOID EMBLEM EARNED" : " · COLLECT ALL RIFTS FOR THE VOID EMBLEM"}
+                    </p>
+                  </div>
+                  <div className="mt-3 flex gap-2" aria-label={`${stageVoidRifts(save, selected).filter(Boolean).length} of 3 Void Rifts found on this stage`}>
+                    {stageVoidRifts(save, selected).map((taken, index) => (
+                      <Gem
+                        key={index}
+                        className={`h-5 w-5 ${taken ? "fill-current" : "text-[#2a2f52]"}`}
+                        style={taken ? { color: "#c084fc" } : undefined}
+                      />
+                    ))}
+                  </div>
+                  <div className="mt-3 space-y-1">
+                    {VOID_WEAPON_REWARDS.filter((r) => r.stage === selected).map((reward) => {
+                      const owned = (save.unlockedWeapons || []).includes(reward.id);
+                      const requirement = reward.tier === "void" ? "VOID RANK (100)" : reward.tier === "ssRifts" ? "SS + ALL 3 RIFTS" : "SS RANK";
+                      return (
+                        <p key={reward.id} className="pa-pixel flex flex-wrap items-center gap-2 text-[8px]" style={{ color: owned ? (WEAPONS[reward.id]?.color || "#c084fc") : "#8b93b8" }}>
+                          <span>{owned ? "UNLOCKED" : "LOCKED"}</span>
+                          <span className="text-[#e9d5ff]">{WEAPONS[reward.id]?.name || reward.id}</span>
+                          {!owned ? <span className="text-[#c084fc]/80">· {requirement} ON THIS STAGE</span> : null}
+                        </p>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {level.challenge ? (
                   <span className="world-map__stage-meta text-[#ffd166]">
                     COIN CHALLENGE — ALL 10 GRANT BONUS ORBS
                   </span>
@@ -437,6 +484,21 @@ export default function WorldMap() {
                 </p>
               ) : null}
               <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  aria-pressed={save.settings?.difficulty === "hard"}
+                  onClick={() => {
+                    sfx("select");
+                    setSave(writeSave({ settings: { ...(save.settings || {}), difficulty: save.settings?.difficulty === "hard" ? "normal" : "hard" } }));
+                  }}
+                  className={`pa-pixel flex min-h-11 items-center justify-center gap-2 px-5 py-3 text-[8px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#c084fc] ${
+                    save.settings?.difficulty === "hard"
+                      ? "bg-[#a855f7] text-white shadow-[0_0_20px_rgba(168,85,247,0.45)]"
+                      : "border border-[#a855f7]/60 bg-[#2e1065]/40 text-[#d8b4fe] hover:border-[#a855f7]"
+                  }`}
+                >
+                  HARD · VOID MODE {save.settings?.difficulty === "hard" ? "ACTIVE" : "OFF"}
+                </button>
                 <button
                   type="button"
                   onClick={() => setDetailsOpen(false)}

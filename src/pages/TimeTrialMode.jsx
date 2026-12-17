@@ -163,6 +163,7 @@ if (isNewRecord) {
           level={cleanLevel}
           save={arcadeSave}
           arcade
+          gameMode="extra"
           arcadeState={{ health: arcadeSave.maxHealth, ammo: {}, lives: 1 }}
           timer={runTimer}
           score={0}

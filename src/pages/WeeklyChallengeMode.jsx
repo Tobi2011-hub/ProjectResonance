@@ -313,6 +313,7 @@ function WeeklyChallengeMode() {
           level={modifiedLevel}
           save={challengeSave}
           arcade
+          gameMode="extra"
           arcadeState={{ health: challengeSave.maxHealth, ammo: challengeSave.ammo, lives: WEEKLY_CHALLENGE_BALANCE.lives }}
           timer={runTimer}
           score={score}

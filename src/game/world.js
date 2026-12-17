@@ -2967,6 +2967,73 @@ export function drawShards(ctx, engine) {
   }
 }
 
+export function drawRifts(ctx, engine) {
+  const rifts = engine.riftEntities || [];
+  if (!rifts.length) return;
+  const { camera, time } = engine;
+  rifts.forEach((rift) => {
+    if (rift.taken) return;
+    const bob = Math.sin(time * 2.4 + (rift.bob || 0)) * 4;
+    const cx = Math.round(rift.x - camera.x);
+    const cy = Math.round(rift.y + bob);
+    if (cx < -60 || cx > 960 || cy < -60 || cy > 560) return;
+    const pulse = 1 + Math.sin(time * 3.2 + (rift.bob || 0)) * 0.12;
+    ctx.save();
+    ctx.translate(cx, cy);
+    // Outer rotating shards
+    ctx.save();
+    ctx.rotate(time * 1.1 + (rift.bob || 0));
+    ctx.shadowColor = "#a855f7";
+    ctx.shadowBlur = 22;
+    ctx.fillStyle = "#7e22ce";
+    for (let k = 0; k < 4; k += 1) {
+      ctx.save();
+      ctx.rotate((Math.PI / 2) * k);
+      ctx.beginPath();
+      ctx.moveTo(0, -20 * pulse);
+      ctx.lineTo(5, -11 * pulse);
+      ctx.lineTo(-5, -11 * pulse);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+    // Core diamond
+    ctx.save();
+    ctx.rotate(Math.sin(time * 1.6 + (rift.bob || 0)) * 0.18);
+    ctx.shadowColor = "#c084fc";
+    ctx.shadowBlur = 20;
+    ctx.beginPath();
+    ctx.moveTo(0, -15 * pulse);
+    ctx.lineTo(10, 0);
+    ctx.lineTo(0, 15 * pulse);
+    ctx.lineTo(-10, 0);
+    ctx.closePath();
+    ctx.fillStyle = "#e9d5ff";
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.beginPath();
+    ctx.moveTo(0, -10 * pulse);
+    ctx.lineTo(6, 0);
+    ctx.lineTo(0, 10 * pulse);
+    ctx.lineTo(-6, 0);
+    ctx.closePath();
+    ctx.fillStyle = "#a855f7";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, -5);
+    ctx.lineTo(3, 0);
+    ctx.lineTo(0, 5);
+    ctx.lineTo(-3, 0);
+    ctx.closePath();
+    ctx.fillStyle = "#ffffff";
+    ctx.globalAlpha = 0.9;
+    ctx.fill();
+    ctx.restore();
+    ctx.restore();
+  });
+}
+
 export function drawItems(ctx, engine) {
   const { assets, camera, checkpoints, level, exitActive, time } = engine;
   if (!isFinite(camera.x)) return;
@@ -3507,6 +3574,31 @@ export function drawProjectiles(ctx, engine) {
   const { camera } = engine;
   engine.bullets.forEach((bullet) => drawBullet(ctx, bullet, camera.x, 0));
   engine.blades.forEach((blade) => drawBlade(ctx, blade, camera.x, 0));
+  (engine.energyFields || []).forEach((field) => {
+    const x = Math.round(field.x - camera.x);
+    const y = Math.round(field.y);
+    const fade = Math.max(0, Math.min(1, field.life / (field.max || field.life)));
+    const pulse = 1 + Math.sin((field.life || 0) * 9) * 0.08;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = 0.32 * fade;
+    ctx.fillStyle = field.color || "#c084fc";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, field.radius * pulse, field.radius * 0.72 * pulse, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.75 * fade;
+    ctx.strokeStyle = field.color || "#c084fc";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, field.radius * 0.72 * pulse, field.radius * 0.5 * pulse, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 0.9 * fade;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
   engine.explosions.forEach((explosion) => drawExplosion(ctx, explosion, camera.x, 0));
   engine.enemyBullets.forEach((bullet) => drawBullet(ctx, bullet, camera.x, 0));
   engine.shockwaves.forEach((wave) => {

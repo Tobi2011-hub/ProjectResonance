@@ -110,6 +110,7 @@ export function ClearOverlay({
   abilityRank = 0,
   abilityUpgraded = false,
   unlockedWeapon,
+  voidWeaponUnlocks = [],
   orbGain = 0,
   coins = 0,
   coinsTotal = 0,
@@ -120,6 +121,10 @@ export function ClearOverlay({
   deaths = 0,
   storyRank = null,
   challengeRank = null,
+  voidRank = null,
+  voidMode = false,
+  riftsTaken = 0,
+  riftsTotal = 0,
   storyMode = false,
   isLevelSelect = false,
   challengeReward = null,
@@ -129,7 +134,7 @@ export function ClearOverlay({
   const accent = level.accent || "#4be3ff";
   const isChallenge = Boolean(challengeReward);
   const showRunStats = isLevelSelect || storyMode || isChallenge;
-  const displayedRank = storyMode && storyRank ? storyRank : isChallenge && challengeRank ? challengeRank : rankForScore(runScore);
+  const displayedRank = voidMode && voidRank ? voidRank : storyMode && storyRank ? storyRank : isChallenge && challengeRank ? challengeRank : rankForScore(runScore);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#04050b]/95 px-3 py-4 sm:px-5 sm:py-8">
       <section
@@ -240,6 +245,18 @@ export function ClearOverlay({
             </div>
           ) : null}
 
+          {voidMode ? (
+            <div className="mt-4 border border-[#a855f7]/50 bg-[#2e1065]/20 px-4 py-3 text-left">
+              <p className="pa-pixel flex items-center gap-2 text-[8px] text-[#d8b4fe]">
+                <Gem className="h-3 w-3 text-[#c084fc]" /> VOID MODE · HARD CLEAR
+              </p>
+              <p className="mt-1 text-[12px] tracking-wide text-[#e9d5ff]/70">
+                Rifts {riftsTaken} / {riftsTotal} on this stage
+                {riftsTotal > 0 && riftsTaken >= riftsTotal ? " — stage Rifts complete." : " — missed Rifts can be collected on a revisit."}
+              </p>
+            </div>
+          ) : null}
+
           {unlockedWeapon ? (
             <div className="mt-4 border border-[#ffd166]/50 bg-[#ffd166]/10 px-4 py-4 text-left sm:flex sm:items-center sm:justify-between">
               <div>
@@ -248,6 +265,11 @@ export function ClearOverlay({
                 </p>
                 <p className="pa-pixel mt-2 text-[11px] text-white">{WEAPONS[unlockedWeapon]?.name}</p>
                 <p className="mt-1 text-[12px] tracking-wide text-[#c6d2f2]/60">{WEAPONS[unlockedWeapon]?.description}</p>
+                {voidWeaponUnlocks.length > 1 ? (
+                  <p className="pa-pixel mt-2 text-[7px] leading-relaxed text-[#d8b4fe]">
+                    ALSO UNLOCKED: {voidWeaponUnlocks.filter((id) => id !== unlockedWeapon).map((id) => WEAPONS[id]?.name).filter(Boolean).join(" · ")}
+                  </p>
+                ) : null}
               </div>
               <span className="pa-pixel mt-3 block text-[8px] text-[#ffd166] sm:mt-0">EQUIP IN LOADOUT</span>
             </div>
@@ -319,10 +341,10 @@ export function ClearOverlay({
   );
 }
 
-export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, onQuit, onScore, onPauseChange, timer, score, retryGems = 0, challenge, arcade = false, arcadeState = null }) {
+export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, onQuit, onScore, onPauseChange, timer, score, retryGems = 0, challenge, arcade = false, arcadeState = null, gameMode = null, onRift = null }) {
   const canvasRef = useRef(null);
   const engineRef = useRef(null);
-  const propsRef = useRef({ save, onComplete, onOutOfLives, onScore, onPauseChange });
+  const propsRef = useRef({ save, onComplete, onOutOfLives, onScore, onPauseChange, onRift });
   const controls = { ...DEFAULT_CONTROLS, ...(save?.settings?.controls || {}) };
   const [hud, setHud] = useState(null);
   const [narrative, setNarrative] = useState(null);
@@ -362,7 +384,7 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
     cheatFlags: save?.cheatFlags || [],
   }));
 
-  propsRef.current = { save, onComplete, onOutOfLives, onScore, onPauseChange };
+  propsRef.current = { save, onComplete, onOutOfLives, onScore, onPauseChange, onRift };
 
   useEffect(() => {
     let disposed = false;
@@ -395,6 +417,7 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
         challenge,
         arcade,
         arcadeState,
+        gameMode: gameMode || (challenge ? "challenge" : arcade ? "arcade" : "story"),
         difficulty: currentDifficulty,
         hooks: {
           onHud: setHud,
@@ -402,6 +425,7 @@ export function GameCanvas({ level, save, onComplete, onOutOfLives, onRestart, o
           onStar: (index) => { if (!challenge && !arcade) recordStar(level.id, index); },
           onCoin: (index) => { if (!challenge && !arcade) recordCoin(level.id, index); },
           onCheckpoint: (index) => { if (!challenge && !arcade) saveCheckpoint(level.id, index); },
+          onRift: (index) => { propsRef.current.onRift?.(index); },
           onComplete: (payload) => propsRef.current.onComplete?.(payload),
           onOutOfLives: () => propsRef.current.onOutOfLives?.(),
           onScore: (amount) => propsRef.current.onScore?.(amount),

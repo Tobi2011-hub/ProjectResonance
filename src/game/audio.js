@@ -211,7 +211,18 @@ const SOUNDS = {
   gameOver: { cd: 0.5,   play: () => [392, 330, 262].forEach((f, i) => setTimeout(() => audioContext && tone({ f1: f, dur: 0.3, vol: 0.22 }), i * 180)) },
 
   // Legacy / game-code aliases
-  fire:       { cd: 0.07,  play: (weapon = "buster") => tone({ f1: weapon === "blade" ? 300 : weapon === "cyclone" ? 150 : 400, f2: 200, dur: 0.07, vol: 0.22, type: "triangle", cutoff: 1800 }) },
+  fire:       { cd: 0.07,  play: (weapon = "buster") => {
+    // Void weapons get distinct voices: heavy shells boom low, arc weapons crack high.
+    const heavy = ["extinction", "warbringer", "voidbreaker", "titan", "omega"];
+    const explosive = ["annihilator", "apocalypse", "ragnarok", "hellfire", "singularity", "deathstar"];
+    const electric = ["paradox", "thunderclap"];
+    const rapid = ["cataclysm", "pulsesmg", "devourer"];
+    if (heavy.includes(weapon)) { tone({ f1: 150, f2: 60, dur: 0.16, vol: 0.3, type: "sawtooth", cutoff: 900 }); noise({ dur: 0.12, vol: 0.18, cutoff: 700 }); return; }
+    if (explosive.includes(weapon)) { tone({ f1: 220, f2: 90, dur: 0.12, vol: 0.26, type: "triangle", cutoff: 1100 }); noise({ dur: 0.1, vol: 0.14, cutoff: 900, sweepTo: 300 }); return; }
+    if (electric.includes(weapon)) { tone({ f1: 950, f2: 500, dur: 0.08, vol: 0.22, type: "square", cutoff: 2600 }); noise({ dur: 0.05, vol: 0.12, cutoff: 3400, sweepTo: 1200 }); return; }
+    if (rapid.includes(weapon)) { tone({ f1: 520, f2: 260, dur: 0.05, vol: 0.16, type: "triangle", cutoff: 2200 }); return; }
+    tone({ f1: weapon === "blade" ? 300 : weapon === "cyclone" ? 150 : 400, f2: 200, dur: 0.07, vol: 0.22, type: "triangle", cutoff: 1800 });
+  } },
   heal:       { cd: 0.1,   play: () => tone({ f1: 600, f2: 800, dur: 0.15, vol: 0.2, type: "sine" }) },
   enemyHit:   { cd: 0.06,  play: () => { tone({ f1: 600, f2: 300, dur: 0.06, vol: 0.2, type: "triangle", cutoff: 1200 }); noise({ dur: 0.04, vol: 0.1 }); } },
   explode:    { cd: 0.15,  play: () => noise({ dur: 0.35, vol: 0.4, cutoff: 900, sweepTo: 80 }) },

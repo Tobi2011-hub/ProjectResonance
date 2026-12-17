@@ -50,6 +50,11 @@ export function createDefaultSave() {
     challengeRanks: {},
     challengeVersion: 2,
     arcadeEmblem: false,
+    voidRifts: {},
+    voidStoryRanks: {},
+    voidStageRecords: {},
+    voidEmblem: false,
+    voidGaugeUnlocked: false,
     checkpoint: null,
     difficulty: "normal",
     // ---- v3 additions (rank, career, modes, cheats) ----

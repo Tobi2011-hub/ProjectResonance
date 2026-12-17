@@ -520,6 +520,169 @@ export function fireWeapon(type, player, { overdrive = false, mult = 1, charged 
     };
   }
 
+  // ---- Void weapons (26) -------------------------------------------------
+  // Shared origin for Void projectile weapons.
+  const voidShot = (over = {}) => ({
+    kind: "buster",
+    weapon: def.id,
+    x: player.x + (facing > 0 ? player.w : -20),
+    y: player.y + player.h * 0.42,
+    w: 14 * chargeSizeMult,
+    h: 10 * chargeSizeMult,
+    vx: facing * 560 * chargeSpeedMult,
+    vy: 0,
+    life: 1.4,
+    facing,
+    pierce: false,
+    hits: new Set(),
+    damage,
+    color: def.color,
+    signature: def.signature,
+    charged,
+    ...over,
+  });
+
+  if (def.id === "oblivion") {
+    return voidShot({ pierce: true, w: 20 * chargeSizeMult, vx: facing * 660 * chargeSpeedMult, life: 1.2 });
+  }
+  if (def.id === "extinction") {
+    return voidShot({ w: 26 * chargeSizeMult, h: 10 * chargeSizeMult, vx: facing * 760 * chargeSpeedMult, life: 1.1, defenseIgnorePct: 0.6, knockbackPow: 26 });
+  }
+  if (def.id === "annihilator") {
+    const pellet = (vyOff) => voidShot({
+      kind: "plasma", w: 12 * chargeSizeMult, h: 12 * chargeSizeMult,
+      vx: facing * 380 * chargeSpeedMult, vy: vyOff, life: 0.85,
+      detonate: true, explosionRadius: 36, pelletSpread: true,
+    });
+    const lead = pellet(0);
+    lead.shots = [pellet(-95), pellet(-48), pellet(48), pellet(95)];
+    return lead;
+  }
+  if (def.id === "cataclysm") {
+    return voidShot({ w: 12 * chargeSizeMult, h: 8 * chargeSizeMult, vx: facing * 640 * chargeSpeedMult, life: 1.2, pierce: true, ricochetLeft: 4, ricochetRange: 270 });
+  }
+  if (def.id === "singularity") {
+    return voidShot({
+      kind: "plasma", w: 18 * chargeSizeMult, h: 18 * chargeSizeMult,
+      vx: facing * 300 * chargeSpeedMult, life: 1.0, detonate: true,
+      explosionRadius: 58, gravityPull: 165, gravityRadius: 165,
+    });
+  }
+  if (def.id === "paradox") {
+    return voidShot({ w: 14 * chargeSizeMult, vx: facing * 560 * chargeSpeedMult, life: 1.3, chainTargets: 5, chainRange: 125, chainDamageMult: 0.7, pierce: true });
+  }
+  if (def.id === "apocalypse") {
+    return voidShot({
+      kind: "plasma", w: 18 * chargeSizeMult, h: 18 * chargeSizeMult,
+      vx: facing * 320 * chargeSpeedMult, life: 1.1, detonate: true,
+      explosionRadius: 52, lingeringField: { radius: 56, duration: 2.5, dps: 26 },
+    });
+  }
+  if (def.id === "devourer") {
+    return voidShot({ w: 46 * chargeSizeMult, h: 10 * chargeSizeMult, vx: facing * 900 * chargeSpeedMult, life: 0.55, pierce: true, beam: true });
+  }
+  if (def.id === "requiem") {
+    const bolt = (vyOff) => voidShot({
+      kind: "seeker", w: 14 * chargeSizeMult, h: 8 * chargeSizeMult,
+      vx: facing * 380 * chargeSpeedMult, vy: vyOff, speed: 380 * chargeSpeedMult,
+      turnRate: 6.5, homingRange: 560, life: 2.0, signature: "homing",
+    });
+    const lead = bolt(-55);
+    lead.shots = [bolt(55)];
+    return lead;
+  }
+  if (def.id === "voidbreaker") {
+    return voidShot({ w: 44 * chargeSizeMult, h: 44 * chargeSizeMult, vx: facing * 420 * chargeSpeedMult, life: 1.5, pierce: true, explosionRadius: 66, bossHitOnce: true });
+  }
+  if (def.id === "aftershock") {
+    return voidShot({ w: 16 * chargeSizeMult, vx: facing * 600 * chargeSpeedMult, life: 1.2, shockwaveRadius: 72, shockwaveMult: 0.5 });
+  }
+  if (def.id === "hellfire") {
+    return voidShot({
+      kind: "plasma", w: 16 * chargeSizeMult, h: 16 * chargeSizeMult,
+      vx: facing * 300 * chargeSpeedMult, life: 1.0, detonate: true,
+      explosionRadius: 42, burnDps: 12, burnDuration: 3.0,
+    });
+  }
+  if (def.id === "frostbite") {
+    return voidShot({
+      kind: "plasma", w: 16 * chargeSizeMult, h: 16 * chargeSizeMult,
+      vx: facing * 330 * chargeSpeedMult, life: 1.0, detonate: true,
+      explosionRadius: 40, freeze: true, freezeRadius: 78, freezeDuration: 2.0,
+    });
+  }
+  if (def.id === "thunderclap") {
+    return voidShot({ w: 14 * chargeSizeMult, h: 8 * chargeSizeMult, vx: facing * 680 * chargeSpeedMult, life: 1.1, thunderRadius: 95, thunderMult: 0.4 });
+  }
+  if (def.id === "bloodmoon") {
+    return voidShot({ w: 16 * chargeSizeMult, h: 12 * chargeSizeMult, vx: facing * 600 * chargeSpeedMult, life: 1.2, killHeal: 7 });
+  }
+  if (def.id === "deathstar") {
+    return voidShot({ w: 16 * chargeSizeMult, vx: facing * 620 * chargeSpeedMult, life: 1.2, deathMarkDelay: 0.7, deathStrikeDamage: Math.round(damage * 3.2), deathStrikeRadius: 62 });
+  }
+  if (def.id === "ragnarok") {
+    return voidShot({
+      kind: "plasma", w: 18 * chargeSizeMult, h: 18 * chargeSizeMult,
+      vx: facing * 300 * chargeSpeedMult, life: 1.1, detonate: true,
+      explosionRadius: 50, meteorSecondaries: 3,
+    });
+  }
+  if (def.id === "phantom") {
+    return voidShot({ w: 18 * chargeSizeMult, h: 8 * chargeSizeMult, vx: facing * 780 * chargeSpeedMult, life: 1.4, pierce: true, wallPierce: true });
+  }
+  if (def.id === "nemesis") {
+    return voidShot({ kind: "seeker", w: 16 * chargeSizeMult, h: 10 * chargeSizeMult, vx: facing * 400 * chargeSpeedMult, speed: 430 * chargeSpeedMult, turnRate: 7.5, homingRange: 620, life: 2.2, signature: "homing" });
+  }
+  if (def.id === "warbringer") {
+    return voidShot({
+      kind: "plasma", w: 30 * chargeSizeMult, h: 30 * chargeSizeMult,
+      vx: facing * 250 * chargeSpeedMult, life: 1.2, detonate: true, explosionRadius: 58,
+    });
+  }
+  if (def.id === "nightfall") {
+    const bladeShot = (vyOff) => voidShot({ w: 18 * chargeSizeMult, h: 6 * chargeSizeMult, vx: facing * 640 * chargeSpeedMult, vy: vyOff, life: 1.0, pierce: true });
+    const lead = bladeShot(-72);
+    lead.shots = [bladeShot(-24), bladeShot(24), bladeShot(72)];
+    return lead;
+  }
+  if (def.id === "pulsesmg") {
+    return voidShot({ w: 12 * chargeSizeMult, h: 8 * chargeSizeMult, vx: facing * 700 * chargeSpeedMult, life: 0.75 });
+  }
+  if (def.id === "titan") {
+    return voidShot({ w: 30 * chargeSizeMult, h: 24 * chargeSizeMult, vx: facing * 360 * chargeSpeedMult, life: 1.2, knockbackPow: 34 });
+  }
+  if (def.id === "leviathan") {
+    return voidShot({ w: 26 * chargeSizeMult, h: 52 * chargeSizeMult, vx: facing * 340 * chargeSpeedMult, life: 1.25, pierce: true, tidalWave: true });
+  }
+  if (def.id === "soulrender") {
+    return {
+      kind: "boomerang",
+      weapon: "soulrender",
+      x: player.x + (facing > 0 ? player.w : -12),
+      y: player.y + player.h * 0.45 - 10,
+      w: 20 * chargeSizeMult,
+      h: 20 * chargeSizeMult,
+      vx: facing * 400 * chargeSpeedMult,
+      vy: 0,
+      speed: 400 * chargeSpeedMult,
+      returnSpeed: 540 * chargeSpeedMult,
+      maxDistance: 310 * chargeSizeMult,
+      travelled: 0,
+      returning: false,
+      life: 2.4,
+      facing,
+      pierce: true,
+      hits: new Set(),
+      damage,
+      color: def.color,
+      signature: "boomerangReturn",
+      charged,
+    };
+  }
+  if (def.id === "omega") {
+    return voidShot({ w: 56 * chargeSizeMult, h: 14 * chargeSizeMult, vx: facing * 820 * chargeSpeedMult, life: 1.1, pierce: true, bossHitOnce: true, beam: true });
+  }
+
   // Default buster-type: fast piercing laser round.
   return {
     kind: "buster",
@@ -629,12 +792,70 @@ export function drawBullet(ctx, bullet, camX, camY) {
     ctx.fillRect(x - bullet.facing * 14, y + 4, 14, 3);
     ctx.fillStyle = "#eafff7";
     ctx.fillRect(x + 3, y + 3, 6, 6);
+  } else if (bullet.gravityPull) {
+    // Singularity: swirling gravity orb with pulsing rings.
+    const cx = x + bullet.w / 2;
+    const cy = y + bullet.h / 2;
+    const t = Number.isFinite(bullet.life) ? bullet.life : 0;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.shadowColor = bulletColor;
+    ctx.shadowBlur = 18;
+    ctx.strokeStyle = bulletColor;
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i += 1) {
+      ctx.save();
+      ctx.rotate(t * (2 + i) + i * 2.1);
+      ctx.globalAlpha = 0.75 - i * 0.18;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 15 + i * 6, 7 + i * 3, 0, 0.3, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(0, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else if (bullet.tidalWave) {
+    // Leviathan: tall crescent wave flooding forward.
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.shadowColor = bulletColor;
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = bulletColor;
+    ctx.beginPath();
+    const front = bullet.facing > 0 ? x + bullet.w : x;
+    ctx.moveTo(front - bullet.facing * 10, y + bullet.h);
+    ctx.quadraticCurveTo(front + bullet.facing * 8, y + bullet.h * 0.45, front - bullet.facing * 10, y);
+    ctx.lineTo(front - bullet.facing * 22, y);
+    ctx.quadraticCurveTo(front - bullet.facing * 6, y + bullet.h * 0.45, front - bullet.facing * 22, y + bullet.h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 0.7;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(bullet.facing > 0 ? front - 3 : front, y + 4, 3, bullet.h - 8);
+    ctx.restore();
   } else if (bullet.kind === "buster") {
     // Default buster-type: fast piercing laser round
     ctx.fillStyle = bulletColor;
     ctx.shadowColor = bulletColor;
-    ctx.shadowBlur = 6;
+    ctx.shadowBlur = bullet.beam ? 16 : 6;
+    if (bullet.wallPierce) ctx.globalAlpha = 0.65;
     ctx.fillRect(x, y, bullet.w, bullet.h);
+    if (bullet.wallPierce) {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(x, y + bullet.h / 2 - 1, bullet.w, 2);
+    }
+    if (bullet.beam) {
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(x, y + bullet.h / 2 - 1, bullet.w, 2);
+      ctx.globalAlpha = 1;
+    }
     ctx.shadowBlur = 0;
   } else if (bullet.kind === "enemy") {
     const r = Number.isFinite(bullet.r) ? bullet.r : 5;
@@ -824,6 +1045,10 @@ export class Player {
     // Void mode (high-risk/high-reward toggle)
     this.voidActive = false;              // whether void mode is active
     this.voidCooldown = 0;                // cooldown after auto-disable
+    // Session-only VOID MODE difficulty nerfs (set by engine; 1 = Normal).
+    this.abilityDamageMult = 1;
+    this.abilityCooldownMult = 1;
+    this.energyRegenMult = 1;
     this.combo = 0;                       // current combo hit count
     this.comboTimer = 0;                  // time left before combo decays
     this.maxCombo = 0;                    // best combo this run (for ranking)
@@ -918,7 +1143,7 @@ export class Player {
     // --- mechanic timers ---
     // Passive energy recharge (boosted during Overdrive energyRegen)
     const energyRegenMult = (this.overdriveActive && this.engine?.overdriveBuff?.type === 'energyRegen') ? this.engine.overdriveBuff.multiplier : 1;
-    this.addEnergy(ENERGY.regenPerSec * energyRegenMult * dt);
+    this.addEnergy(ENERGY.regenPerSec * energyRegenMult * (this.energyRegenMult || 1) * dt);
     if (this.comboTimer > 0) this.comboTimer -= dt; else this.combo = 0; // combo decay
     if (this.regenTimer > 0) {
       this.regenTimer -= dt;
@@ -967,7 +1192,7 @@ export class Player {
       // Ground dashes recharge fast; air dashes use the longer air cooldown.
       // Apply void mode dash cooldown reduction
       const voidDashMult = this.voidActive ? VOID.dashCooldownMult : 1;
-      this.dashCd = (this.onGround ? DASH_COOLDOWN : AIR_DASH_COOLDOWN) * voidDashMult;
+      this.dashCd = (this.onGround ? DASH_COOLDOWN : AIR_DASH_COOLDOWN) * voidDashMult * (this.abilityCooldownMult || 1);
       this.dashCdMax = this.dashCd;
       this.dashVertical = verticalDash;
       this.dashDir = moveDir !== 0 ? moveDir : this.facing;
@@ -1561,7 +1786,7 @@ export class Enemy {
           x: this.x + this.w / 2,
           y: this.y + this.h / 2,
           radius: 120,
-          healAmount: this.variantStyle.healAmount || 40,
+          healAmount: Math.round((this.variantStyle.healAmount || 40) * (this.healMult || 1)),
           color: "#7af6c8",
         };
         this.healCooldown = this.variantStyle.healInterval || 3.0;
@@ -1600,7 +1825,7 @@ export class Enemy {
             x: this.x + this.w / 2,
             y: this.y + this.h / 2,
             radius: this.variantStyle.explodeRadius || 40,
-            damage: Math.round((this.variantStyle.explodeDamage || 100) * ENEMY_DAMAGE_MULTIPLIER * (this.challengeDamageMultiplier || 1)),
+            damage: Math.round((this.variantStyle.explodeDamage || 100) * ENEMY_DAMAGE_MULTIPLIER * (this.challengeDamageMultiplier || 1) * (this.damageMult || 1)),
             color: "#ff5a6e",
           };
         }
@@ -1709,14 +1934,26 @@ export class Enemy {
     return shot;
   }
 
-  damage(amount, fromX) {
+  damage(amount, fromX, defenseIgnorePct = 0) {
     if (this.dying) return false;
     if (this.invulnerable) return false;
     if (this.shieldHp > 0) {
-      this.shieldHp = Math.max(0, this.shieldHp - amount);
+      // Defence-ignore (Extinction): a fraction of the hit bypasses the shield
+      // and strikes HP directly; the rest is absorbed by the shield as usual.
+      const bypass = Math.round(amount * Math.min(1, Math.max(0, defenseIgnorePct || 0)));
+      const shieldPart = amount - bypass;
+      this.shieldHp = Math.max(0, this.shieldHp - shieldPart);
       this.flash = 0.28;
       this.hitStun = 0.12;
       this.hitDir = Math.sign(this.x + this.w / 2 - fromX) || 1;
+      if (bypass > 0) {
+        this.hp -= bypass;
+        if (this.hp <= 0) {
+          this.dying = true;
+          this.deathTimer = 0;
+          return true;
+        }
+      }
       return false;
     }
     // Void mark execute: if marked, take double damage and consume mark.
@@ -2189,7 +2426,7 @@ export class Boss {
     this.shieldCooldown = 5.2;
   }
 
-  damage(amount, engine) {
+  damage(amount, engine, defenseIgnorePct = 0) {
     if (!this.vulnerable) return false;
     let finalAmount = amount;
     // Void mark execute: if marked, take double damage and consume mark.
@@ -2198,7 +2435,9 @@ export class Boss {
       this.voidMarked = false;
       this.voidMarkTime = 0;
     }
-    const dealt = Math.max(1, finalAmount * (1 - this.defense));
+    // Defence-ignore (Extinction) reduces the effective defence percentage.
+    const effectiveDefense = this.defense * (1 - Math.min(1, Math.max(0, defenseIgnorePct || 0)));
+    const dealt = Math.max(1, finalAmount * (1 - effectiveDefense));
     this.hp = Math.max(0, this.hp - dealt);
     this.flash = 0.14;
     this.hitReact = 0.16;

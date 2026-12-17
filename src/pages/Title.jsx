@@ -423,6 +423,27 @@ export default function Title() {
           <section>
             <TitleLogo />
             {save?.arcadeEmblem ? <div className="pa-fade-up mt-3 inline-flex items-center gap-2 border border-[#ffd166]/40 bg-[#ffd166]/10 px-3 py-2"><span className="pa-pixel text-[7px] tracking-widest text-[#ffd166]">ARCADE GAUNTLET EMBLEM</span></div> : null}
+            {save?.voidEmblem ? <div className="pa-fade-up mt-3 inline-flex items-center gap-2 border border-[#a855f7]/50 bg-[#2e1065]/40 px-3 py-2"><span className="pa-pixel text-[7px] tracking-widest text-[#d8b4fe]">VOID EMBLEM · VOID GAUGE UNLOCKED</span></div> : null}
+            {save ? (
+              <button
+                type="button"
+                aria-pressed={save.settings?.difficulty === "hard"}
+                onClick={() => {
+                  sfx("select");
+                  updateSettings({ difficulty: save.settings?.difficulty === "hard" ? "normal" : "hard" });
+                }}
+                className={`pa-fade-up mt-3 flex min-h-11 w-full max-w-[420px] items-center justify-between border px-4 py-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#c084fc] ${
+                  save.settings?.difficulty === "hard"
+                    ? "border-[#a855f7] bg-[#a855f7] text-white shadow-[0_0_24px_rgba(168,85,247,0.45)]"
+                    : "border-[#a855f7]/60 bg-[#2e1065]/40 text-[#d8b4fe] hover:border-[#a855f7] hover:bg-[#2e1065]/70"
+                }`}
+              >
+                <span className="pa-pixel text-[9px] tracking-widest">HARD · VOID MODE</span>
+                <span className="pa-pixel text-[7px] tracking-widest opacity-80">
+                  {save.settings?.difficulty === "hard" ? "ACTIVE — TAP TO TURN OFF" : "TAP TO ENABLE"}
+                </span>
+              </button>
+            ) : null}
             <MenuList
               items={mainMenuItems}
               index={index}

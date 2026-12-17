@@ -14,7 +14,11 @@
  *  Three advanced weapons are shop locked; ownership is stored in the save.
  * ============================================================================
  */
-import { WEAPONS as BALANCE_WEAPONS } from "../data/balance.js";
+import { WEAPONS as BALANCE_WEAPONS, VOID_WEAPON_REWARDS } from "../data/balance.js";
+
+/** The 26 Void weapons, in Void-stage order (balance.js is the source). */
+export const VOID_WEAPONS = VOID_WEAPON_REWARDS.map((r) => r.id);
+export { VOID_WEAPON_REWARDS };
 
 // Re-export the single source of truth for weapon stats.
 export const WEAPONS = BALANCE_WEAPONS;
@@ -25,7 +29,7 @@ export const WEAPON_TYPES = WEAPONS;
 /** Display / cycling order in every menu. */
 export const SECRET_WEAPON_REWARDS = { 19: "starfang", 20: "sunhammer", 21: "thornbow", 22: "frostbell", 23: "stormfork", 24: "duskblade", 25: "sunlance", 26: "astralcore" };
 export const SECRET_WEAPONS = Object.values(SECRET_WEAPON_REWARDS);
-export const WEAPON_ORDER = ["blade", "plasma", "buster", "cyclone", "rail", "seeker", "lance", ...SECRET_WEAPONS];
+export const WEAPON_ORDER = ["blade", "plasma", "buster", "cyclone", "rail", "seeker", "lance", ...SECRET_WEAPONS, ...VOID_WEAPONS];
 
 /** The four you own from the start. */
 export const BASE_WEAPONS = ["blade", "plasma", "buster", "cyclone"];

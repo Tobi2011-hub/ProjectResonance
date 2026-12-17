@@ -356,6 +356,7 @@ function MutatorMode() {
           level={modifiedLevel}
           save={mutatorSave}
           arcade
+          gameMode="extra"
           arcadeState={{ health: mutatorSave.maxHealth, ammo: mutatorSave.ammo, lives }}
           timer={runTimer}
           score={score}

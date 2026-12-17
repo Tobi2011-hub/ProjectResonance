@@ -40,13 +40,15 @@ import {
   spark,
   updateEffects,
   DIFFICULTY_SETTINGS,
+  isVoidRiftStage,
+  stageVoidRifts,
   QUALITY_PRESETS,
   entityCap,
   collisionGrid,
   perfMonitor,
   getActiveLoadout,
 } from "./core";
-import { AIR_COMBO, CHARGE, ENVIRONMENT, FEEL_TUNING, VOID } from "../data/balance";
+import { AIR_COMBO, CHARGE, ENVIRONMENT, FEEL_TUNING, VOID, VOID_MODE, VOID_RIFTS_PER_STAGE } from "../data/balance";
 import { Boss, COOLDOWN, Enemy, Player, fireWeapon } from "./entities";
 import { DUAL, WEAPONS } from "./weapons";
 import { drawAmmo, drawCoins, drawFruit, randomFruitPowerup } from "./collectibles";
@@ -62,6 +64,7 @@ import {
   drawItems,
   drawPlayer,
   drawProjectiles,
+  drawRifts,
   drawShards,
   drawTerrain,
 } from "./world";
@@ -72,6 +75,7 @@ const NO_HOOKS = {
   onHud: () => {},
   onNarrative: () => {},
   onComplete: () => {},
+  onRift: () => {},
   onStar: () => {},
   onCoin: () => {},
   onCheckpoint: () => {},
@@ -79,14 +83,15 @@ const NO_HOOKS = {
 };
 
 export default class GameEngine {
-  constructor({ canvas, level, assets, save, hooks, challenge = null, arcade = false, arcadeState = null, difficulty = "normal" }) {
+  constructor({ canvas, level, assets, save, hooks, challenge = null, arcade = false, arcadeState = null, difficulty = "normal", gameMode = null }) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.level = level;
     this.assets = assets;
     this.save = save;
-    // Determine mode for loadout selection
-    const mode = challenge ? "challenge" : arcade ? "arcade" : "story";
+    // Determine mode for loadout selection. Extra modes reuse the arcade flag,
+    // so callers pass an explicit gameMode to keep Void Mode out of them.
+    const mode = challenge ? "challenge" : gameMode || (arcade ? "arcade" : "story");
     // Get the appropriate loadout (story vs stage)
     const loadout = getActiveLoadout(save, level.id, mode, level);
     // Trial multipliers are applied as written so the briefing describes the
@@ -100,6 +105,17 @@ export default class GameEngine {
     this.arcade = arcade;
     this.arcadeState = arcadeState;
     this.difficulty = difficulty;
+    this.gameMode = mode;
+    this.voidEligible = !challenge && (mode === "story" || mode === "arcade");
+    this.isVoid = this.voidEligible && difficulty === "hard";
+    this.diff = !this.voidEligible && difficulty === "hard"
+      ? DIFFICULTY_SETTINGS.normal
+      : DIFFICULTY_SETTINGS[difficulty] || DIFFICULTY_SETTINGS.normal;
+    this.voidSettings = this.isVoid ? VOID_MODE : null;
+    this.incomingDamageMult = (this.challenge?.incoming || 1) * (this.diff.playerDamageTakenMult || 1) * (this.isVoid ? VOID_MODE.incomingDamageMult : 1);
+    this.damageTaken = 0;
+    this.killCount = 0;
+    this.voidGaugeUnlocked = Boolean(save.voidGaugeUnlocked || save.voidEmblem);
     this.settings = save.settings || {};
     this.cheatFlags = save.cheatFlags || [];
     this.infiniteAmmo = this.cheatFlags.includes("AMMO");
@@ -124,8 +140,11 @@ export default class GameEngine {
           : Object.entries(save.abilities || {}).map(([id, rank]) => ({ id, rank })),
         save.abilities || {}
       )
-      // Filter out restricted abilities and noAbilities
-      .filter(({ id }) => !noAbilities && !restrictedAbilities.has(id))
+      // Filter out restricted abilities. Void Mode disables ALL abilities:
+      // the engine-local loadout is emptied (save data untouched, so Normal
+      // play restores them). Player and engine both gate every ability
+      // effect on these ranks, covering keyboard/controller/touch/automatic.
+      .filter(({ id }) => !noAbilities && !this.isVoid && !restrictedAbilities.has(id))
       .map(({ id, rank }) => [id, rank])
     );
 
@@ -137,10 +156,11 @@ export default class GameEngine {
     const secondary = chooseOwnedWeapon(this.challenge?.weapons?.[1] || loadout.secondary, "blade");
     this.weapons = [primary, secondary];
     this.dual = primary === secondary;
-    this.damageMult = (this.dual ? DUAL.damage : 1) * PLAYER_DAMAGE_MULTIPLIER * (this.challenge?.damage ?? 1);
-    this.cooldownMult = (this.dual ? 1 / DUAL.fireRate : 1) * (this.challenge?.cooldown || 1);
+    this.damageMult = (this.dual ? DUAL.damage : 1) * PLAYER_DAMAGE_MULTIPLIER * (this.challenge?.damage ?? 1) * (this.diff.playerDamageMult || 1);
+    this.cooldownMult = (this.dual ? 1 / DUAL.fireRate : 1) * (this.challenge?.cooldown || 1) * (this.isVoid ? VOID_MODE.weaponCooldownMult : 1);
     this.maxHealth = this.dual ? DUAL.health : MAX_HEALTH;
     if (this.challenge) this.maxHealth = Math.round(this.maxHealth * (this.challenge.health || 1));
+    if (this.isVoid) this.maxHealth = Math.round(this.maxHealth * VOID_MODE.playerHealthMult);
     this.baseDamageMult = this.damageMult;
     this.offscreenTime = 0;
 
@@ -155,6 +175,11 @@ export default class GameEngine {
       infiniteEnergy: this.infiniteEnergy,
     });
     if (arcadeState?.health > 0) this.player.health = Math.min(this.maxHealth, arcadeState.health);
+    if (this.isVoid) {
+      this.player.abilityDamageMult = VOID_MODE.abilityDamageMult;
+      this.player.abilityCooldownMult = VOID_MODE.abilityCooldownMult;
+      this.player.energyRegenMult = VOID_MODE.energyRegenMult;
+    }
 
     this.slot = 0;
     this.ammo = {};
@@ -179,6 +204,10 @@ export default class GameEngine {
       taken: false,
       bob: i * 1.7,
     }));
+    this.riftsTotalStage = this.isVoid && mode === "story" && isVoidRiftStage(level.id) ? VOID_RIFTS_PER_STAGE : 0;
+    this.riftsCollectedBefore = this.riftsTotalStage ? stageVoidRifts(save, level.id).filter(Boolean).length : 0;
+    this.riftsTakenThisRun = 0;
+    this.riftEntities = this.riftsTotalStage ? this.buildRiftEntities() : [];
     const grandGemPosition = arcade ? null : level.boss?.grandGem;
     this.grandGem = grandGemPosition
       ? { x: grandGemPosition[0] * TILE + 8, y: grandGemPosition[1] * TILE + 8, visible: false, taken: false }
@@ -198,7 +227,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     this.resonanceGainPerKill = 10; // 10 kills to fill 100
     this.overdriveThreshold = 25; // 25% for Overdrive
     this.overdriveCost = 25; // 25% cost to activate Overdrive
-    this.overdriveDuration = 5.0; // 5 seconds
+    this.overdriveDuration = 5.0 * (this.isVoid ? VOID_MODE.abilityDurationMult : 1); // 5 seconds (shorter in Void Mode)
     this.overdriveActive = false;
     this.overdriveTimer = 0;
     this.overdriveBuff = null; // Active buff type
@@ -219,13 +248,18 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       powerup: randomFruitPowerup(),
     }));
 
-    this.lives = arcade
+    // Void Mode: exactly ONE life. killPlayer() then ends the run via
+    // onOutOfLives on the first death; checkpoints never respawn the player.
+    this.lives = this.isVoid
+      ? VOID_MODE.lives
+      : arcade
       ? Math.max(1, Math.min(3, Number(arcadeState?.lives) || 3))
       : this.challenge ? Math.max(1, Math.min(3, Number(this.challenge.lives) || 2)) : START_LIVES;
     this.deaths = 0;
     this.hitstop = 0;
 
-    this.checkpointIndex = !arcade && !this.challenge && save.checkpoint?.stage === level.id ? save.checkpoint.index || 0 : 0;
+    // Void Mode ignores saved checkpoints entirely (one life, run restarts at stage start).
+    this.checkpointIndex = !this.isVoid && !arcade && !this.challenge && save.checkpoint?.stage === level.id ? save.checkpoint.index || 0 : 0;
     this.checkpoints = level.checkpoints.map(([x, y], i) => ({
       x: x * TILE,
       y: y * TILE,
@@ -299,7 +333,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
         if (enemy.summonMax !== undefined) {
           e.maxSummons = enemy.summonMax;
         }
-        return e;
+        return this.applyDifficultyToEnemy(e);
       }
     );
     if (this.challenge) this.enemies.forEach((enemy) => {
@@ -309,8 +343,21 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       enemy.maxHp = enemy.hp;
       enemy.shieldHp = Math.ceil((Number(enemy.shieldHp) || 0) * pressure);
       enemy.maxShieldHp = enemy.shieldHp;
-      enemy.challengeDamageMultiplier = pressure;
+        enemy.challengeDamageMultiplier = pressure;
     });
+    if (this.isVoid && VOID_MODE.extraEnemyChance > 0) {
+      const extras = [];
+      [...this.enemies].forEach((enemy, index) => {
+        if (Math.random() >= VOID_MODE.extraEnemyChance) return;
+        const minTile = Math.round(enemy.minX / TILE) + 1;
+        const maxTile = Math.round(enemy.maxX / TILE) - 2;
+        if (maxTile <= minTile) return;
+        const tx = Math.max(minTile, Math.min(maxTile, Math.floor(enemy.x / TILE) + (index % 2 === 0 ? 2 : -2)));
+        const groundRow = Math.round((enemy.y + enemy.h) / TILE);
+        extras.push(this.applyDifficultyToEnemy(new Enemy(tx, groundRow, minTile, maxTile + 1, enemy.variant)));
+      });
+      this.enemies.push(...extras);
+    }
     // Handle boss from level data
     // Campaign boss stages have full position data (x, y, minX, maxX, arenaMinX, arenaMaxX, cameraX)
     // Challenge boss rushes only have { id, phase } — use createBossFromLevel for those.
@@ -345,6 +392,13 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     this.enemyBullets = [];
     this.shockwaves = [];
     this.afterimages = [];
+    // Void weapons: lingering rift fields, delayed secondary explosions,
+    // Devourer beam ramp stacks (per enemy/boss), Pulse SMG sustained-fire heat.
+    this.energyFields = [];
+    this.delayedExplosions = [];
+    this.beamRamp = new Map();
+    this.pulseHeat = 0;
+    this.pulseHeatT = 0;
 
     this.effects = createEffects();
     this.camera = { x: 0, y: 0, locked: false, target: 0 };
@@ -385,7 +439,8 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
   }
 
   getSpawnPoint() {
-    if (this.checkpointIndex > 0) {
+    // Void Mode: checkpoints never provide a respawn/spawn point.
+    if (!this.isVoid && this.checkpointIndex > 0) {
       const cp = this.checkpoints[this.checkpointIndex - 1];
       if (cp) return [cp.x / TILE, cp.y / TILE];
     }
@@ -400,12 +455,103 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     return this.level.spawn;
   }
 
+  abilityMult() {
+    return this.isVoid ? VOID_MODE.abilityDamageMult : 1;
+  }
+
+  /** Central player-damage entry point: applies challenge + difficulty
+   *  incoming multipliers once and tracks total damage taken for Void ranking. */
+  hurtPlayer(amount, fromX) {
+    if (!this.player) return false;
+    const before = this.player.health;
+    const dealt = this.player.hurt(Math.max(0, amount || 0) * (this.incomingDamageMult || 1), fromX);
+    if (dealt) this.damageTaken += Math.max(0, before - this.player.health);
+    return dealt;
+  }
+
+  /** Apply difficulty scaling to an enemy exactly once, at spawn. Replaces the
+   *  old per-frame application that compounded speed/telegraph every tick. */
+  applyDifficultyToEnemy(enemy) {
+    if (!enemy || enemy._difficultyApplied) return enemy;
+    enemy._difficultyApplied = true;
+    const d = this.diff;
+    const hpMult = d.enemyHealthMult || 1;
+    enemy.difficultyMult = hpMult;
+    if (hpMult !== 1) {
+      enemy.maxHp = Math.max(1, Math.round(enemy.maxHp * hpMult));
+      enemy.hp = enemy.maxHp;
+      if (enemy.shieldHp > 0) {
+        enemy.shieldHp = Math.round(enemy.shieldHp * hpMult);
+        enemy.maxShieldHp = enemy.shieldHp;
+      }
+    }
+    enemy.speed *= d.enemySpeedMult || 1;
+    if (enemy.telegraphMs > 0 && d.telegraphMult) {
+      enemy.telegraphMs = Math.max(150, Math.round(enemy.telegraphMs * d.telegraphMult));
+    }
+    enemy.contactDamage = Math.round((enemy.contactDamage || 0) * (d.enemyDamageMult || 1));
+    enemy.damageMult = (enemy.damageMult || 1) * (d.enemyDamageMult || 1);
+    enemy.healMult = (enemy.healMult || 1) * (d.enemyDamageMult || 1);
+    return enemy;
+  }
+
+  /** Apply boss difficulty scaling exactly once, at creation. */
+  applyDifficultyToBoss(boss) {
+    if (!boss || boss._difficultyApplied) return boss;
+    boss._difficultyApplied = true;
+    const hpMult = this.diff.bossHpMult || 1;
+    if (hpMult !== 1) {
+      boss.maxHp = Math.round(boss.maxHp * hpMult);
+      boss.phaseOneMaxHp = Math.round(boss.phaseOneMaxHp * hpMult);
+      boss.hp = boss.maxHp;
+    }
+    if (boss.telegraphMs > 0 && this.diff.telegraphMult) {
+      boss.telegraphMs = Math.max(200, Math.round(boss.telegraphMs * this.diff.telegraphMult));
+    }
+    boss.damageMult = this.diff.bossDamageMult || 1;
+    boss.tempoMult = this.diff.bossTempoMult || 1;
+    return boss;
+  }
+
+  /** Place this stage's 3 Rifts along the route: on the main path, then higher
+   *  exploration spots reachable with a skilled jump. Already-collected Rifts
+   *  are omitted so replays never duplicate them. */
+  buildRiftEntities() {
+    const taken = stageVoidRifts(this.save, this.level.id);
+    const platforms = (this.level.platforms || []).filter((p) => Array.isArray(p) && (p[2] || 1) >= 2);
+    const fractions = [0.22, 0.52, 0.82];
+    const lifts = [1, 3, 2];
+    const placed = [];
+    const entities = [];
+    for (let i = 0; i < VOID_RIFTS_PER_STAGE; i += 1) {
+      if (taken[i]) continue;
+      const target = Math.floor(this.level.width * fractions[i]);
+      let surface = null;
+      let best = Infinity;
+      platforms.forEach((p) => {
+        const center = p[0] + (p[2] || 1) / 2;
+        const dist = Math.abs(center - target);
+        if (dist < best) { best = dist; surface = p; }
+      });
+      let tx = surface ? clamp(Math.floor(surface[0] + (surface[2] || 1) / 2), 3, this.level.width - 3) : target;
+      let ty = surface ? Math.max(2, surface[1] - lifts[i]) : 10;
+      let guard = 0;
+      while (placed.some(([px, py]) => Math.abs(px - tx) < 4 && Math.abs(py - ty) < 3) && guard < 6) {
+        tx += 4;
+        guard += 1;
+      }
+      placed.push([tx, ty]);
+      entities.push({ x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2, i, taken: false, bob: i * 2.1 });
+    }
+    return entities;
+  }
+
   createBoss() {
-    return new Boss(this.level.boss.x, this.level.boss.y, {
+    return this.applyDifficultyToBoss(new Boss(this.level.boss.x, this.level.boss.y, {
       minX: this.level.boss.minX ?? this.level.door?.x ?? 0,
       maxX: this.level.boss.maxX ?? this.level.width,
       ultimate: Boolean(this.level.boss.ultimate),
-    });
+    }));
   }
 
   /** Create boss from level data (used for challenge boss rushes). */
@@ -419,7 +565,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     // Boss spawns at center of level horizontally, on ground
     const tx = Math.floor(this.level.width / 2);
     const groundRow = 15; // Standard ground row
-    const boss = new Boss(tx, groundRow, arena);
+    const boss = this.applyDifficultyToBoss(new Boss(tx, groundRow, arena));
     
     // Configure boss for specific phase
     if (bossData.phase) {
@@ -645,15 +791,15 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     this.updateEnemies(dt);
     this.updateTriggers(dt);
     this.updateBoss(dt);
-    // Check for Resonance Burst gauge activation
+    // Check for Resonance Burst gauge activation (disabled in Void Mode)
     if (this.player.burstActivated) {
       this.player.burstActivated = false;
-      this.handleResonanceBurst();
+      if (!this.isVoid) this.handleResonanceBurst();
     }
-    // Check for Resonance Overdrive activation
+    // Check for Resonance Overdrive activation (disabled in Void Mode)
     if (this.player.overdriveActivated) {
       this.player.overdriveActivated = false;
-      this.activateOverdrive();
+      if (!this.isVoid) this.activateOverdrive();
     }
     // Update Overdrive timer
     if (this.overdriveActive) {
@@ -725,6 +871,11 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
 
   updateCombat(dt) {
     if (this.player.fireCd > 0) this.player.fireCd -= dt;
+    // Pulse SMG heat decays once sustained fire stops.
+    if (this.pulseHeatT > 0) {
+      this.pulseHeatT -= dt;
+      if (this.pulseHeatT <= 0) this.pulseHeat = 0;
+    }
     if (this.input.wasPressed("reload") && !this.controlLocked && !this.challenge?.disableReload) this.useReload();
     if (this.input.wasPressed("swap") && !this.challenge?.disableSwap) {
       this.slot = this.slot === 0 ? 1 : 0;
@@ -736,8 +887,9 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     const firePressed = this.input.wasPressed("fire");
     const fireReleased = this.input.wasReleased("fire");
 
-    // Charge mechanic: hold fire to charge, release to fire charged shot
-    if (fireHeld && this.player.fireCd <= 0 && !this.controlLocked) {
+    // Charge mechanic: hold fire to charge, release to fire charged shot.
+    // Devourer never charges: holding fire streams its beam instead.
+    if (fireHeld && this.player.fireCd <= 0 && !this.controlLocked && this.weapons[this.slot] !== "devourer") {
       // Start or continue charging
       if (!this.player.isCharging) {
         this.player.isCharging = true;
@@ -746,8 +898,10 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       this.player.charge = Math.min(this.player.maxCharge, this.player.charge + this.player.chargeRate * dt);
     }
 
-    // Fire logic: release fire to shoot, or tap fire for quick shot
-    const shouldFire = (fireReleased && this.player.isCharging) || (firePressed && !this.player.isCharging && this.player.fireCd <= 0);
+    // Fire logic: release fire to shoot, or tap fire for quick shot.
+    // Devourer: while fire is held, stream beam ticks at its fire rate.
+    const devourerHeld = this.weapons[this.slot] === "devourer" && fireHeld && this.player.fireCd <= 0 && !this.controlLocked;
+    const shouldFire = devourerHeld || (fireReleased && this.player.isCharging) || (firePressed && !this.player.isCharging && this.player.fireCd <= 0);
     const isChargedShot = fireReleased && this.player.isCharging && this.player.charge >= this.player.maxCharge * 0.95; // 95% = fully charged
 
     if (shouldFire && this.player.fireCd <= 0 && !this.controlLocked) {
@@ -782,13 +936,23 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
         }
         const shot = fireWeapon(type, this.player, {
           overdrive: Number(this.abilities.overdrive) || 0,
-          mult: this.damageMult * (this.player.damageBoost || 1) * (WEAPONS[this.weapons[this.slot]]?.passiveDamage || 1) * comboMult * (this.player.armorDmgMult || 1),
+          mult: this.damageMult * (this.player.damageBoost || 1) * (WEAPONS[type]?.passiveDamage || 1) * comboMult * (this.player.armorDmgMult || 1) * (type === "pulsesmg" ? 1 + this.pulseHeat * 0.06 : 1),
           charged: isChargedShot,
         });
+        if (type === "pulsesmg") {
+          this.pulseHeat = Math.min(12, this.pulseHeat + 1);
+          this.pulseHeatT = 0.9;
+        }
         if (shot.kind === "blade") this.blades.push(shot);
-        else if (this.entityCap.canSpawnBullet()) {
-          this.entityCap.registerBullet();
-          this.bullets.push(shot);
+        else {
+          // Multi-projectile Void weapons carry a `shots` group (pellets/blades/dual bolts).
+          const allShots = shot.shots?.length ? [shot, ...shot.shots] : [shot];
+          for (const s of allShots) {
+            if (!this.entityCap.canSpawnBullet()) break;
+            delete s.shots;
+            this.entityCap.registerBullet();
+            this.bullets.push(s);
+          }
         }
         if (def.maxAmmo && !this.infiniteAmmo) this.ammo[type] = Math.max(0, belt - 1);
 
@@ -829,8 +993,11 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     // Void mode toggle (V key)
     const voidPressed = this.input.wasPressed("void");
     if (voidPressed && !this.controlLocked) {
-      // Check if we can activate void (not on cooldown from auto-disable)
-      if (this.player.voidCooldown <= 0) {
+      if (!(this.save.voidGaugeUnlocked || this.save.voidEmblem)) {
+        if (this.player.voidActive) this.player.voidActive = false;
+        playSFX("back");
+        this.pushHud(true);
+      } else if (this.player.voidCooldown <= 0) {
         this.player.voidActive = !this.player.voidActive;
         this.player.voidCooldown = 0.5; // brief cooldown on manual toggle to prevent spam
         if (this.player.voidActive) {
@@ -982,17 +1149,9 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     this.enemies.forEach((enemy) => {
       if (!enemy.dying && Math.abs(enemy.x - this.player.centerX) > reach) return;
       
-      // Apply difficulty settings if available
-      if (this.difficulty && this.difficulty !== "normal" && DIFFICULTY_SETTINGS[this.difficulty]) {
-        const diff = DIFFICULTY_SETTINGS[this.difficulty];
-        enemy.difficultyMult = diff.enemyHealthMult;
-        // Telegraph multiplier affects telegraph timing
-        if (enemy.telegraphMs > 0) {
-          enemy.telegraphMs = Math.max(150, enemy.telegraphMs * diff.telegraphMult);
-        }
-      }
-      
-      // Apply challenge modifiers
+      // Difficulty is applied once at spawn (applyDifficultyToEnemy); never per-frame.
+
+      // Apply challenge modifiers (finite, once-only modifiers)
       if (telegraphOnly && enemy.variant !== "rusher" && enemy.variant !== "tank" && enemy.variant !== "flyer") {
         // Disable contact damage for ranged/support/explosive/summoner
         // They will only attack via telegraph (projectiles, heal, explode, summon)
@@ -1006,19 +1165,22 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
         enemy.challengeDamageMultiplier = (enemy.challengeDamageMultiplier || 1) * upperPathEnemyMult;
       }
       
-      // Support priority - support enemies get more HP
-      if (supportPriority && enemy.variant === "support") {
+      // Support priority - support enemies get more HP (once only)
+      if (supportPriority && enemy.variant === "support" && !enemy._supportBoostApplied) {
+        enemy._supportBoostApplied = true;
         enemy.hp = Math.ceil(enemy.hp * 1.5);
         enemy.maxHp = enemy.hp;
       }
-      
-      // Explosive speed multiplier
-      if (explosiveSpeedMult > 1 && enemy.variant === "explosive") {
+
+      // Explosive speed multiplier (once only)
+      if (explosiveSpeedMult > 1 && enemy.variant === "explosive" && !enemy._explosiveBoostApplied) {
+        enemy._explosiveBoostApplied = true;
         enemy.speed *= explosiveSpeedMult;
       }
-      
-      // SLOW cheat: halve enemy speed
-      if (this.slowEnemies) {
+
+      // SLOW cheat: halve enemy speed (once only, cheat flags are fixed per run)
+      if (this.slowEnemies && !enemy._slowApplied) {
+        enemy._slowApplied = true;
         enemy.speed *= 0.5;
       }
       
@@ -1089,13 +1251,13 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
             const minX = Math.floor((spawnX - 100) / TILE);
             const maxX = Math.floor((spawnX + 100) / TILE);
             this.entityCap.registerEnemy();
-            this.enemies.push(new Enemy(
+            this.enemies.push(this.applyDifficultyToEnemy(new Enemy(
               Math.floor(spawnX / TILE),
               Math.floor(spawnY / TILE),
               minX,
               maxX,
               shot.variant || "rusher"
-            ));
+            )));
           }
           burst(this.effects, shot.x, shot.y, { count: 16, color: shot.color, speed: 150, life: 0.5 });
           ring(this.effects, shot.x, shot.y, 30, shot.color, 0.4);
@@ -1130,7 +1292,25 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     } else if (this.bossDefeated) {
       this.doorProgress = Math.max(0, this.doorProgress - dt * 1.6);
     }
-    this.boss.update(dt, this.player, this);
+    this.boss.update(dt * (this.diff.bossTempoMult || 1), this.player, this);
+
+    // Void weapon boss effects: Hellfire burn-over-time, Deathstar mark fuse.
+    if (this.boss.active && !this.bossDefeated) {
+      if (this.boss.burnT > 0) {
+        this.boss.burnT -= dt;
+        const killed = this.boss.damage((this.boss.burnDps || 12) * dt, this);
+        if (killed) this.onBossDefeated();
+      }
+      if (this.boss.deathMarkT > 0) {
+        this.boss.deathMarkT -= dt;
+        if (this.boss.deathMarkT <= 0) {
+          const strike = this.boss.deathStrike || { damage: 100, radius: 62 };
+          this.boss.deathMarkT = 0;
+          this.boss.deathStrike = null;
+          this.voidExplosionAt(this.boss.x + this.boss.w / 2, this.boss.y + this.boss.h / 2, strike.radius, strike.damage, null, "#fbbf24");
+        }
+      }
+    }
     
     // Boss telegraph visual indicators - precise hitbox indicators
     if (this.boss.telegraphActive && this.boss.telegraphTimer > 0) {
@@ -1395,6 +1575,24 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       bullet.life -= dt;
       let alive = bullet.life > 0;
 
+      // Signature: gravityPull (Singularity) — drag nearby enemies toward the orb.
+      if (bullet.gravityPull) {
+        const pullR = bullet.gravityRadius || 165;
+        const bcx = bullet.x + bullet.w / 2;
+        const bcy = bullet.y + bullet.h / 2;
+        this.enemies.forEach((enemy) => {
+          if (!enemy.alive || enemy.dying || enemy.frozen) return;
+          const dx = bcx - (enemy.x + enemy.w / 2);
+          const dy = bcy - (enemy.y + enemy.h / 2);
+          const dist = Math.hypot(dx, dy);
+          if (dist > 1 && dist <= pullR) {
+            const pull = bullet.gravityPull * dt;
+            enemy.x += (dx / dist) * Math.min(pull, dist);
+            enemy.y += (dy / dist) * Math.min(pull, dist);
+          }
+        });
+      }
+
       // Signature: homing (Seeker) — steer toward nearest enemy.
       if (bullet.signature === "homing" || bullet.kind === "seeker") {
         let target = null;
@@ -1489,7 +1687,71 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
             damage = Math.round(damage * (bullet.executeMult || 2.0));
             enemy.voidMarked = false;
           }
-          this.hitEnemy(enemy, damage, bullet.x, bullet.y);
+          // Signature: energyRamp (Devourer) — damage grows while the same enemy is held in the beam.
+          if (bullet.weapon === "devourer") {
+            const ramp = this.beamRamp.get(enemy) || { stacks: 0, t: 0 };
+            damage = Math.round(damage * (1 + ramp.stacks * 0.12));
+            this.beamRamp.set(enemy, { stacks: Math.min(10, ramp.stacks + 1), t: 1.2 });
+          }
+          const killedByShot = this.hitEnemy(enemy, damage, bullet.x, bullet.y, bullet.defenseIgnorePct ? { defenseIgnorePct: bullet.defenseIgnorePct } : undefined);
+          // --- Void weapon on-hit signatures ---
+          if (bullet.signature === "infernoBurn") {
+            enemy.bleed = (enemy.bleed || 0) + (bullet.burnDps || 12) * (bullet.burnDuration || 3.0);
+            enemy.bleedDps = bullet.burnDps || 12;
+          }
+          if (bullet.signature === "bloodReaper" && killedByShot) {
+            this.player.heal(bullet.killHeal || 7);
+            burst(this.effects, enemy.x + enemy.w / 2, enemy.y + enemy.h / 2, { count: 10, color: "#ef4444", speed: 120, life: 0.4 });
+          }
+          if (bullet.signature === "deathMark" && !enemy.deathMarkT) {
+            enemy.deathMarkT = bullet.deathMarkDelay || 0.7;
+            enemy.deathStrike = { damage: bullet.deathStrikeDamage || 100, radius: bullet.deathStrikeRadius || 62 };
+          }
+          if (bullet.knockbackPow && !enemy.frozen) {
+            enemy.x += (bullet.facing || 1) * bullet.knockbackPow;
+            enemy.hitStun = Math.max(enemy.hitStun || 0, 0.18);
+          }
+          if (bullet.signature === "shockwaveOnHit") {
+            const sr = bullet.shockwaveRadius || 72;
+            const ecx = enemy.x + enemy.w / 2;
+            const ecy = enemy.y + enemy.h / 2;
+            this.damageArea({ x: ecx - sr, y: ecy - sr, w: sr * 2, h: sr * 2 }, Math.round(damage * (bullet.shockwaveMult || 0.5)), ecx, ecy, new Set([enemy]));
+            ring(this.effects, ecx, ecy, sr * 0.7, bullet.color, 0.3);
+          }
+          if (bullet.signature === "thunderArc") {
+            const tr = bullet.thunderRadius || 95;
+            const ecx = enemy.x + enemy.w / 2;
+            const ecy = enemy.y + enemy.h / 2;
+            this.enemies.forEach((other) => {
+              if (other === enemy || !other.alive) return;
+              if (Math.hypot(other.x + other.w / 2 - ecx, other.y + other.h / 2 - ecy) <= tr) {
+                this.hitEnemy(other, Math.round(damage * (bullet.thunderMult || 0.4)), ecx, ecy);
+              }
+            });
+            spark(this.effects, ecx, ecy, 1, { color: "#93c5fd", count: 5, speed: 220 });
+          }
+          if (bullet.signature === "voidbreakerPierce") {
+            this.voidExplosionAt(bullet.x + bullet.w / 2, bullet.y + bullet.h / 2, bullet.explosionRadius || 66, Math.round(bullet.damage * 0.5), new Set([enemy]), bullet.color);
+          }
+          if (bullet.signature === "ricochet" && bullet.ricochetLeft > 0) {
+            let next = null;
+            let nd = bullet.ricochetRange || 270;
+            const bcx = bullet.x + bullet.w / 2;
+            const bcy = bullet.y + bullet.h / 2;
+            this.enemies.forEach((other) => {
+              if (!other.alive || other === enemy || bullet.hits?.has(other)) return;
+              const d = Math.hypot(other.x + other.w / 2 - bcx, other.y + other.h / 2 - bcy);
+              if (d < nd) { nd = d; next = other; }
+            });
+            if (next) {
+              bullet.ricochetLeft -= 1;
+              const spd = Math.hypot(bullet.vx, bullet.vy) || 640;
+              const ang = Math.atan2(next.y + next.h / 2 - bcy, next.x + next.w / 2 - bcx);
+              bullet.vx = Math.cos(ang) * spd;
+              bullet.vy = Math.sin(ang) * spd;
+              bullet.facing = bullet.vx < 0 ? -1 : 1;
+            }
+          }
           // Signature: chainLightning (Stormfork) — chain to nearby enemies.
           if (bullet.signature === "chainLightning" && bullet.chainTargets) {
             this.chainLightning(bullet, enemy);
@@ -1514,7 +1776,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
         }
       }
       // Collision with boss.
-      if (alive && this.boss && this.boss.active && !(bullet.kind === "boomerang" && bullet.bossHit) && overlaps(rect, this.boss)) {
+      if (alive && this.boss && this.boss.active && !(bullet.kind === "boomerang" && bullet.bossHit) && !(bullet.bossHitOnce && bullet.bossHitDone) && overlaps(rect, this.boss)) {
         const wasVulnerable = this.boss.vulnerable;
         let damage = bullet.damage;
         if (this.oneHitKill) damage = this.boss.maxHp + 1;
@@ -1523,10 +1785,35 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
           this.boss.shieldCooldown = 5.2;
           burst(this.effects, this.boss.x + this.boss.w / 2, this.boss.y + this.boss.h / 2, { count: 16, color: "#4be3ff", speed: 150, life: 0.4 });
         }
-        const killed = this.boss.damage(damage, this);
+        if (bullet.weapon === "devourer") {
+          const ramp = this.beamRamp.get(this.boss) || { stacks: 0, t: 0 };
+          damage = Math.round(damage * (1 + ramp.stacks * 0.12));
+          this.beamRamp.set(this.boss, { stacks: Math.min(10, ramp.stacks + 1), t: 1.2 });
+        }
+        const killed = this.boss.damage(damage, this, bullet.defenseIgnorePct || 0);
+        if (bullet.bossHitOnce) bullet.bossHitDone = true;
         if (wasVulnerable) this.hitBoss(bullet.x, bullet.y);
         if (bullet.kind === "boomerang") bullet.bossHit = true;
+        if (bullet.signature === "infernoBurn") {
+          this.boss.burnDps = bullet.burnDps || 12;
+          this.boss.burnT = bullet.burnDuration || 3.0;
+        }
+        if (bullet.signature === "deathMark" && !this.boss.deathMarkT) {
+          this.boss.deathMarkT = bullet.deathMarkDelay || 0.7;
+          this.boss.deathStrike = { damage: bullet.deathStrikeDamage || 100, radius: bullet.deathStrikeRadius || 62 };
+        }
+        if (bullet.signature === "shockwaveOnHit") {
+          const sr = bullet.shockwaveRadius || 72;
+          const bcx = this.boss.x + this.boss.w / 2;
+          const bcy = this.boss.y + this.boss.h / 2;
+          this.damageArea({ x: bcx - sr, y: bcy - sr, w: sr * 2, h: sr * 2 }, Math.round(damage * (bullet.shockwaveMult || 0.5)), bcx, bcy, new Set([this.boss]));
+          ring(this.effects, bcx, bcy, sr * 0.7, bullet.color, 0.3);
+        }
+        if (bullet.signature === "voidbreakerPierce") {
+          this.voidExplosionAt(bullet.x + bullet.w / 2, bullet.y + bullet.h / 2, bullet.explosionRadius || 66, Math.round(bullet.damage * 0.5), new Set([this.boss]), bullet.color);
+        }
         if (killed) this.onBossDefeated();
+        if (bullet.signature === "bloodReaper" && killed) this.player.heal(bullet.killHeal || 7);
         if (bullet.signature === "chainLightning") {
           this.chainLightning(bullet, this.boss);
         }
@@ -1553,7 +1840,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
             bullet.returning = true;
             bullet.hits.clear();
             bullet.bossHit = false;
-          } else {
+          } else if (!bullet.wallPierce) {
             alive = false;
           }
         }
@@ -1572,19 +1859,61 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       return explosion.life > 0;
     });
 
+    // --- Void weapon timed effects ---
+    // Lingering rift fields (Apocalypse): tick damage to anything inside.
+    this.energyFields = this.energyFields.filter((field) => {
+      field.life -= dt;
+      field.tick -= dt;
+      if (field.tick <= 0 && field.life > 0) {
+        field.tick = 0.25;
+        const tickDamage = Math.round(field.dps * 0.25);
+        this.enemies.forEach((enemy) => {
+          if (enemy.alive && Math.hypot(enemy.x + enemy.w / 2 - field.x, enemy.y + enemy.h / 2 - field.y) <= field.radius) {
+            this.hitEnemy(enemy, tickDamage, field.x, field.y);
+          }
+        });
+        if (this.boss && this.boss.active && Math.hypot(this.boss.x + this.boss.w / 2 - field.x, this.boss.y + this.boss.h / 2 - field.y) <= field.radius) {
+          const killed = this.boss.damage(tickDamage, this);
+          if (killed) this.onBossDefeated();
+        }
+      }
+      return field.life > 0;
+    });
+    // Delayed secondary explosions (Ragnarok).
+    this.delayedExplosions = this.delayedExplosions.filter((boom) => {
+      boom.t -= dt;
+      if (boom.t <= 0) {
+        this.voidExplosionAt(boom.x, boom.y, boom.radius, boom.damage, null, boom.color);
+        return false;
+      }
+      return true;
+    });
+    // Deathstar marks: strike when the fuse burns down.
+    this.enemies.forEach((enemy) => {
+      if (!enemy.alive || !enemy.deathMarkT) return;
+      enemy.deathMarkT -= dt;
+      if (enemy.deathMarkT <= 0) {
+        const strike = enemy.deathStrike || { damage: 100, radius: 62 };
+        enemy.deathMarkT = 0;
+        enemy.deathStrike = null;
+        this.voidExplosionAt(enemy.x + enemy.w / 2, enemy.y + enemy.h / 2, strike.radius, strike.damage, null, "#fbbf24");
+      }
+    });
+    // Devourer ramp decay.
+    this.beamRamp.forEach((entry, key) => {
+      entry.t -= dt;
+      if (entry.t <= 0) this.beamRamp.delete(key);
+    });
+
     // Enemy projectiles.
     this.enemyBullets = this.enemyBullets.filter((bullet) => {
       bullet.life -= dt;
       // Handle explosion shots (from explosive enemies)
       if (bullet.kind === "explosion") {
-        // Explosion expands and damages player
         if (bullet.life <= 0) {
-          this.damageArea(
-            { x: bullet.x - bullet.radius, y: bullet.y - bullet.radius, w: bullet.radius * 2, h: bullet.radius * 2 },
-            bullet.damage,
-            bullet.x,
-            bullet.y
-          );
+          const blast = { x: bullet.x - bullet.radius, y: bullet.y - bullet.radius, w: bullet.radius * 2, h: bullet.radius * 2 };
+          if (overlaps(blast, this.player)) this.hurtPlayer(bullet.damage ?? 0, bullet.x);
+          this.damageArea(blast, bullet.damage, bullet.x, bullet.y);
           burst(this.effects, bullet.x, bullet.y, { count: 20, color: bullet.color, speed: 200, life: 0.5 });
           ring(this.effects, bullet.x, bullet.y, bullet.radius, bullet.color, 0.4);
           shake(this.effects, 8);
@@ -1600,8 +1929,9 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       if (overlaps(rect, this.player) && this.player.invuln <= 0) {
         if (bullet.bossAttack) this.bossHitPlayer(bullet.damage ?? 2, bullet.x, bullet.x, bullet.y);
         else {
-          const damage = (bullet.damage ?? 2) * (this.challenge?.incoming || 1);
-          this.player.hurt(damage, bullet.x);
+          const rawDamage = bullet.damage ?? 2;
+          const damage = rawDamage * (this.incomingDamageMult || 1);
+          this.hurtPlayer(rawDamage, bullet.x);
           // thorns: reflect damage back to nearby enemies
           const thornsRank = this.player.abilityRank("thorns");
           if (thornsRank >= 1) {
@@ -1804,14 +2134,16 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     this.pushHud(true);
   }
 
-  hitEnemy(enemy, amount, x, y) {
+  hitEnemy(enemy, amount, x, y, opts = null) {
     // OHKO cheat: instant kill
     if (this.oneHitKill) {
       amount = enemy.maxHp + 1;
     }
+    // Frozen targets are vulnerable: +25% damage while frozen (Frostbite).
+    if (enemy.frozen) amount = Math.round(amount * 1.25);
     const impactX = enemy.x + enemy.w / 2;
     const impactY = enemy.y + enemy.h / 2;
-    const killed = enemy.damage(amount, x ?? this.player.centerX);
+    const killed = enemy.damage(amount, x ?? this.player.centerX, opts?.defenseIgnorePct || 0);
     // Grow the combo / air-combo chain and maybe refund energy on a kill.
     this.player.registerHit({ killed, airborne: !this.player.onGround });
     // energySiphon: gain energy on hit
@@ -1908,6 +2240,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     // --------------------
 
     if (killed) {
+      this.killCount += 1;
       sfx("explode");
       shake(this.effects, 4);
       ring(this.effects, impactX, impactY, 18, "#7af6c8", 0.28);
@@ -1920,6 +2253,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       sfx("hit");
       shake(this.effects, 2.5);
     }
+    return killed;
   }
 
   hitBoss(x, y) {
@@ -1957,7 +2291,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
   }
 
   bossHitPlayer(amount, fromX, impactX = this.player.centerX, impactY = this.player.centerY) {
-    if (!this.player.hurt(amount * (this.challenge?.incoming || 1), fromX)) return false;
+    if (!this.hurtPlayer(amount * (this.diff.bossDamageMult || 1), fromX)) return false;
     // thorns: reflect damage back to attacker
     const thornsRank = this.player.abilityRank("thorns");
     if (thornsRank >= 1) {
@@ -2001,6 +2335,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
 
 /** Handle Resonance Burst activation: unleashes weapon-based ultimate (consumes full gauge). */
   handleResonanceBurst() {
+    if (this.isVoid) return;
     if (!this.player.burstReady) return;
     if (this.player.energy < this.player.maxEnergy) return;
     this.player.burstReady = false;
@@ -2027,7 +2362,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
   executeWeaponBurst(primary, secondary, isDual) {
     const rank = this.player.abilityRank("resonanceBurst") || 1;
     const dmgMult = rank >= 2 ? 1.5 : 1.0;
-    const baseDamage = 35 * dmgMult;
+    const baseDamage = 35 * dmgMult * this.abilityMult();
     const baseRadius = rank >= 2 ? 80 : 60;
     
     // Weapon combination signatures
@@ -2348,6 +2683,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
   
   /** Activate Resonance Overdrive: temporary weapon-combo buff for 5s at 25% cost. */
   activateOverdrive() {
+    if (this.isVoid) return;
     if (this.overdriveActive) return;
     if (this.player.energy < this.overdriveThreshold) return;
     // overdriveMastery ability: rank 2 reduces cost to 20% (20 energy), rank 1 adds +1s duration
@@ -2368,7 +2704,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     // resonantShield: perfect parry creates a damaging pulse on Overdrive activation
     const resonantRank = this.player.abilityRank("resonantShield") || 0;
     if (resonantRank >= 1) {
-      const pulseDamage = resonantRank >= 2 ? 30 : 18;
+      const pulseDamage = (resonantRank >= 2 ? 30 : 18) * this.abilityMult();
       const pulseRadius = resonantRank >= 2 ? 48 : 36;
       this.damageArea(
         { x: this.player.centerX - pulseRadius, y: this.player.centerY - pulseRadius, w: pulseRadius * 2, h: pulseRadius * 2 },
@@ -2386,7 +2722,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       const waveRadius = pulseRank >= 2 ? 120 : 60;
       this.damageArea(
         { x: this.player.centerX - waveRadius, y: this.player.centerY - waveRadius, w: waveRadius * 2, h: waveRadius * 2 },
-        25 * (pulseRank >= 2 ? 1.5 : 1),
+        25 * (pulseRank >= 2 ? 1.5 : 1) * this.abilityMult(),
         this.player.centerX,
         this.player.centerY
       );
@@ -2674,7 +3010,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     if (!this.player.dashStrikeActive) return;
     const rank = this.player.abilityRank("dashStrike");
     if (rank >= 1) {
-      const damage = rank >= 2 ? 24 : 16;
+      const damage = (rank >= 2 ? 24 : 16) * this.abilityMult();
       const rect = { x: this.player.x, y: this.player.y, w: this.player.w, h: this.player.h };
       this.enemies.forEach((enemy) => {
         if (!enemy.alive) return;
@@ -2709,11 +3045,46 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     }
   }
 
+  /** Shared Void-weapon explosion: visual + area damage (optionally excluding targets already hit). */
+  voidExplosionAt(x, y, radius, damage, exclude = null, color = "#c084fc") {
+    this.explosions.push({ x, y, radius, life: 0.36, max: 0.36 });
+    this.damageArea({ x: x - radius, y: y - radius, w: radius * 2, h: radius * 2 }, damage, x, y, exclude);
+    burst(this.effects, x, y, { count: 18, color, speed: 200, life: 0.45 });
+    ring(this.effects, x, y, radius, color, 0.3);
+    shake(this.effects, 5);
+    sfx("explode");
+  }
+
   detonate(bullet) {
     const radius = bullet.explosionRadius || 36;
     const damage = bullet.damage || 6;
     this.explosions.push({ x: bullet.x, y: bullet.y, radius, life: 0.36, max: 0.36 });
     this.damageArea({ x: bullet.x - radius, y: bullet.y - radius, w: radius * 2, h: radius * 2 }, damage, bullet.x, bullet.y);
+    // Apocalypse: leave a lingering damaging rift field at the impact point.
+    if (bullet.lingeringField) {
+      this.energyFields.push({
+        x: bullet.x, y: bullet.y,
+        radius: bullet.lingeringField.radius,
+        life: bullet.lingeringField.duration,
+        max: bullet.lingeringField.duration,
+        dps: bullet.lingeringField.dps,
+        tick: 0,
+        color: bullet.color || "#c084fc",
+      });
+    }
+    // Ragnarok: schedule delayed secondary explosions around the impact.
+    if (bullet.meteorSecondaries) {
+      const offsets = [[-52, -24], [44, -38], [10, 34]];
+      offsets.slice(0, bullet.meteorSecondaries).forEach(([dx, dy], i) => {
+        this.delayedExplosions.push({
+          x: bullet.x + dx, y: bullet.y + dy,
+          radius: 38,
+          damage: Math.round((bullet.damage || 36) * 0.6),
+          t: 0.18 + i * 0.16,
+          color: bullet.color || "#f97316",
+        });
+      });
+    }
     // Signature: shockwaveSlam (Sunhammer) — shockwave hits all grounded enemies in radius.
     if (bullet.signature === "shockwaveSlam") {
       this.enemies.forEach((enemy) => {
@@ -2750,7 +3121,8 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
         createShockRing(cp.x, cp.y - 30, "#4be3ff", 80, 0.6);
         sfx("checkpoint");
         burst(this.effects, cp.x, cp.y - 30, { count: 10, color: "#4be3ff", speed: 100, life: 0.5 });
-        this.hooks.onCheckpoint(cp.index);
+        // Void Mode: flags still animate, but no checkpoint is persisted.
+        if (!this.isVoid) this.hooks.onCheckpoint(cp.index);
         this.pushHud(true);
       }
     });
@@ -2773,6 +3145,26 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
         addFlash(this.effects, shard.x, shard.y, 22, this.level.accent);
         this.hitstop = Math.max(this.hitstop, 0.04);
         this.hooks.onStar(shard.i, [...this.stars]);
+        this.pushHud(true);
+      }
+    });
+
+    this.riftEntities.forEach((rift) => {
+      if (rift.taken) return;
+      const rect = { x: rift.x - 13, y: rift.y - 13, w: 26, h: 26 };
+      if (overlaps(rect, this.player)) {
+        rift.taken = true;
+        this.riftsTakenThisRun += 1;
+        this.hooks.onRift(rift.i);
+        playSFX("pickup");
+        playSFX("shardReveal");
+        createPickupGlint(rift.x, rift.y, "#c084fc", 1.0);
+        createBurst(rift.x, rift.y, "#c084fc", 28, 170, 0.7, true);
+        createShockRing(rift.x, rift.y, "#c084fc", 70, 0.5);
+        burst(this.effects, rift.x, rift.y, { count: 20, color: "#c084fc", speed: 140, life: 0.6 });
+        ring(this.effects, rift.x, rift.y, 30, "#c084fc", 0.4);
+        addFlash(this.effects, rift.x, rift.y, 26, "#c084fc");
+        this.hitstop = Math.max(this.hitstop, 0.05);
         this.pushHud(true);
       }
     });
@@ -2850,7 +3242,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
         if (enemy.contactDamage <= 0) return;
         if (enemy.contactCooldown > 0) return;
         if (overlaps(enemy, this.player)) {
-          this.player.hurt(enemy.contactDamage * (this.challenge?.incoming || 1), enemy.x + enemy.w / 2);
+          this.hurtPlayer(enemy.contactDamage, enemy.x + enemy.w / 2);
           enemy.contactCooldown = 0.5; // 0.5s cooldown between contact damage
         }
       });
@@ -2860,7 +3252,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       if (this.player.invuln > 0) return;
       const rect = { x: saw.cx - saw.r * 0.6, y: saw.cy - saw.r * 0.6, w: saw.r * 1.2, h: saw.r * 1.2 };
       if (overlaps(rect, this.player)) {
-        this.player.hurt(SPIKE_DAMAGE * (this.challenge?.incoming || 1), saw.cx);
+        this.hurtPlayer(SPIKE_DAMAGE, saw.cx);
         shake(this.effects, 5);
         spark(this.effects, this.player.centerX, this.player.centerY, -this.player.facing, { color: "#ff6b6b", count: 10 });
       }
@@ -2944,7 +3336,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
   }
 
   hurtBySpike() {
-    const dealt = this.player.hurt(SPIKE_DAMAGE * (this.challenge?.incoming || 1), this.player.centerX - 1);
+    const dealt = this.hurtPlayer(SPIKE_DAMAGE, this.player.centerX - 1);
     if (!dealt) return;
     shake(this.effects, 5);
     spark(this.effects, this.player.centerX, this.player.y + this.player.h, -this.player.facing, { color: "#ff6b6b", count: 12 });
@@ -3049,6 +3441,9 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     this.explosions = [];
     this.enemyBullets = [];
     this.shockwaves = [];
+    this.energyFields = [];
+    this.delayedExplosions = [];
+    this.beamRamp.clear();
   }
 
   onBossDefeated() {
@@ -3150,7 +3545,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     const left = clamp(Math.floor(this.boss.x / TILE) - 3, minX, maxX - 2);
     const right = clamp(Math.floor((this.boss.x + this.boss.w) / TILE) + 2, minX, maxX - 2);
     this.bossShieldAdds = [left, right].map((tx) =>
-      new Enemy(tx, 15, minX, maxX, "standard")
+      this.applyDifficultyToEnemy(new Enemy(tx, 15, minX, maxX, "standard"))
     );
     this.enemies.push(...this.bossShieldAdds);
     this.pushHud(true);
@@ -3268,6 +3663,17 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       coinsTotal: this.coinsTotal,
       health: this.player.health,
       ammo: { ...this.ammo },
+      // Void Mode payload (story ranking + Rift persistence in Stage.jsx)
+      isVoid: this.isVoid,
+      difficulty: this.difficulty,
+      gameMode: this.gameMode,
+      damageTaken: Math.round(this.damageTaken || 0),
+      maxHealth: this.maxHealth,
+      kills: this.killCount || 0,
+      riftsTaken: this.riftsTakenThisRun || 0,
+      riftsTotal: this.riftsTotalStage || 0,
+      riftsCollectedBefore: this.riftsCollectedBefore || 0,
+      riftIndices: this.riftEntities.filter((r) => r.taken).map((r) => r.i),
     });
   }
 
@@ -3407,10 +3813,20 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       charge: Math.round(this.player.charge),
       maxCharge: this.player.maxCharge,
       isCharging: this.player.isCharging,
-      // Void mode gauge
+      // Void Gauge (locked until every Rift is collected and the Void Emblem earned)
       voidActive: this.player.voidActive,
+      voidUnlocked: Boolean(this.voidGaugeUnlocked),
       voidCooldown: this.player.voidCooldown,
       voidHpPct: this.player.voidActive ? Math.round((this.player.health / this.player.maxHealth) * 100) : 0,
+      // Void Mode / Rifts
+      isVoid: this.isVoid,
+      abilitiesDisabled: this.isVoid,
+      oneLife: this.isVoid,
+      difficulty: this.difficulty,
+      gameMode: this.gameMode,
+      riftsTaken: (this.riftsCollectedBefore || 0) + (this.riftsTakenThisRun || 0),
+      riftsTotal: this.riftsTotalStage || 0,
+      damageTaken: Math.round(this.damageTaken || 0),
       combo: this.player.combo,
       maxCombo: this.player.maxCombo,
       overdriveReady: this.player.energy >= 25,
@@ -3467,6 +3883,9 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
       hud.overdriveTimer,
       hud.voidActive,
       hud.voidCooldown,
+      hud.voidUnlocked,
+      hud.isVoid,
+      hud.riftsTaken,
       Math.round(hud.bossHp),
       hud.respawning,
       hud.bossVisible,
@@ -3522,6 +3941,7 @@ this.coinEntities = (level.coins || []).map(([x, y], i) => ({
     drawBreakables(ctx, this);
     drawBouncePads(ctx, this);
     drawShards(ctx, this);
+    drawRifts(ctx, this);
     drawCoins(ctx, this);
     drawAmmo(ctx, this);
     drawFruit(ctx, this);

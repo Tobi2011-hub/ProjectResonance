@@ -280,6 +280,7 @@ export default function ArcadeMode() {
           level={cleanLevel}
           save={arcadeSave}
           arcade
+          gameMode="arcade"
           arcadeState={arcadeState}
           timer={runTimer}
           score={score}

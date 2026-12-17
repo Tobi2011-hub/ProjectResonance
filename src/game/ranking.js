@@ -32,6 +32,37 @@ export function rankStoryRun(seconds, deaths, levelWidth) {
   return { ...RANKS.find((rank) => points >= rank.floor), points, expectedSeconds }; // Merge the matching rank's grade/color with raw points and the baseline time for the results UI.
 } // Finish the run-ranking function without changing the score or rank rules.
 
+/** VOID MODE ranking — separate from Normal ranking and never written into
+ *  storyRanks. Stricter pace/death/damage penalties account for the harder
+ *  Void enemies and nerfed player, so SS (floor 97) is significantly harder
+ *  than a Normal SS yet still achievable with a fast, clean Void clear. */
+export const VOID_RANK_CONFIG = {
+  D: { floor: 0, color: "#c6d2f2", description: "Cleared the stage in Void Mode." },
+  C: { floor: 40, color: "#ffd166", description: "Solid Void clear." },
+  B: { floor: 55, color: "#7af6c8", description: "Good Void execution." },
+  A: { floor: 70, color: "#4be3ff", description: "Strong Void run." },
+  S: { floor: 85, color: "#ff3d8b", description: "Excellent Void run; minimal damage and time." },
+  SS: { floor: 97, color: "#ffffff", description: "Near-perfect Void run." },
+  VOID: { floor: 100, color: "#a78bfa", description: "Flawless Void mastery." },
+};
+
+const VOID_RANKS = Object.entries(VOID_RANK_CONFIG)
+  .map(([grade, cfg]) => ({ grade, color: cfg.color, floor: cfg.floor }))
+  .sort((a, b) => b.floor - a.floor);
+
+/** Grade a VOID MODE story clear. Points start at 100 and lose for pace
+ *  (tighter 65% allowance), deaths, and damage taken (capped); collecting
+ *  stage Rifts grants a small bonus. Returns { grade, color, points, expectedSeconds }. */
+export function rankVoidStoryRun(seconds, deaths, levelWidth, { damageTaken = 0, maxHealth = 1000, riftsTaken = 0, riftsTotal = 0 } = {}) {
+  const expectedSeconds = Math.max(90, (levelWidth * TILE / RUN_SPEED) * 2.5);
+  const pace = Math.max(0, seconds / expectedSeconds - 0.65);
+  const deathPenalty = deaths * 20;
+  const damagePenalty = Math.min(15, (Math.max(0, damageTaken) / Math.max(1, maxHealth)) * 20);
+  const riftBonus = riftsTotal > 0 ? Math.min(3, (riftsTaken / riftsTotal) * 3) : 0;
+  const points = Math.max(0, Math.min(100, Math.round(100 - pace * 75 - deathPenalty - damagePenalty + riftBonus)));
+  return { ...VOID_RANKS.find((rank) => points >= rank.floor), points, expectedSeconds, voidMode: true };
+}
+
 /** Grade challenge runs using time, deaths, and score; return the grade for S-rank tracking. */
 export function rankChallengeRun(seconds, deaths, score, levelWidth) {
   const expectedSeconds = Math.max(90, (levelWidth * TILE / RUN_SPEED) * 2.2); // Slightly tighter baseline for challenges

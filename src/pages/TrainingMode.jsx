@@ -133,6 +133,7 @@ function TrainingMode() {
           level={cleanLevel}
           save={trainingSave}
           arcade
+          gameMode="extra"
           arcadeState={{ health: infiniteHealth ? 999999 : trainingSave.maxHealth, ammo: infiniteAmmo ? {} : trainingSave.ammo, lives: 999 }}
           timer={0}
           score={0}
